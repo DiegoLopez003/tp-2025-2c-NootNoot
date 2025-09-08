@@ -14,11 +14,13 @@ int main(int argc, char* argv[])
 	log_info(logger, "Servidor listo para recibir al cliente");
 	int cliente_fd = esperar_cliente(server_fd);
 
+
 	while (1) {
 		int cod_op = recibir_operacion(cliente_fd);
 		switch (cod_op) {
 		case MENSAJE:
 			recibir_mensaje(cliente_fd);
+			log_info(logger, "Se recibio el mensaje. Prueba de branch");
 			break;
 		case -1:
 			log_error(logger, "el cliente se desconecto. Terminando servidor");
