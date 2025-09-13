@@ -3,9 +3,10 @@
 
 #include<commons/log.h>
 #include<commons/config.h>
+
 #include<utils/conexiones_servidor.h>
+#include<deserealizacion_master.h>
 
-
-//void iterator(char* value)
+//void iterator(char* value);
 
 #endif

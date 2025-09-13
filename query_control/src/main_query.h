@@ -4,6 +4,8 @@
 #include<commons/log.h>
 #include<commons/config.h>
 #include<utils/conexiones_cliente.h>
+#include<serializacion_query.h>
+#include<utils/serializacion_envio.h>
 
 
 t_config* iniciar_config(void);

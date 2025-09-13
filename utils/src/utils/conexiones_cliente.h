@@ -19,7 +19,8 @@ typedef enum
 
 typedef struct
 {
-	int size;
+	uint32_t size;
+	uint32_t offset;
 	void* stream;
 } t_buffer;
 
