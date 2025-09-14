@@ -10,6 +10,7 @@ typedef struct {
     t_log* logger;
     int fd_master;
     int fd_storage;
+    int block_size;
 } t_worker;
 
 t_worker* worker_create(const char* path_cfg, const char* id);
