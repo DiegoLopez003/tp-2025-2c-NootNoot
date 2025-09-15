@@ -10,13 +10,7 @@
 #include<commons/collections/list.h>
 #include<string.h>
 #include<assert.h>
-
-
-typedef enum
-{
-	MENSAJE,
-	PAQUETE
-}op_code;
+#include "paquete.h"
 
 extern t_log* logger;
 
