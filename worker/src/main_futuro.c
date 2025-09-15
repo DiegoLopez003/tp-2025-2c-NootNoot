@@ -1,4 +1,4 @@
-/*#include "worker.h"
+#include "worker.h"
 #include <stdio.h>
 #include <stdlib.h>
 #include <unistd.h>
@@ -18,10 +18,11 @@ int main(int argc, char* argv[]) {
         return EXIT_FAILURE;
     }
 
-    log_info(worker->logger, "Esperando queries de Master...");
+    log_info(worker->logger, "Worker %s esperando queries del Master...", worker->id);
 
     pause();
 
+
     worker_destroy(worker);
     return EXIT_SUCCESS;
-}*/
+}
