@@ -16,7 +16,9 @@ void* serializar_paquete(t_paquete* paquete, int bytes)
 	return magic;
 }
 
-int crear_conexion(char* ip, char* puerto, t_log* logger) {
+int crear_conexion(char* ip, int puerto, t_log* logger) {
+	char puerto_str[8];
+	snprintf(puerto_str, sizeof(puerto_str), "%d", puerto);
 	int err;
 
 	struct addrinfo hints;
@@ -27,7 +29,7 @@ int crear_conexion(char* ip, char* puerto, t_log* logger) {
 	hints.ai_socktype = SOCK_STREAM;
 	hints.ai_flags = AI_PASSIVE;
 
-	err = getaddrinfo(ip, puerto, &hints, &server_info);
+	err = getaddrinfo(ip, puerto_str, &hints, &server_info);
 
 	// Ahora vamos a crear el socket.
 	int socket_cliente = socket(server_info->ai_family,
