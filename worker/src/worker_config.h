@@ -7,9 +7,9 @@
 
 typedef struct {
     char* ip_master;
-    char* puerto_master;
+    int puerto_master;
     char* ip_storage;
-    char* puerto_storage;
+    int puerto_storage;
     int tam_memoria;
     int retardo_memoria;
     char* algoritmo_reemplazo;
