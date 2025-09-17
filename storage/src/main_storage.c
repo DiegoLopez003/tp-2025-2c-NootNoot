@@ -5,8 +5,8 @@ t_config* config;
 
 int main(int argc, char* argv[]) 
 {
-    logger = log_create("logger_storage.log", "Storage", 1, LOG_LEVEL_INFO);
-	config = config_create("config/ejemplo_storage.config");
+    logger = log_create("/home/utnso/tp-2025-2c-NootNoot/storage/logger_storage.log", "Storage", 1, LOG_LEVEL_INFO);
+	config = config_create("/home/utnso/tp-2025-2c-NootNoot/storage/ejemplo_storage.config");
     
 	char* puerto = config_get_string_value(config, "PUERTO_ESCUCHA");
 

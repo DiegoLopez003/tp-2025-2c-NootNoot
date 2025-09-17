@@ -5,6 +5,7 @@
 #include <commons/config.h>
 
 #include <utils/conexiones_servidor.h>
+#include<utils/serializacion_envio.h>
 
 typedef struct{
     char* path_query;
@@ -15,5 +16,8 @@ typedef struct{
 
 t_paths* recibir_paquete_query(int socket_query);
 t_paths* paquete_deserializar(t_buffer* buffer);
+void crear_paquete_y_enviar_worker(int socket_cliente, t_buffer *buffer);
+t_buffer *llenar_buffer_para_worker(t_paths *path);
+int recibir_cod_op(int socket_query, int cod);
 
 #endif

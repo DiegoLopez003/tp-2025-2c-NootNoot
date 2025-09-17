@@ -18,6 +18,8 @@ int main(int argc, char *argv[])
 
     socket_conexion = crear_conexion(ip, puerto);
 
+    log_info(logger, "## Conexión al Master exitosa. IP: %s, Puerto: %s", ip, puerto);
+
     t_paths *path = malloc(sizeof(t_paths));
     if (path == NULL)
     {
@@ -32,7 +34,9 @@ int main(int argc, char *argv[])
 
     t_buffer *buffer_resultado = llenar_buffer_master(path);
 
-    crear_paquete_y_enviar_master(socket_conexion, buffer_resultado);
+    crear_paquete_y_enviar_master(socket_conexion, MENSAJE_MASTER, buffer_resultado);
+
+    log_info(logger, "## Solicitud de ejecución de Query: %s, prioridad: %s", path->path_query, argv[2]);
 
     free(path);
     terminar_programa(socket_conexion, logger, config);

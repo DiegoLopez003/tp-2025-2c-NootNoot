@@ -14,7 +14,11 @@
 typedef enum
 {
 	MENSAJE,
-	PAQUETE
+	PAQUETE,
+	MENSAJE_WORKER,
+	MENSAJE_QUERY,
+	MENSAJE_STORAGE,
+	MENSAJE_MASTER
 }op_code;
 
 typedef struct

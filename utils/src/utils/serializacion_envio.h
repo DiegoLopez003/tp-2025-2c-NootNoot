@@ -11,7 +11,7 @@
 #include<commons/config.h>
 #include<utils/conexiones_cliente.h>
 
-void crear_paquete_y_enviar_master(int socket_cliente, t_buffer *buffer); // se saco el parametro codigo de operacion
+void crear_paquete_y_enviar_master(int socket_cliente,op_code codigo, t_buffer *buffer); // se saco el parametro codigo de operacion
 
 t_buffer *buffer_create(uint32_t size);
 void buffer_destroy(t_buffer *buffer);

@@ -6,6 +6,11 @@
 
 #include<utils/conexiones_servidor.h>
 #include<deserealizacion_master.h>
+#include<pthread.h>
+
+void *atender_conexiones_cliente(void* args_conexion);
+void *atender_querys(void* socket_server);
+void *atender_worker(void *socket_server);
 
 //void iterator(char* value);
 

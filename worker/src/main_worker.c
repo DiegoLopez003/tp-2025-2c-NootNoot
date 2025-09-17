@@ -30,14 +30,14 @@ int main(int argc, char* argv[]) {
 
 t_config* iniciar_config(void)
 {
-    t_config* nuevo_config = config_create("config/ejemplo_worker.config");
+    t_config* nuevo_config = config_create("/home/utnso/tp-2025-2c-NootNoot/worker/ejemplo_worker.config");
 
     return nuevo_config;
 }
 
 t_log* iniciar_logger(void)
 {
-    t_log* nuevo_logger = log_create("logger_worker.log", "WorkerControl", 1, LOG_LEVEL_INFO);
+    t_log* nuevo_logger = log_create("/home/utnso/tp-2025-2c-NootNoot/worker/logger_worker.log", "WorkerControl", 1, LOG_LEVEL_INFO);
 
     return nuevo_logger;
 }

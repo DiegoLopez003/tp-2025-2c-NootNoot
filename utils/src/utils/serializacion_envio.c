@@ -1,19 +1,19 @@
 #include <utils/serializacion_envio.h>
 
-void crear_paquete_y_enviar_master(int socket_cliente, t_buffer *buffer) // se saco el parametro codigo de operacion
+void crear_paquete_y_enviar_master(int socket_cliente, op_code codigo, t_buffer *buffer) // se saco el parametro codigo de operacion
 {
     t_paquete *paquete = malloc(sizeof(t_paquete));
 
-    paquete->codigo_operacion = PAQUETE;
+    paquete->codigo_operacion = codigo;
     paquete->buffer = buffer;
 
     // Armamos el stream a enviar
     void *a_enviar = malloc(buffer->size + sizeof(uint8_t) + sizeof(uint32_t));
     int offset = 0;
 
-    memcpy(a_enviar + offset, &(paquete->codigo_operacion), sizeof(uint8_t));
+    memcpy(a_enviar + offset, &(paquete->codigo_operacion), sizeof(int));
 
-    offset += sizeof(uint8_t);
+    offset += sizeof(int);
     memcpy(a_enviar + offset, &(paquete->buffer->size), sizeof(uint32_t));
     offset += sizeof(uint32_t);
     memcpy(a_enviar + offset, paquete->buffer->stream, paquete->buffer->size);
@@ -38,11 +38,11 @@ t_buffer *buffer_create(uint32_t size)
         return NULL;
     }
 
-    buffer->size = size;
     buffer->offset = 0;
+    buffer->size = size;
 
     // Reservar memoria para el stream de tamaño "size" bytes
-    buffer->stream = malloc(size);
+    buffer->stream = malloc(buffer->size);
     if (buffer->stream == NULL)
     {
         // Si falla la asignación del stream, limpiar y devolver NULL

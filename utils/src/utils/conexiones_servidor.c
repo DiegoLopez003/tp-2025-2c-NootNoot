@@ -1,7 +1,6 @@
-#include<utils/conexiones_servidor.h>
+#include <utils/conexiones_servidor.h>
 
-
-int iniciar_servidor(char* puerto)
+int iniciar_servidor(char *puerto)
 {
 	int err;
 	int socket_servidor;
@@ -15,7 +14,7 @@ int iniciar_servidor(char* puerto)
 
 	err = getaddrinfo(NULL, puerto, &hints, &servinfo);
 
-	if(err != 0)
+	if (err != 0)
 	{
 		log_info(logger, "Hubo algun tipo de error.");
 	}
@@ -23,8 +22,8 @@ int iniciar_servidor(char* puerto)
 	// Creamos el socket de escucha del servidor
 
 	socket_servidor = socket(servinfo->ai_family,
-							servinfo->ai_socktype,
-							servinfo->ai_protocol);
+							 servinfo->ai_socktype,
+							 servinfo->ai_protocol);
 
 	// Asociamos el socket a un puerto
 
@@ -33,23 +32,22 @@ int iniciar_servidor(char* puerto)
 	int resultado_bind = bind(socket_servidor, servinfo->ai_addr, servinfo->ai_addrlen);
 
 	if (resultado_bind == -1)
-    {
-        log_error(logger, "ERROR al asociar el socket con el puerto");
-        //abort();
+	{
+		log_error(logger, "ERROR al asociar el socket con el puerto");
+		// abort();
 		exit(-1);
-    }
+	}
 
 	int resultado_listen = listen(socket_servidor, SOMAXCONN);
 
 	if (resultado_listen == -1)
-    {
-        log_error(logger, "ERROR al escuchar las conexiones entrantes");
-        //abort();
+	{
+		log_error(logger, "ERROR al escuchar las conexiones entrantes");
+		// abort();
 		exit(-1);
-    }
+	}
 
 	// Escuchamos las conexiones entrantes
-
 
 	log_info(logger, "Listo para escuchar a mi cliente");
 	freeaddrinfo(servinfo);
@@ -60,7 +58,8 @@ int iniciar_servidor(char* puerto)
 int esperar_cliente(int socket_servidor)
 {
 	// Aceptamos un nuevo cliente
-	int socket_cliente = accept(socket_servidor, NULL, NULL);;
+	int socket_cliente = accept(socket_servidor, NULL, NULL);
+	;
 	log_info(logger, "Se conecto un cliente!");
 
 	return socket_cliente;
@@ -70,9 +69,13 @@ int recibir_operacion(int socket_cliente)
 {
 	int cod_op;
 	if (recv(socket_cliente, &cod_op, sizeof(int), MSG_WAITALL) > 0)
+	{
+		log_info(logger, "Se recibio correctamente el codigo de operacion: %d", cod_op);
 		return cod_op;
+	}
 	else
 	{
+		// log_info(logger, "No se pudo recibir el cod_op");
 		close(socket_cliente);
 		return -1;
 	}
