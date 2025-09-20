@@ -11,8 +11,16 @@ int main(int argc, char *argv[])
 	// config = config_create("ejemplo_master.config");
 
 	char *puerto = config_get_string_value(config, "PUERTO_ESCUCHA");
-	int socket_server = iniciar_servidor(puerto);
 
+	int socket_server = iniciar_servidor(puerto);
+	
+	iniciar_conexiones(socket_server);
+	
+	return EXIT_SUCCESS;
+}
+
+void iniciar_conexiones(int socket_server)
+{
 	while (1)
 	{
 		int socket_cliente = esperar_cliente(socket_server);
@@ -32,9 +40,8 @@ int main(int argc, char *argv[])
 			log_info(logger, "Oh! Ocurrio un error al momento de crear el hilo.");
 		}
 
-		pthread_join(hilo_conexiones, NULL);
+		pthread_detach(hilo_conexiones);
 	}
-	return EXIT_SUCCESS;
 }
 
 void *atender_conexiones_cliente(void *args_conexion)
@@ -68,6 +75,9 @@ void *atender_querys(void *socket_server)
 		t_paths *path_recibido = recibir_paquete_query(socket_server_deHilo);
 		log_info(logger, "Se recibió ruta de query: %s", path_recibido->path_query);
 		log_info(logger, "Se recibió prioridad: %d", path_recibido->prioridad);
+
+		planificador_corto_plazo(path_recibido->path_query);
+
 		break;
 	case -1:
 		log_error(logger, "el cliente se desconecto. Terminando servidor");
