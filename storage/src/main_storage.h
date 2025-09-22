@@ -3,9 +3,19 @@
 
 #include<commons/log.h>
 #include<commons/config.h>
+#include <commons/bitarray.h>
 #include<utils/conexiones_servidor.h>
 #include <pthread.h>
+#include <sys/mman.h>
+#include <fcntl.h>
+#include <unistd.h>
 
+#include <commons/collections/list.h>
+#include <commons/collections/dictionary.h>
+
+
+#include <commons/txt.h>
+#include <sys/stat.h>
 
 //void iterator(char* value)
 
