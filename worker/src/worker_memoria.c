@@ -11,11 +11,15 @@ t_memoria_worker* memoria_create(int tam_memoria, int tam_frame, char* algoritmo
     mem->algoritmo = strdup(algoritmo);
 
     mem->memoria = malloc(tam_memoria);
-    mem->tabla_paginas = calloc(mem->cant_frames, sizeof(t_pagina));
     mem->puntero_clock = 0;
 
-    log_info(logger, "Memoria inicializada: %d bytes, %d frames de %d bytes (algoritmo: %s)",
-             tam_memoria, mem->cant_frames, tam_frame, algoritmo);
+    mem->tabla_paginas = malloc(sizeof(t_pagina) * mem->cant_frames);
+    for (int i = 0; i < mem->cant_frames; i++) {
+        mem->tabla_paginas[i].frame = i;
+        mem->tabla_paginas[i].bit_uso = 0;
+        mem->tabla_paginas[i].bit_modificado = 0;
+        mem->tabla_paginas[i].ocupado = 0;
+    }
 
     return mem;
 }

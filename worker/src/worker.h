@@ -3,6 +3,7 @@
 
 #include "worker_config.h"
 #include <commons/log.h>
+#include "worker_memoria.h"
 
 typedef struct {
     char* id;
@@ -11,6 +12,7 @@ typedef struct {
     int fd_master;
     int fd_storage;
     int block_size;
+    t_memoria_worker* memoria;
 } t_worker;
 
 t_worker* worker_create(const char* path_cfg, const char* id);

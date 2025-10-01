@@ -21,8 +21,15 @@ t_worker* worker_create(const char* path_cfg, const char* id) {
     w->block_size = -1;
     w->fd_storage = worker_conectar_storage(cfg, logger, &w->block_size);
 
+    w->memoria = memoria_create(
+        cfg->tam_memoria,
+        w->block_size,
+        cfg->algoritmo_reemplazo,
+        logger
+    );
+
     log_info(logger,
-        "Worker %s inicializado. Memoria=%d, Retardo=%d, Algoritmo=%s, Scripts=%s, BlockSize=%d",
+        "Worker %s inicializado. Memoria=%d bytes, Retardo=%d ms, Algoritmo=%s, Scripts=%s, BlockSize=%d",
         w->id, cfg->tam_memoria, cfg->retardo_memoria, cfg->algoritmo_reemplazo,
         cfg->path_scripts, w->block_size);
 
@@ -35,6 +42,7 @@ void worker_destroy(t_worker* w) {
     if (w->fd_storage > 0) close(w->fd_storage);
     worker_config_destroy(w->config);
     log_destroy(w->logger);
+    memoria_destroy(w->memoria);
     free(w->id);
     free(w);
 }
