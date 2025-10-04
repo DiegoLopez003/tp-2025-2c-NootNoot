@@ -13,6 +13,7 @@ t_propQuery crear_query_para_ready(char *path)
     query->id_query = 0;
     query->id_query++;
     query->estado_actual = READY;
+    query->priorirdad = 0
 
     free(query);
     return query;
@@ -21,12 +22,13 @@ t_propQuery crear_query_para_ready(char *path)
 void planificador_corto_plazo(char *path_query)
 {
     char *algoritmo = config_get_string_value(config, "ALGORITMO_PLANIFICACION");
-
+    int nivelConstProv = 0;
     while (1)
     {
         t_list *cola_querys_ready = list_create();
 
-        t_propQuery query_obtenida = crear_query_para_ready(path_query);
+        t_propQuery* query_obtenida = crear_query_para_ready(path_query);
+        log_info(logger, "## Se conecta un Query Control para ejecutar la Query %s con prioridad %d - Id asignado: %d. Nivel multiprocesamiento %d", query_obtenida->path_query, query_obtenida->priorirdad, query_obtenida->id_query,nivelConstProv);
 
         list_add(cola_querys_ready, query_obtenida);
 
@@ -38,3 +40,5 @@ void planificador_corto_plazo(char *path_query)
         }
     }
 }
+
+void asignar_a_un_worker(t_list* workers, )

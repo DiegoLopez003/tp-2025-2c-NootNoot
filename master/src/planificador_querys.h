@@ -20,6 +20,7 @@ typedef struct{
     int id_query;
     t_estado_query estado_actual;
     //t_list* querys;
+    int priorirdad;
 }t_propQuery;
 
 void planificador_corto_plazo(char *path_query);

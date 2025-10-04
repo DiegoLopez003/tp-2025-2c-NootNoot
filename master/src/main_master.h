@@ -10,6 +10,12 @@
 #include<planificador_querys.h>
 
 
+typedef struct{
+    int id_cpu;
+    bool libre;
+    bool cerrada;
+}t_cpu_conectada;
+
 void *atender_conexiones_cliente(void* args_conexion);
 void *atender_querys(void* socket_server);
 void *atender_worker(void *socket_server);

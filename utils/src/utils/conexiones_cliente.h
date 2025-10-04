@@ -18,7 +18,8 @@ typedef enum
 	MENSAJE_WORKER,
 	MENSAJE_QUERY,
 	MENSAJE_STORAGE,
-	MENSAJE_MASTER
+	MENSAJE_MASTER,
+	ID_WORKER
 }op_code;
 
 typedef struct

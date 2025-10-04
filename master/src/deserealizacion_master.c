@@ -75,3 +75,53 @@ void crear_paquete_y_enviar_worker(int socket_cliente, t_buffer *buffer) // se s
     free(paquete->buffer);
     free(paquete);
 }
+
+void *recibir_id_worker(int socket_worker)
+{
+    t_paquete *paquete = malloc(sizeof(t_paquete));
+    paquete->buffer = malloc(sizeof(t_buffer));
+    int result_error = -1;
+    int result_ok = 0;
+
+    recv(socket_worker, &(paquete->codigo_operacion), sizeof(int), 0); //esto se volvio a descomentar -- en revision si volverlo a comentar
+
+    recv(socket_worker, &(paquete->buffer->size), sizeof(uint32_t), 0);
+    paquete->buffer->stream = malloc(paquete->buffer->size);
+
+    recv(socket_worker, paquete->buffer->stream, paquete->buffer->size, 0);
+
+    if(paquete == NULL)
+    {
+        log_error(logger, "Error al recibir handshake de CPU");
+		send(socket_worker, &result_error, sizeof(int), 0);
+		return NULL;
+    }
+    if(paquete->codigo_operacion != ID_WORKER)
+    {
+        log_error(logger, "Código de operación desconocido para recibir el identificador de CPU");
+		send(socket_worker, &result_error, sizeof(int), 0);
+		eliminar_paquete(paquete);
+		return NULL;
+    }
+
+    //t_paths *path = paquete_deserializar(paquete->buffer);
+    int id_cpu = paquete_deserealizar_int(paquete->buffer);
+
+    free(paquete->buffer->stream);
+    free(paquete->buffer);
+    free(paquete);
+
+    return id_cpu;
+}
+
+int paquete_deserealizar_int(t_buffer buffer)
+{
+    int id;
+    
+    void *stream = buffer->stream;
+    // Deserializamos los campos que tenemos en el buffer
+    memcpy(&id, stream, sizeof(int));
+    stream += sizeof(int);
+
+    return id;
+}

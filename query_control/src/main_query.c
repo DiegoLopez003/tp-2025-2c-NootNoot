@@ -44,6 +44,15 @@ int main(int argc, char *argv[])
     return 0;
 }
 
+void atender_mensajes_master(int conexion)
+{
+    while(1)
+    {
+        
+    }
+}
+
+
 t_config *iniciar_config(void)
 {
     t_config *nuevo_config = config_create("/home/utnso/tp-2025-2c-NootNoot/query_control/ejemplo_query.config");
