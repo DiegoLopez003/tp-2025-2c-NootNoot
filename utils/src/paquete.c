@@ -4,6 +4,7 @@
 #include <unistd.h>
 #include <sys/socket.h>
 
+
 static void* serializar_paquete(t_paquete* paquete, int* bytes) {
     *bytes = paquete->buffer->size + 2*sizeof(int);
     void* magic = malloc(*bytes);

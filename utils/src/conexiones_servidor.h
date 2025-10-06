@@ -10,7 +10,7 @@
 #include<commons/collections/list.h>
 #include<string.h>
 #include<assert.h>
-#include<utils/conexiones_cliente.h>
+#include"conexiones_cliente.h"
 
 
 extern t_log* logger;
@@ -21,6 +21,6 @@ int iniciar_servidor(char*);
 int esperar_cliente(int);
 void recibir_mensaje(int);
 int recibir_operacion(int);
-t_list *recibir_paquete(int);
+t_list *recibir_paquete_servidor(int);
 
 #endif /* UTILS_H_ */

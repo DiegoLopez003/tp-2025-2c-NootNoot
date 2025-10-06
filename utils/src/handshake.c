@@ -1,6 +1,4 @@
 #include "handshake.h"
-#include <string.h>
-#include <stdlib.h>
 
 t_paquete* crear_paquete_handshake(const char* modulo, const char* id) {
     t_paquete* paquete = crear_paquete(HANDSHAKE);

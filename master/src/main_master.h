@@ -3,7 +3,7 @@
 
 #include<commons/log.h>
 #include<commons/config.h>
-#include<utils/conexiones_servidor.h>
+#include"conexiones_servidor.h"
 #include<deserealizacion_master.h>
 #include<pthread.h>
 #include<planificador_querys.h>

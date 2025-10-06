@@ -11,33 +11,10 @@
 #include<commons/log.h>
 #include<commons/config.h>
 #include "paquete.h"
-typedef enum
-{
-	MENSAJE,
-	PAQUETE,
-	MENSAJE_WORKER,
-	MENSAJE_QUERY,
-	MENSAJE_STORAGE,
-	MENSAJE_MASTER,
-	ID_WORKER
-}op_code;
-
-typedef struct
-{
-	uint32_t size;
-	uint32_t offset;
-	void* stream;
-} t_buffer;
-
-typedef struct
-{
-	op_code codigo_operacion;
-	t_buffer* buffer;
-} t_paquete;
 
 extern t_log* logger;
 
-int crear_conexion(char* ip, char* puerto);
+int crear_conexion_cliente(char* ip, char* puerto);
 void enviar_mensaje(char* mensaje, int socket_cliente);
 //t_paquete* crear_paquete(void);
 //void agregar_a_paquete(t_paquete* paquete, void* valor, int tamanio);

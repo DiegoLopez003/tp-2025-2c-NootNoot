@@ -16,9 +16,9 @@ void* serializar_paquete(t_paquete* paquete, int bytes)
 	return magic;
 }
 
-int crear_conexion(char* ip, int puerto, t_log* logger) {
+int crear_conexion_cliente(char* ip, char* puerto) {
 	char puerto_str[8];
-	snprintf(puerto_str, sizeof(puerto_str), "%d", puerto);
+	snprintf(puerto_str, sizeof(puerto_str), "%s", puerto);
 	int err;
 
 	struct addrinfo hints;
@@ -36,22 +36,9 @@ int crear_conexion(char* ip, int puerto, t_log* logger) {
                          server_info->ai_socktype,
                          server_info->ai_protocol);
 
-	if(socket_cliente == -1)
-	{
-		log_info(logger, "Error al crear el socket_cliente");
-	}else{
-		log_info(logger, "Creado correctamente el socket_cliente");
-	}
 	// Ahora que tenemos el socket, vamos a conectarlo
 
 	err = connect(socket_cliente, server_info->ai_addr, server_info->ai_addrlen);
-
-	if(err == -1)
-	{
-		log_info(logger, "No se pudo conectar al servidor");
-	}else{
-		log_info(logger, "Conectado correctamente!");
-	}
 
 	freeaddrinfo(server_info);
 
