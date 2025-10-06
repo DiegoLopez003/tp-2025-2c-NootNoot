@@ -1,12 +1,12 @@
 #include<main_storage.h>
 
 
-//VARIABLES GLOBALES
+//VARIABLES GLOBALES PARA TRATAR ARCHIVOS
 t_log* logger;
 t_config* config;
 t_config* superblock_cfg;
 
-// Variables globales para el superblock y el bitmap
+//-------Variables globales para el superblock y el bitmap
 t_config* superblock_cfg;
 int fs_size;
 int block_size;
@@ -15,9 +15,7 @@ t_bitarray* bitmap;
 int bitmap_fd;
 void* bitmap_mem;
 int cantidad_bloques;
-
-
-//ESTRUCTURAS DE DATOS PARA ARCHIVOS
+//-------ESTRUCTURAS DE DATOS PARA ARCHIVOS
 typedef struct {
     char* nombre;
     char* tipo;               // Ej: "txt", "bin", etc.
@@ -40,7 +38,27 @@ t_dictionary* archivos_por_nombre;
 
 
 
+
+
+
+//VARIABLES GLOBALES PARA TRATAR EL MODULO WORKERS
+
+int cantidad_workers = 0;
+
+
+
+
+
+
+
+
 //PROTOTIPOS DE FUNCIONES 
+
+//FUNCIONES QUE NO VAN PARA EL TP, PERO SIRVEN
+
+static void to_lowercase(char *s);
+bool funcionEvaluar(const char *s);
+
 
 // Prototipos de funciones de operaciones de archivos
 t_archivo* crear_archivo(const char* nombre, const char* tipo, const char* propietario, const char* permisos, const char* ubicacion);
@@ -54,12 +72,16 @@ int borrar_archivo(const char* nombre);
 int cerrar_archivo(t_archivo* archivo);
 int reposicionar_archivo(t_archivo* archivo, uint32_t nueva_posicion);
 
+
+void crear_superblock_config(const char* path, int fs_size, int block_size);
+
+void borrar_contenido_directorio(const char* path);
 // Prototipos de funciones de manejo de clientes
 void* manejar_cliente(void* arg);
 
 
 // Prototipos de funciones para superblock y bitmap
-void crear_superblock_config(const char* path, int fs_size, int block_size);
+
 void inicializar_bitmap(const char* path, int cantidad_bloques);
 void destruir_bitmap();
 
@@ -74,24 +96,47 @@ int main(int argc, char* argv[])
 
     // Obtener ruta raíz del FS
     char* punto_montaje = config_get_string_value(config, "PUNTO_MONTAJE");
-    snprintf(superblock_path, sizeof(superblock_path), "%s/superblock.config", punto_montaje);
-    crear_superblock_config(superblock_path, 4096, 128); // Valores ejemplo, puedes parametrizar
+    bool fresh_start = funcionEvaluar(config_get_string_value(config, "FRESH_START"));    
 
-    superblock_cfg = config_create(superblock_path);
-    fs_size = config_get_int_value(superblock_cfg, "FS_SIZE");
-    block_size = config_get_int_value(superblock_cfg, "BLOCK_SIZE");
-    cantidad_bloques = fs_size / block_size;
-    config_destroy(superblock_cfg);
+    if(fresh_start) {
+        log_info(logger, "FRESH_START=TRUE: eliminando todo excepto el archivo de configuración y creando solo superblock.config");
+        borrar_contenido_directorio(punto_montaje);
+
+        int fs_size, block_size;
+        printf("Ingrese el tamaño total del FS en bytes (FS_SIZE)(EJ.4096): ");
+        scanf("%d", &fs_size);
+        printf("Ingrese el tamaño de bloque en bytes (BLOCK_SIZE)(EJ.128): ");
+        scanf("%d", &block_size);
+
+        char superblock_path[256];
+        snprintf(superblock_path, sizeof(superblock_path), "%s/superblock.config", punto_montaje);
+        crear_superblock_config(superblock_path, fs_size, block_size); 
+
+        superblock_cfg = config_create(superblock_path);
+        fs_size = config_get_int_value(superblock_cfg, "FS_SIZE");
+        block_size = config_get_int_value(superblock_cfg, "BLOCK_SIZE");
+        cantidad_bloques = fs_size / block_size;
+        config_destroy(superblock_cfg);
+    }
+
+    //snprintf(superblock_path, sizeof(superblock_path), "%s/superblock.config", punto_montaje);
+
+
+    //superblock_cfg = config_create(superblock_path);
+    //fs_size = config_get_int_value(superblock_cfg, "FS_SIZE");
+    //block_size = config_get_int_value(superblock_cfg, "BLOCK_SIZE");
+    //cantidad_bloques = fs_size / block_size;
+    //config_destroy(superblock_cfg);
 
 
     // Inicializar bitmap.bin
-    char bitmap_path[256];
-    snprintf(bitmap_path, sizeof(bitmap_path), "%s/bitmap.bin", punto_montaje);
-    inicializar_bitmap(bitmap_path, cantidad_bloques);
+    //char bitmap_path[256];
+    //snprintf(bitmap_path, sizeof(bitmap_path), "%s/bitmap.bin", punto_montaje);
+    //inicializar_bitmap(bitmap_path, cantidad_bloques);
 
 
-    archivos_storage = list_create();
-    archivos_por_nombre = dictionary_create();
+    //archivos_storage = list_create();
+    //archivos_por_nombre = dictionary_create();
 
 
 	char* puerto = config_get_string_value(config, "PUERTO_ESCUCHA");
@@ -124,7 +169,15 @@ void iterator(char* value) {
 
 void* manejar_cliente(void* arg) {
     int cliente_fd = *(int*)arg;
-    free(arg); // liberar la memoria reservada en main
+    free(arg);
+
+    char worker_id [64];
+    int bytes_recibidos = recv(cliente_fd, worker_id, sizeof(worker_id)-1,0);
+    if(bytes_recibidos > 0){
+        worker_id[bytes_recibidos] = '\0';
+        cantidad_workers++;
+        log_info(logger, "se conecta el worker %s - Cantidad de workers: %d", worker_id, cantidad_workers);
+    }
 
     while (1) {
         int cod_op = recibir_operacion(cliente_fd);
@@ -133,8 +186,9 @@ void* manejar_cliente(void* arg) {
             recibir_mensaje(cliente_fd);
             break;
         case -1:
-            log_error(logger, "El cliente se desconectó. Terminando hilo.");
+            log_info(logger, "Se desconecta el worker %s - cantidad de workers: %d", worker_id, cantidad_workers); 
             close(cliente_fd);
+            cantidad_workers--;
             return NULL;
         default:
             log_warning(logger, "Operación desconocida");
@@ -288,34 +342,7 @@ int reposicionar_archivo(t_archivo* archivo, uint32_t nueva_posicion) {
 
 
 //GENERANDO ARCHIVOS QUE PIDEN:
-// Función para crear el archivo superblock.config si no existe
-void crear_superblock_config(const char* path, int fs_size, int block_size) {
-    FILE* file = fopen(path, "r");
-    if (file) {
-        fclose(file); // Ya existe
-        return;
-    }
-    file = fopen(path, "w");
-    if (!file) return;
-    fprintf(file, "FS_SIZE=%d\nBLOCK_SIZE=%d\n", fs_size, block_size);
-    fclose(file);
-}
 
-
-//CREANDO FUNCIONES PARA GENERAR LOS ARCHIVOS PEDIDOS
-
-// Crear el archivo superblock.config si no existe
-void crear_superblock_config(const char* path, int fs_size, int block_size) {
-    FILE* file = fopen(path, "r");
-    if (file) {
-        fclose(file); // Ya existe
-        return;
-    }
-    file = fopen(path, "w");
-    if (!file) return;
-    fprintf(file, "FS_SIZE=%d\nBLOCK_SIZE=%d\n", fs_size, block_size);
-    fclose(file);
-}
 
 // Inicializar bitmap.bin usando mmap y bitarray de commons
 void inicializar_bitmap(const char* path, int cantidad_bloques) {
@@ -342,4 +369,65 @@ void destruir_bitmap() {
     munmap(bitmap_mem, bitmap_size);
     close(bitmap_fd);
     bitarray_destroy(bitmap);
+}
+
+void borrar_contenido_directorio(const char* path) {
+    DIR* dir = opendir(path);
+    struct dirent* entry;
+    char filepath[512];
+
+    if (!dir) return;
+    while ((entry = readdir(dir)) != NULL) {
+        if (!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, "..") || strstr(entry->d_name, "ejemplo_storage.config"))
+            continue;
+        snprintf(filepath, sizeof(filepath), "%s/%s", path, entry->d_name);
+        struct stat st;
+        stat(filepath, &st);
+        if (S_ISDIR(st.st_mode)) {
+            borrar_contenido_directorio(filepath);
+            rmdir(filepath);
+        } else {
+            remove(filepath);
+        }
+    }
+    closedir(dir);
+}
+
+void crear_superblock_config(const char* path, int fs_size, int block_size) {
+    FILE* file = fopen(path, "w");
+    if (!file) return;
+    fprintf(file, "FS_SIZE=%d\nBLOCK_SIZE=%d\n", fs_size, block_size);
+    fclose(file);
+}
+
+
+// FUNCIONES QUE NO VAN PARA EL TP, PERO SIRVEN
+// PARA PODER EVALUAR EL VALOR DEL CONFIG DEVUELTO
+
+static void to_lowercase(char *s) {
+    for (; *s; s++) {
+        *s = tolower((unsigned char)*s);
+    }
+}
+
+bool funcionEvaluar(const char *s) {
+    if (s == NULL) {
+        return false;
+    }
+
+    // Hacemos una copia mutable para manipular
+    char buf[32];
+    strncpy(buf, s, sizeof(buf) - 1);
+    buf[sizeof(buf) - 1] = '\0';
+
+    to_lowercase(buf);
+
+    // Comparaciones comunes
+    if (strcmp(buf, "true") == 0) return true;
+    if (strcmp(buf, "1") == 0)    return true;
+    if (strcmp(buf, "y") == 0)    return true;
+    if (strcmp(buf, "yes") == 0)  return true;
+
+    // En todos los demás casos lo consideramos false
+    return false;
 }
