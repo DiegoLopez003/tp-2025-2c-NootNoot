@@ -12,6 +12,7 @@
 #include<assert.h>
 #include<utils/conexiones_cliente.h>
 
+
 extern t_log* logger;
 
 void* recibir_buffer(int*, int);

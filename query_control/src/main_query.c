@@ -16,7 +16,7 @@ int main(int argc, char *argv[])
     ip = config_get_string_value(config, "IP_MASTER");
     puerto = config_get_string_value(config, "PUERTO_MASTER");
 
-    socket_conexion = crear_conexion(ip, puerto);
+    socket_conexion = crear_conexion(ip, puerto, logger);
 
     log_info(logger, "## Conexión al Master exitosa. IP: %s, Puerto: %s", ip, puerto);
 

@@ -8,6 +8,7 @@
 #include<utils/serializacion_envio.h>
 
 
+
 t_config* iniciar_config(void);
 t_log* iniciar_logger(void);
 void terminar_programa(int conexion, t_log* logger, t_config* config);
