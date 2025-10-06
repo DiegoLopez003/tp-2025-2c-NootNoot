@@ -7,7 +7,7 @@
 #include <string.h>
 
 int worker_conectar_master(ConfigWorker* cfg, const char* worker_id, t_log* logger) {
-    int fd = crear_conexion(cfg->ip_master, cfg->puerto_master, logger);
+    int fd = crear_conexion_cliente_worker(cfg->ip_master, cfg->puerto_master, logger);
     if (fd < 0) {
         log_error(logger, "No se pudo conectar al Master %s:%d", cfg->ip_master, cfg->puerto_master);
         return -1;
@@ -23,7 +23,7 @@ int worker_conectar_master(ConfigWorker* cfg, const char* worker_id, t_log* logg
 }
 
 int worker_conectar_storage(ConfigWorker* cfg, t_log* logger, int* out_block_size) {
-    int fd = crear_conexion(cfg->ip_storage, cfg->puerto_storage, logger);
+    int fd = crear_conexion_cliente_worker(cfg->ip_storage, cfg->puerto_storage, logger);
     if (fd < 0) {
         log_error(logger, "No se pudo conectar al Storage %s:%d", cfg->ip_storage, cfg->puerto_storage);
         return -1;

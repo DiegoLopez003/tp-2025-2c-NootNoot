@@ -45,6 +45,48 @@ int crear_conexion_cliente(char* ip, char* puerto) {
 	return socket_cliente;
 }
 
+int crear_conexion_cliente_worker(char* ip, int puerto, t_log* logger) {
+	char puerto_str[8];
+	snprintf(puerto_str, sizeof(puerto_str), "%d", puerto);
+	int err;
+
+	struct addrinfo hints;
+	struct addrinfo *server_info;
+
+	memset(&hints, 0, sizeof(hints));
+	hints.ai_family = AF_INET;
+	hints.ai_socktype = SOCK_STREAM;
+	hints.ai_flags = AI_PASSIVE;
+
+	err = getaddrinfo(ip, puerto_str, &hints, &server_info);
+
+	// Ahora vamos a crear el socket.
+	int socket_cliente = socket(server_info->ai_family,
+                         server_info->ai_socktype,
+                         server_info->ai_protocol);
+
+	if(socket_cliente == -1)
+	{
+		log_info(logger, "Error al crear el socket_cliente");
+	}else{
+		log_info(logger, "Creado correctamente el socket_cliente");
+	}
+	// Ahora que tenemos el socket, vamos a conectarlo
+
+	err = connect(socket_cliente, server_info->ai_addr, server_info->ai_addrlen);
+
+	if(err == -1)
+	{
+		log_info(logger, "No se pudo conectar al servidor");
+	}else{
+		log_info(logger, "Conectado correctamente!");
+	}
+
+	freeaddrinfo(server_info);
+
+	return socket_cliente;
+}
+
 void enviar_mensaje(char* mensaje, int socket_cliente)
 {
 	t_paquete* paquete = malloc(sizeof(t_paquete));
