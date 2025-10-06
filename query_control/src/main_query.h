@@ -3,7 +3,11 @@
 
 #include<commons/log.h>
 #include<commons/config.h>
-#include<utils/conexiones_cliente.h>
+#include"conexiones_cliente.h"
+#include<serializacion_query.h>
+#include"serializacion_envio.h"
+#include "paquete.h"
+
 
 
 t_config* iniciar_config(void);

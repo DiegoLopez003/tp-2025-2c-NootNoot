@@ -1,53 +1,28 @@
-#include <main_worker.h>
-
-t_config* config;
-t_log* logger;
+#include "worker.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <unistd.h>
 
 int main(int argc, char* argv[]) {
-    int socket_conexion;
+    if (argc < 3) {
+        fprintf(stderr, "Uso: %s <config_path> <ID_Worker>\n", argv[0]);
+        return EXIT_FAILURE;
+    }
 
-    config = iniciar_config();
-    logger = iniciar_logger();
+    const char* config_path = argv[1];
+    const char* worker_id = argv[2];
 
-    char* ip_master = config_get_string_value(config, "IP_MASTER");
-    char* puerto_master = config_get_string_value(config, "PUERTO_MASTER");
+    t_worker* worker = worker_create(config_path, worker_id);
+    if (!worker) {
+        fprintf(stderr, "Error inicializando Worker\n");
+        return EXIT_FAILURE;
+    }
 
-    socket_conexion = crear_conexion(ip_master, puerto_master);
-    
-    enviar_mensaje("falta", socket_conexion);
+    log_info(worker->logger, "Worker %s esperando queries del Master...", worker->id);
 
-    char* ip_storage = config_get_string_value(config, "IP_STORAGE");
-    char* puerto_storage = config_get_string_value(config, "PUERTO_STORAGE");
-
-    socket_conexion = crear_conexion(ip_storage, puerto_storage);
-
-    enviar_mensaje("falta 2", socket_conexion);
-
-	terminar_programa(socket_conexion, logger, config);
-    return 0;
-}
+    pause();
 
 
-t_config* iniciar_config(void)
-{
-    t_config* nuevo_config = config_create("config/ejemplo_worker.config");
-
-    return nuevo_config;
-}
-
-t_log* iniciar_logger(void)
-{
-    t_log* nuevo_logger = log_create("logger_worker.log", "WorkerControl", 1, LOG_LEVEL_INFO);
-
-    return nuevo_logger;
-}
-
-
-void terminar_programa(int conexion, t_log* logger, t_config* config)
-{
-	/* Y por ultimo, hay que liberar lo que utilizamos (conexion, log y config) 
-	  con las funciones de las commons y del TP mencionadas en el enunciado */
-	log_destroy(logger);
-	config_destroy(config);
-	liberar_conexion(conexion);
+    worker_destroy(worker);
+    return EXIT_SUCCESS;
 }
