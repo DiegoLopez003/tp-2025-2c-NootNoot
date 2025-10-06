@@ -113,7 +113,7 @@ int main(int argc, char* argv[])
         crear_superblock_config(superblock_path, fs_size, block_size); 
 
         superblock_cfg = config_create(superblock_path);
-123        fs_size = config_get_int_value(superblock_cfg, "FS_SIZE");
+        fs_size = config_get_int_value(superblock_cfg, "FS_SIZE");
         block_size = config_get_int_value(superblock_cfg, "BLOCK_SIZE");
         cantidad_bloques = fs_size / block_size;
         config_destroy(superblock_cfg);
