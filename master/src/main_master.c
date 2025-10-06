@@ -3,12 +3,17 @@
 t_log *logger;
 t_config *config;
 t_list *workers_conectados;
+int contador_workers_libres = 0;
 
 int main(int argc, char *argv[])
 {
+	char ruta_config[50];
+	char* path_config = argv[1];
+
 	logger = log_create("/home/utnso/tp-2025-2c-NootNoot/master/logger_master.log", "master", 1, LOG_LEVEL_INFO);
 	// logger = log_create("logger_master.log", "master", 1, LOG_LEVEL_INFO);
-	config = config_create("/home/utnso/tp-2025-2c-NootNoot/master/ejemplo_master.config");
+	snprintf(ruta_config, "/home/utnso/tp-2025-2c-NootNoot/master/%s.config", path_config);
+	config = config_create(ruta_config);
 	// config = config_create("ejemplo_master.config");
 
 	char *puerto = config_get_string_value(config, "PUERTO_ESCUCHA");
@@ -109,11 +114,12 @@ void *atender_worker(void *socket_server)
 		case MENSAJE:
 			recibir_mensaje(socket_server_deHilo);
 		case ID_WORKER:
-			t_cpu_conectada *worker_conectada;
+			t_worker_conectada *worker_conectada = malloc(sizeof(t_worker_conectada));
 			worker_conectada->id_cpu = recibir_id_worker(socket_server_deHilo);
+			worker_conectada->libre = true;
 			contador_worker++;
 			log_info(logger, "## Se conecta el Worker %d - Cantidad total de Workers: %d", worker_conectada->id_cpu, contador_worker);
-			list_add(workers_conectados, worker_conectada->id_cpu);
+			list_add(workers_conectados, worker_conectada);
 			break;
 		case -1:
 			log_error(logger, "el cliente se desconecto. Terminando servidor");
@@ -124,6 +130,11 @@ void *atender_worker(void *socket_server)
 		}
 	}
 	return NULL;
+}
+
+void inicializar_estructuras()
+{
+	workers_conectados = list_create();
 }
 
 /*

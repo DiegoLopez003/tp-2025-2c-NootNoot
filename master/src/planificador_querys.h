@@ -6,6 +6,7 @@
 
 #include<utils/conexiones_servidor.h>
 #include<deserealizacion_master.h>
+#include<main_master.h>
 
 extern t_config *config;
 
@@ -24,6 +25,8 @@ typedef struct{
 }t_propQuery;
 
 void planificador_corto_plazo(char *path_query);
+void asignar_a_un_worker_y_ejecutar(t_list* workers, char* algoritmo);
+int algoritmo_a_int(char *desdeLaConfig);
 
 
 #endif
