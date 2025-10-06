@@ -3,8 +3,7 @@
 
 #include<commons/log.h>
 #include<commons/config.h>
-
-#include<utils/conexiones_servidor.h>
+#include"conexiones_servidor.h"
 #include<deserealizacion_master.h>
 #include<pthread.h>
 #include<planificador_querys.h>
@@ -12,6 +11,7 @@
 extern t_list *workers_conectados;
 
 extern int contador_workers_libres;
+
 
 typedef struct{
     int id_cpu;

@@ -9,8 +9,8 @@
 #include<string.h>
 #include<commons/log.h>
 #include<commons/config.h>
-#include<utils/conexiones_cliente.h>
-#include<utils/serializacion_envio.h>
+#include"conexiones_cliente.h"
+#include"serializacion_envio.h"
 
 typedef struct{
     char* path_query;

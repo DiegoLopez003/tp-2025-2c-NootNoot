@@ -4,8 +4,9 @@
 #include <commons/log.h>
 #include <commons/config.h>
 
-#include <utils/conexiones_servidor.h>
-#include<utils/serializacion_envio.h>
+#include "conexiones_servidor.h"
+#include "serializacion_envio.h"
+#include "paquete.h"
 
 typedef struct{
     char* path_query;

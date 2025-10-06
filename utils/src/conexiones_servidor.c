@@ -1,4 +1,5 @@
-#include <utils/conexiones_servidor.h>
+#include "conexiones_servidor.h"
+
 
 int iniciar_servidor(char *puerto)
 {
@@ -100,7 +101,7 @@ void recibir_mensaje(int socket_cliente)
 	free(buffer);
 }
 
-t_list *recibir_paquete(int socket_cliente)
+t_list *recibir_paquete_servidors(int socket_cliente)
 {
 	int size;
 	int desplazamiento = 0;

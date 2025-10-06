@@ -16,7 +16,7 @@ int main(int argc, char *argv[])
     ip = config_get_string_value(config, "IP_MASTER");
     puerto = config_get_string_value(config, "PUERTO_MASTER");
 
-    socket_conexion = crear_conexion(ip, puerto);
+    socket_conexion = crear_conexion_cliente(ip, puerto);
 
     log_info(logger, "## Conexión al Master exitosa. IP: %s, Puerto: %s", ip, puerto);
 
@@ -55,15 +55,15 @@ void atender_mensajes_master(int conexion)
 
 t_config *iniciar_config(void)
 {
-    t_config *nuevo_config = config_create("/home/utnso/tp-2025-2c-NootNoot/query_control/ejemplo_query.config");
-    //t_config* nuevo_config = config_create("ejemplo_query.config");
+    //t_config *nuevo_config = config_create("/home/utnso/tp-2025-2c-NootNoot/query_control/ejemplo_query.config");
+    t_config* nuevo_config = config_create("ejemplo_query.config");
     return nuevo_config;
 }
 
 t_log *iniciar_logger(void)
 {
-    t_log *nuevo_logger = log_create("/home/utnso/tp-2025-2c-NootNoot/query_control/logger_query.log", "QueryControl", 1, LOG_LEVEL_INFO);
-    //t_log *nuevo_logger = log_create("logger_query.log", "QueryControl", 1, LOG_LEVEL_INFO);
+    //t_log *nuevo_logger = log_create("/home/utnso/tp-2025-2c-NootNoot/query_control/logger_query.log", "QueryControl", 1, LOG_LEVEL_INFO);
+    t_log *nuevo_logger = log_create("logger_query.log", "QueryControl", 1, LOG_LEVEL_INFO);
     return nuevo_logger;
 }
 
