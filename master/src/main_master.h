@@ -19,6 +19,7 @@ typedef struct{
     bool cerrada;
 }t_worker_conectada;
 
+void inicializar_estructuras();
 void *atender_conexiones_cliente(void* args_conexion);
 void *atender_querys(void* socket_server);
 void *atender_worker(void *socket_server);

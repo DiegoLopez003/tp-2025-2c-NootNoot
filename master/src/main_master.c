@@ -10,16 +10,16 @@ int main(int argc, char *argv[])
 	char ruta_config[50];
 	char* path_config = argv[1];
 
-	logger = log_create("/home/utnso/tp-2025-2c-NootNoot/master/logger_master.log", "master", 1, LOG_LEVEL_INFO);
-	// logger = log_create("logger_master.log", "master", 1, LOG_LEVEL_INFO);
-	snprintf(ruta_config, "/home/utnso/tp-2025-2c-NootNoot/master/%s.config", path_config);
-	config = config_create(ruta_config);
-	// config = config_create("ejemplo_master.config");
+	//logger = log_create("/home/utnso/tp-2025-2c-NootNoot/master/logger_master.log", "master", 1, LOG_LEVEL_INFO);
+	logger = log_create("logger_master.log", "master", 1, LOG_LEVEL_INFO);
+	//sprintf(ruta_config, "/home/utnso/tp-2025-2c-NootNoot/master/%s.config", path_config);
+	//config = config_create(ruta_config);
+	config = config_create(path_config);
 
 	char *puerto = config_get_string_value(config, "PUERTO_ESCUCHA");
 
 	int socket_server = iniciar_servidor(puerto);
-
+	inicializar_estructuras();
 	iniciar_conexiones(socket_server);
 
 	return EXIT_SUCCESS;
@@ -89,7 +89,7 @@ void *atender_querys(void *socket_server)
 		log_info(logger, "Se recibió prioridad: %d", path_recibido->prioridad);
 
 		planificador_corto_plazo(path_recibido->path_query);
-
+		
 		break;
 	case -1:
 		log_error(logger, "el cliente se desconecto. Terminando servidor");

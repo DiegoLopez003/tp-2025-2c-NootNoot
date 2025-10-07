@@ -37,19 +37,9 @@ t_list* archivos_storage;
 t_dictionary* archivos_por_nombre;
 
 
-
-
-
-
 //VARIABLES GLOBALES PARA TRATAR EL MODULO WORKERS
 
 int cantidad_workers = 0;
-
-
-
-
-
-
 
 
 //PROTOTIPOS DE FUNCIONES 

@@ -81,7 +81,7 @@ void *recibir_id_worker(int socket_worker)
     t_paquete *paquete = malloc(sizeof(t_paquete));
     paquete->buffer = malloc(sizeof(t_buffer));
     int result_error = -1;
-    int result_ok = 0;
+    //int result_ok = 0;
 
     recv(socket_worker, &(paquete->codigo_operacion), sizeof(int), 0); //esto se volvio a descomentar -- en revision si volverlo a comentar
 
@@ -114,7 +114,7 @@ void *recibir_id_worker(int socket_worker)
     return id_cpu;
 }
 
-int paquete_deserealizar_int(t_buffer buffer)
+int paquete_deserealizar_int(t_buffer *buffer)
 {
     int id;
     
