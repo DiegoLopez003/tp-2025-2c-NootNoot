@@ -1,8 +1,8 @@
 #ifndef MAINSTORAGE_H_
 #define MAINSTORAGE_H_
 
-#include<commons/log.h>
-#include<commons/config.h>
+#include <commons/log.h>
+#include <commons/config.h>
 #include <commons/bitarray.h>
 #include "conexiones_servidor.h"
 #include <pthread.h>
@@ -25,5 +25,8 @@
 
 #include <stdio.h>
 #include <string.h>
+
+#include <operaciones_archivos.h>
+#include <archivos.h>
 
 #endif
