@@ -5,7 +5,8 @@
 #include <stdint.h>
 #include <commons/collections/list.h>
 #include <commons/collections/dictionary.h>
-
+#include <stdlib.h>
+#include <string.h>
 t_list* archivos_storage;
 //-------ESTRUCTURAS DE DATOS PARA ARCHIVOS
 t_dictionary* archivos_por_nombre;
@@ -28,4 +29,4 @@ typedef struct {
 t_archivo* crear_archivo(const char* nombre, const char* tipo, const char* propietario, const char* permisos, const char* ubicacion);
 
 
-#endif ARCHIVOS_H
+#endif //ARCHIVOS_H
