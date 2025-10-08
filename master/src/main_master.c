@@ -10,11 +10,11 @@ int main(int argc, char *argv[])
 	char ruta_config[50];
 	char* path_config = argv[1];
 
-	//logger = log_create("/home/utnso/tp-2025-2c-NootNoot/master/logger_master.log", "master", 1, LOG_LEVEL_INFO);
-	logger = log_create("logger_master.log", "master", 1, LOG_LEVEL_INFO);
-	//sprintf(ruta_config, "/home/utnso/tp-2025-2c-NootNoot/master/%s.config", path_config);
-	//config = config_create(ruta_config);
-	config = config_create(path_config);
+	logger = log_create("/home/utnso/tp-2025-2c-NootNoot/master/logger_master.log", "master", 1, LOG_LEVEL_INFO);
+	//logger = log_create("logger_master.log", "master", 1, LOG_LEVEL_INFO);
+	sprintf(ruta_config, "/home/utnso/tp-2025-2c-NootNoot/master/%s.config", path_config);
+	config = config_create(ruta_config);
+	//config = config_create(path_config);
 
 	char *puerto = config_get_string_value(config, "PUERTO_ESCUCHA");
 

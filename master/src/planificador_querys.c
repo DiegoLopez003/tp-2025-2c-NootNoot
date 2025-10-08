@@ -1,7 +1,7 @@
 #include <planificador_querys.h>
 
 
-t_propQuery crear_query_para_ready(char *path)
+t_propQuery *crear_query_para_ready(char *path)
 {
     t_propQuery *query = malloc(sizeof(t_propQuery));
     query->path_query = path;
@@ -58,7 +58,7 @@ void asignar_a_un_worker_y_ejecutar(t_list *workers, char *algoritmo)
 {
 
     if(list_is_empty(workers)){
-        log_infor(logger, "La lista de workers conectados se encuentra vacia");
+        log_info(logger, "La lista de workers conectados se encuentra vacia");
     }
 
     t_worker_conectada *worker_libre = list_find(workers, esta_libre);

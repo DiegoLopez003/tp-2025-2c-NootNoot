@@ -20,7 +20,7 @@ t_paths* paquete_deserializar(t_buffer* buffer);
 void crear_paquete_y_enviar_worker(int socket_cliente, t_buffer *buffer);
 t_buffer *llenar_buffer_para_worker(t_paths *path);
 //int recibir_cod_op(int socket_query, int cod);
-void *recibir_id_worker(int socket_worker);
+int recibir_id_worker(int socket_worker);
 int paquete_deserealizar_int(t_buffer* buffer);
 
 

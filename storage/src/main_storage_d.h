@@ -7,7 +7,8 @@
 #include <sys/stat.h>
 #include <sys/types.h>
 #include<dirent.h>
-#include "deserializar_storage.h"
+#include<pthread.h>
+//#include <deserializar_storage.h>
 
 typedef struct
 {
@@ -16,9 +17,17 @@ typedef struct
     char* modulo;
     int len_modulo;
     int socket_cliente;
-}t_worker;
+}t_workerStorage;
 
 //void iterator(char* value)
+
+void iniciar_conexiones_worker(int socket_server);
+t_workerStorage* recibir_id_worker(int fd_cliente);
+void *atender_worker_storage(void *args);
+t_workerStorage *recibir_paquete_id(int socket_worker);
+t_workerStorage *paquete_deserializar_s(t_buffer *buffer);
+
+
 void borrar_contenido_directorio(char* path);
 int evaluar_valor(char* valor_string);
 void consulta_fresh();

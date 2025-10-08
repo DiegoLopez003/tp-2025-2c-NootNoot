@@ -27,6 +27,8 @@ typedef struct{
 void planificador_corto_plazo(char *path_query);
 void asignar_a_un_worker_y_ejecutar(t_list* workers, char* algoritmo);
 int algoritmo_a_int(char *desdeLaConfig);
+t_propQuery *crear_query_para_ready(char *path);
+bool esta_libre(void* elem);
 
 
 #endif

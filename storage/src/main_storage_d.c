@@ -22,36 +22,20 @@ int main(int argc, char *argv[])
 
     iniciar_conexiones_worker(server_fd);
 
-    //int cliente_fd = esperar_cliente(server_fd); vuela porque se coloca en el while(1) de iniciar_conexiones_worker
-
-    while (1)
-    {
-        int cod_op = recibir_operacion(cliente_fd);
-        switch (cod_op)
-        {
-        case MENSAJE:
-            recibir_mensaje(cliente_fd);
-            break;
-        case -1:
-            log_error(logger, "el cliente se desconecto. Terminando servidor");
-            return EXIT_FAILURE;
-        default:
-            log_warning(logger, "Operacion desconocida. No quieras meter la pata");
-            break;
-        }
-    }
     return EXIT_SUCCESS;
 }
 
 void iniciar_conexiones_worker(int socket_server)
 {
+    log_info(logger, "A la espera de clientes...");
     while (1)
 	{
 		int socket_cliente = esperar_cliente(socket_server);
 		int *socket_para_hilo = malloc(sizeof(int));
 		*socket_para_hilo = socket_cliente;
 
-        t_worker* worker_recibido = recibir_id_worker(socket_cliente);
+        t_workerStorage* worker_recibido = recibir_id_worker(socket_cliente);
+        log_info(logger, "Se recibio el siguiente id_worker: %s", worker_recibido->id_worker);
 
 		pthread_t hilo_conexiones;
 		int verificador_hilo = pthread_create(&hilo_conexiones, NULL, atender_worker_storage, worker_recibido);
@@ -68,11 +52,11 @@ void iniciar_conexiones_worker(int socket_server)
 	}
 }
 
-t_worker* recibir_id_worker(int fd_cliente)
+t_workerStorage* recibir_id_worker(int fd_cliente)
 {
     int result_ok = 0;
 	int result_error = -1;
-	t_worker* paquete_worker = recibir_paquete_id(fd_cliente);
+	t_workerStorage* paquete_worker = recibir_paquete_id(fd_cliente);
 	paquete_worker->socket_cliente = fd_cliente;
 
     if(paquete_worker == NULL)
@@ -82,11 +66,13 @@ t_worker* recibir_id_worker(int fd_cliente)
 		return NULL;
     }
     config_superblock = config_create("/home/utnso/storage/superblock.config");
-    char* tam_super_block = config_get_string_value(config_superblock, "BLOCK_SIZE");
+    char* super_block = config_get_string_value(config_superblock, "BLOCK_SIZE");
 
-    t_paquete paquete = malloc(sizeof(t_paquete));
+    int tam_super_block = atoi(super_block);
 
-    agregar_a_paquete(paquete, &tam_super_block, strlen(tam_super_block) + 1);
+    t_paquete *paquete = crear_paquete(HANDSHAKE);
+
+    agregar_a_paquete(paquete, &tam_super_block, sizeof(int));
     agregar_a_paquete(paquete, &result_ok, sizeof(int));
 
     enviar_paquete(paquete, fd_cliente);
@@ -96,17 +82,79 @@ t_worker* recibir_id_worker(int fd_cliente)
 	return paquete_worker;
 }
 
-void atender_worker_storage(void *args)
+t_workerStorage *recibir_paquete_id(int socket_worker)
 {
-    t_worker* worker = (t_worker*)args;
-    atender_worker_individual(worker);
+    t_paquete *paquete = malloc(sizeof(t_paquete));
+    paquete->buffer = malloc(sizeof(t_buffer));
+    int result_error = -1;
+    //int result_ok = 0;
+
+    recv(socket_worker, &(paquete->codigo_operacion), sizeof(int), 0); //esto se volvio a descomentar -- en revision si volverlo a comentar
+
+    recv(socket_worker, &(paquete->buffer->size), sizeof(uint32_t), 0);
+    paquete->buffer->stream = malloc(paquete->buffer->size);
+
+    recv(socket_worker, paquete->buffer->stream, paquete->buffer->size, 0);
+
+    if(paquete == NULL)
+    {
+        log_error(logger, "Error al recibir handshake de CPU");
+		send(socket_worker, &result_error, sizeof(int), 0);
+		return NULL;
+    }
+    if(paquete->codigo_operacion != HANDSHAKE)
+    {
+        log_error(logger, "Código de operación desconocido para recibir el identificador de CPU");
+		send(socket_worker, &result_error, sizeof(int), 0);
+		eliminar_paquete(paquete);
+		return NULL;
+    }
+
+    //t_paths *path = paquete_deserializar(paquete->buffer);
+    t_workerStorage *id_worker = paquete_deserializar_s(paquete->buffer);
+
+    free(paquete->buffer->stream);
+    free(paquete->buffer);
+    free(paquete);
+
+    return id_worker;
 }
 
+t_workerStorage *paquete_deserializar_s(t_buffer *buffer)
+{
+    t_workerStorage *worker = malloc(sizeof(t_workerStorage));
+    
+    void *stream = buffer->stream;
+
+    memcpy(&(worker->len_modulo), stream, sizeof(int));
+    stream += sizeof(int);
+
+    worker->modulo = malloc(worker->len_modulo);
+    memcpy(worker->modulo, stream, worker->len_modulo);
+    stream += worker->len_modulo;
+
+    // Deserializamos los campos que tenemos en el buffer
+    memcpy(&(worker->len_id), stream, sizeof(int));
+    stream += sizeof(int);
+    worker->id_worker = malloc(worker->len_id);
+    memcpy(worker->id_worker, stream, worker->len_id);
+
+    return worker;
+}
+
+void *atender_worker_storage(void *args)
+{
+    //t_workerStorage* worker = (t_workerStorage*)args;
+    //atender_worker_individual(worker);
+
+    return NULL;
+}
+/*
 void atender_worker_individual(t_worker worker_r)
 {
 
 }
-
+*/
 
 void consulta_fresh()
 {
@@ -116,7 +164,7 @@ void consulta_fresh()
     switch (evaluar_valor(fresh_start))
     {
     case 1:
-        log_info(logger, "FRESH_START = TRUE, eliminando todo excepto el archivo de configuración y creando solo superblock.config");
+        log_info(logger, "FRESH_START = TRUE, eliminando todo excepto el archivo de configuración superblock.config");
         borrar_contenido_directorio(punto_montaje);
         crear_contenido_directorio_nuevo();
         break;

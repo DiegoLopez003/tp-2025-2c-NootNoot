@@ -76,7 +76,7 @@ void crear_paquete_y_enviar_worker(int socket_cliente, t_buffer *buffer) // se s
     free(paquete);
 }
 
-void *recibir_id_worker(int socket_worker)
+int recibir_id_worker(int socket_worker)
 {
     t_paquete *paquete = malloc(sizeof(t_paquete));
     paquete->buffer = malloc(sizeof(t_buffer));
@@ -92,16 +92,16 @@ void *recibir_id_worker(int socket_worker)
 
     if(paquete == NULL)
     {
-        log_error(logger, "Error al recibir handshake de CPU");
+        log_error(logger, "Error al recibir handshake de WORKER");
 		send(socket_worker, &result_error, sizeof(int), 0);
-		return NULL;
+		return -1; //-1 en caso de error
     }
     if(paquete->codigo_operacion != ID_WORKER)
     {
-        log_error(logger, "Código de operación desconocido para recibir el identificador de CPU");
+        log_error(logger, "Código de operación desconocido para recibir el identificador de WORKER");
 		send(socket_worker, &result_error, sizeof(int), 0);
 		eliminar_paquete(paquete);
-		return NULL;
+		return -1; //-1 en caso de error
     }
 
     //t_paths *path = paquete_deserializar(paquete->buffer);
