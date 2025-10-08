@@ -30,7 +30,11 @@ int crear_conexion_cliente(char* ip, char* puerto) {
 	hints.ai_flags = AI_PASSIVE;
 
 	err = getaddrinfo(ip, puerto_str, &hints, &server_info);
-
+	if (err != 0) {
+		// Manejo de error, por ejemplo:
+		fprintf(stderr, "Error en getaddrinfo: %s\n", gai_strerror(err));
+		return -1;
+	}
 	// Ahora vamos a crear el socket.
 	int socket_cliente = socket(server_info->ai_family,
                          server_info->ai_socktype,
