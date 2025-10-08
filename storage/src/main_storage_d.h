@@ -7,10 +7,15 @@
 #include <sys/stat.h>
 #include <sys/types.h>
 #include<dirent.h>
+#include "deserializar_storage.h"
 
 typedef struct
 {
-    int id_worker;
+    char* id_worker;
+    int len_id;
+    char* modulo;
+    int len_modulo;
+    int socket_cliente;
 }t_worker;
 
 //void iterator(char* value)

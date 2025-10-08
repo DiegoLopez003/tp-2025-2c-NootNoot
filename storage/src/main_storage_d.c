@@ -22,7 +22,7 @@ int main(int argc, char *argv[])
 
     iniciar_conexiones_worker(server_fd);
 
-    int cliente_fd = esperar_cliente(server_fd);
+    //int cliente_fd = esperar_cliente(server_fd); vuela porque se coloca en el while(1) de iniciar_conexiones_worker
 
     while (1)
     {
@@ -51,8 +51,10 @@ void iniciar_conexiones_worker(int socket_server)
 		int *socket_para_hilo = malloc(sizeof(int));
 		*socket_para_hilo = socket_cliente;
 
+        t_worker* worker_recibido = recibir_id_worker(socket_cliente);
+
 		pthread_t hilo_conexiones;
-		int verificador_hilo = pthread_create(&hilo_conexiones, NULL, atender_conexiones_worker, worker);
+		int verificador_hilo = pthread_create(&hilo_conexiones, NULL, atender_worker_storage, worker_recibido);
 		pthread_detach(hilo_conexiones);
 
 		if (verificador_hilo == 0)
@@ -63,18 +65,48 @@ void iniciar_conexiones_worker(int socket_server)
 		{
 			log_info(logger, "Oh! Ocurrio un error al momento de crear el hilo.");
 		}
-
-		pthread_detach(hilo_conexiones);
 	}
 }
 
-void atender_conexiones_worker(void *args)
+t_worker* recibir_id_worker(int fd_cliente)
 {
-    t_worker worker = *(int *)args;
-	free(args_conexion);
+    int result_ok = 0;
+	int result_error = -1;
+	t_worker* paquete_worker = recibir_paquete_id(fd_cliente);
+	paquete_worker->socket_cliente = fd_cliente;
 
+    if(paquete_worker == NULL)
+    {
+        log_error(logger, "Error al recibir handshake del WORKER");
+		send(fd_cliente, &result_error, sizeof(int), 0);
+		return NULL;
+    }
+    config_superblock = config_create("/home/utnso/storage/superblock.config");
+    char* tam_super_block = config_get_string_value(config_superblock, "BLOCK_SIZE");
+
+    t_paquete paquete = malloc(sizeof(t_paquete));
+
+    agregar_a_paquete(paquete, &tam_super_block, strlen(tam_super_block) + 1);
+    agregar_a_paquete(paquete, &result_ok, sizeof(int));
+
+    enviar_paquete(paquete, fd_cliente);
+
+    //falta agregar el condicional para ver si se recibio bien el handshake.
+    //send(fd_cliente, &result_ok, sizeof(int), 0);
+	return paquete_worker;
+}
+
+void atender_worker_storage(void *args)
+{
+    t_worker* worker = (t_worker*)args;
+    atender_worker_individual(worker);
+}
+
+void atender_worker_individual(t_worker worker_r)
+{
 
 }
+
 
 void consulta_fresh()
 {
