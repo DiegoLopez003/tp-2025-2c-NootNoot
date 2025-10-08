@@ -4,7 +4,7 @@
 // Crear un archivo y agregarlo a las colecciones
 
 // Abrir un archivo (buscar por nombre)
-t_archivo* abrir_archivo(const char* nombre) {
+t_archivo* abrir_archivo(char* nombre) {
     return dictionary_get(archivos_por_nombre, nombre);
 }
 
@@ -33,7 +33,7 @@ int escribir_archivo(t_archivo* archivo, const void* buffer, uint32_t tamanio, u
 }
 
 // Renombrar archivo
-int renombrar_archivo(t_archivo* archivo, const char* nuevo_nombre) {
+int renombrar_archivo(t_archivo* archivo, char* nuevo_nombre) {
     if (archivo == NULL)
         return -1;
     free(archivo->metadata.nombre);
@@ -65,7 +65,7 @@ int truncar_archivo(t_archivo* archivo, uint32_t nuevo_tamanio) {
 }
 
 // Borrar archivo
-int borrar_archivo(const char* nombre) {
+int borrar_archivo(char* nombre) {
     t_archivo* archivo = dictionary_remove(archivos_por_nombre, nombre);
     if (archivo == NULL)
         return -1;
