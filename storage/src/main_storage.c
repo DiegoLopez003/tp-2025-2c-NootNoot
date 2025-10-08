@@ -15,11 +15,13 @@ t_bitarray* bitmap;
 int bitmap_fd;
 void* bitmap_mem;
 int cantidad_bloques;
-//-------ESTRUCTURAS DE DATOS PARA ARCHIVOS
 
 
-t_list* archivos_storage;
-t_dictionary* archivos_por_nombre;
+
+
+
+
+
 
 
 

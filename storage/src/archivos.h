@@ -1,6 +1,14 @@
 #ifndef ARCHIVOS_H
 #define ARCHIVOS_H
 
+#include <time.h>
+#include <stdint.h>
+#include <commons/collections/list.h>
+#include <commons/collections/dictionary.h>
+
+t_list* archivos_storage;
+//-------ESTRUCTURAS DE DATOS PARA ARCHIVOS
+t_dictionary* archivos_por_nombre;
 typedef struct {
     char* nombre;
     char* tipo;               // Ej: "txt", "bin", etc.

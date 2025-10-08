@@ -1,4 +1,4 @@
-include "archivos.h"
+#include "archivos.h"
 
 t_archivo* crear_archivo(const char* nombre, const char* tipo, const char* propietario, const char* permisos, const char* ubicacion);
 
