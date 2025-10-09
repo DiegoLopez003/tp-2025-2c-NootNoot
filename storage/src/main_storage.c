@@ -1,47 +1,8 @@
 #include<main_storage.h>
 
 
-//VARIABLES GLOBALES PARA TRATAR ARCHIVOS
-t_log* logger;
-t_config* config;
-t_config* superblock_cfg;
-
-//-------Variables globales para el superblock y el bitmap
-t_config* superblock_cfg;
-int fs_size;
-int block_size;
-
-t_bitarray* bitmap;
-int bitmap_fd;
-void* bitmap_mem;
-int cantidad_bloques;
 
 
-
-
-
-
-
-
-
-
-
-
-
-//VARIABLES GLOBALES PARA TRATAR EL MODULO WORKERS
-
-int cantidad_workers = 0;
-
-
-
-
-
-
-
-
-//PROTOTIPOS DE FUNCIONES 
-
-//FUNCIONES QUE NO VAN PARA EL TP, PERO SIRVEN
 
 static void to_lowercase(char *s);
 bool funcionEvaluar(const char *s);
@@ -73,7 +34,7 @@ void* manejar_cliente(void* arg);
 void inicializar_bitmap(const char* path, int cantidad_bloques);
 void destruir_bitmap();
 
-int main(int argc, char* argv[]) 
+int main(char *archivo_configuracion) 
 {
     logger = log_create("logger_storage.log", "Storage", 1, LOG_LEVEL_INFO);
 	config = config_create("ejemplo_storage.config");
@@ -106,26 +67,6 @@ int main(int argc, char* argv[])
         cantidad_bloques = fs_size / block_size;
         config_destroy(superblock_cfg);
     }
-
-    //snprintf(superblock_path, sizeof(superblock_path), "%s/superblock.config", punto_montaje);
-
-
-    //superblock_cfg = config_create(superblock_path);
-    //fs_size = config_get_int_value(superblock_cfg, "FS_SIZE");
-    //block_size = config_get_int_value(superblock_cfg, "BLOCK_SIZE");
-    //cantidad_bloques = fs_size / block_size;
-    //config_destroy(superblock_cfg);
-
-
-    // Inicializar bitmap.bin
-    //char bitmap_path[256];
-    //snprintf(bitmap_path, sizeof(bitmap_path), "%s/bitmap.bin", punto_montaje);
-    //inicializar_bitmap(bitmap_path, cantidad_bloques);
-
-
-    //archivos_storage = list_create();
-    //archivos_por_nombre = dictionary_create();
-
 
 	char* puerto = config_get_string_value(config, "PUERTO_ESCUCHA");
     int server_fd = iniciar_servidor(puerto);
@@ -184,42 +125,6 @@ void* manejar_cliente(void* arg) {
         }
     }
 }
-
-
-/*
-COMO ESTABA ANTES DE MODIFICARLO:
-int main(int argc, char* argv[]) 
-{
-    logger = log_create("/home/utnso/tp-2025-2c-NootNoot/storage/logger_storage.log", "Storage", 1, LOG_LEVEL_INFO);
-	config = config_create("/home/utnso/tp-2025-2c-NootNoot/storage/ejemplo_storage.config");
-    
-	char* puerto = config_get_string_value(config, "PUERTO_ESCUCHA");
-    int server_fd = iniciar_servidor(puerto);
-
-	log_info(logger, "Servidor listo para recibir al cliente");
-
-	//int cliente_fd = esperar_cliente(server_fd);
-
-	while (1) {
-		int cod_op = recibir_operacion(cliente_fd);
-		switch (cod_op) {
-		case MENSAJE:
-			recibir_mensaje(cliente_fd);
-			break;
-		case -1:
-			log_error(logger, "el cliente se desconecto. Terminando servidor");
-			return EXIT_FAILURE;
-		default:
-			log_warning(logger,"Operacion desconocida. No quieras meter la pata");
-			break;
-		}
-	}
-	return EXIT_SUCCESS;
-}
-
-*/
-
-
 
 //GENERANDO ARCHIVOS QUE PIDEN:
 

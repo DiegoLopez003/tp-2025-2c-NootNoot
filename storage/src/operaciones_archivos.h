@@ -17,3 +17,4 @@ int cerrar_archivo(t_archivo* archivo);
 int reposicionar_archivo(t_archivo* archivo, uint32_t nueva_posicion);
 
 #endif //OPERACIONES_ARCHIVOS_H
+

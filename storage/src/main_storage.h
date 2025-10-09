@@ -29,4 +29,23 @@
 #include <operaciones_archivos.h>
 #include <archivos.h>
 
+//VARIABLES GLOBALES PARA TRATAR ARCHIVOS
+t_log* logger;
+t_config* config;
+t_config* superblock_cfg;
+
+//-------Variables globales para el superblock y el bitmap
+t_config* superblock_cfg;
+int fs_size;
+int block_size;
+
+t_bitarray* bitmap;
+int bitmap_fd;
+void* bitmap_mem;
+int cantidad_bloques;
+
+
+
+int cantidad_workers = 0;
+
 #endif
