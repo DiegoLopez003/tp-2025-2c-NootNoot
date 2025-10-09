@@ -89,12 +89,28 @@ t_workerStorage *recibir_paquete_id(int socket_worker)
     int result_error = -1;
     //int result_ok = 0;
 
-    recv(socket_worker, &(paquete->codigo_operacion), sizeof(int), 0); //esto se volvio a descomentar -- en revision si volverlo a comentar
+    int errno;
+    errno = recv(socket_worker, &(paquete->codigo_operacion), sizeof(int), 0); //esto se volvio a descomentar -- en revision si volverlo a comentar
 
-    recv(socket_worker, &(paquete->buffer->size), sizeof(uint32_t), 0);
+    if(errno != 0)
+    {
+        log_info(logger, "El numero de errno recibido es: %d", errno);
+    }
+
+    errno = recv(socket_worker, &(paquete->buffer->size), sizeof(uint32_t), 0);
     paquete->buffer->stream = malloc(paquete->buffer->size);
 
-    recv(socket_worker, paquete->buffer->stream, paquete->buffer->size, 0);
+    if(errno != 0)
+    {
+        log_info(logger, "El numero de errno recibido es: %d", errno);
+    }
+
+    errno = recv(socket_worker, paquete->buffer->stream, paquete->buffer->size, 0);
+
+    if(errno != 0)
+    {
+        log_info(logger, "El numero de errno recibido es: %d", errno);
+    }
 
     if(paquete == NULL)
     {
@@ -129,14 +145,14 @@ t_workerStorage *paquete_deserializar_s(t_buffer *buffer)
     memcpy(&(worker->len_modulo), stream, sizeof(int));
     stream += sizeof(int);
 
-    worker->modulo = malloc(worker->len_modulo);
+    worker->modulo = malloc(worker->len_modulo + 1);
     memcpy(worker->modulo, stream, worker->len_modulo);
     stream += worker->len_modulo;
 
     // Deserializamos los campos que tenemos en el buffer
     memcpy(&(worker->len_id), stream, sizeof(int));
     stream += sizeof(int);
-    worker->id_worker = malloc(worker->len_id);
+    worker->id_worker = malloc(worker->len_id + 1);
     memcpy(worker->id_worker, stream, worker->len_id);
 
     return worker;

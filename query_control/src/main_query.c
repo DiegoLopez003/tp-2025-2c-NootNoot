@@ -10,7 +10,11 @@ int main(int argc, char *argv[])
     char *ip;
     char *puerto;
 
-    config = iniciar_config();
+    char ruta_config[50];
+    char *path_config = argv[1];
+    sprintf(ruta_config, "/home/utnso/tp-2025-2c-NootNoot/query_control/%s.config", path_config);
+
+    config = iniciar_config(ruta_config);
     logger = iniciar_logger();
 
     ip = config_get_string_value(config, "IP_MASTER");
@@ -26,11 +30,11 @@ int main(int argc, char *argv[])
         perror("Error al reservar memoria para path");
         exit(EXIT_FAILURE);
     }
-    //uint8_t priori = 8;
+    // uint8_t priori = 8;
 
-    path->path_query = argv[1]; //"ruta2/ruta3/ruta4";
+    path->path_query = argv[2]; //"ruta2/ruta3/ruta4";
     path->length_path_query = strlen(path->path_query);
-    path->prioridad = (uint8_t)atoi(argv[2]);
+    path->prioridad = (uint8_t)atoi(argv[3]);
 
     t_buffer *buffer_resultado = llenar_buffer_master(path);
 
@@ -43,26 +47,24 @@ int main(int argc, char *argv[])
 
     return 0;
 }
-
+/*
 void atender_mensajes_master(int conexion)
 {
-    while(1)
+    while (1)
     {
-        
     }
 }
-
-
-t_config *iniciar_config(void)
+*/
+t_config *iniciar_config(char *path_config)
 {
-    //t_config *nuevo_config = config_create("/home/utnso/tp-2025-2c-NootNoot/query_control/ejemplo_query.config");
-    t_config* nuevo_config = config_create("ejemplo_query.config");
+    // t_config *nuevo_config = config_create("/home/utnso/tp-2025-2c-NootNoot/query_control/ejemplo_query.config");
+    t_config *nuevo_config = config_create("ejemplo_query.config");
     return nuevo_config;
 }
 
 t_log *iniciar_logger(void)
 {
-    //t_log *nuevo_logger = log_create("/home/utnso/tp-2025-2c-NootNoot/query_control/logger_query.log", "QueryControl", 1, LOG_LEVEL_INFO);
+    // t_log *nuevo_logger = log_create("/home/utnso/tp-2025-2c-NootNoot/query_control/logger_query.log", "QueryControl", 1, LOG_LEVEL_INFO);
     t_log *nuevo_logger = log_create("logger_query.log", "QueryControl", 1, LOG_LEVEL_INFO);
     return nuevo_logger;
 }

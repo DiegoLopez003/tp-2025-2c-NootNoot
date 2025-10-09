@@ -6,7 +6,7 @@
       "type": "cppdbg",
       "request": "launch",
       "program": "${workspaceFolder}/bin/${workspaceFolderBasename}",
-      "args": [],
+      "args": ["ejemplo_master"],
       "stopAtEntry": false,
       "cwd": "${workspaceFolder}",
       "environment": [],
