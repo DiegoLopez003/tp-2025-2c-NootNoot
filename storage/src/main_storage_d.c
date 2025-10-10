@@ -39,7 +39,6 @@ void iniciar_conexiones_worker(int socket_server)
 
 		pthread_t hilo_conexiones;
 		int verificador_hilo = pthread_create(&hilo_conexiones, NULL, atender_worker_storage, worker_recibido);
-		pthread_detach(hilo_conexiones);
 
 		if (verificador_hilo == 0)
 		{
@@ -49,6 +48,7 @@ void iniciar_conexiones_worker(int socket_server)
 		{
 			log_info(logger, "Oh! Ocurrio un error al momento de crear el hilo.");
 		}
+	    pthread_detach(hilo_conexiones);
 	}
 }
 
@@ -145,14 +145,14 @@ t_workerStorage *paquete_deserializar_s(t_buffer *buffer)
     memcpy(&(worker->len_modulo), stream, sizeof(int));
     stream += sizeof(int);
 
-    worker->modulo = malloc(worker->len_modulo + 1);
+    worker->modulo = malloc(worker->len_modulo);
     memcpy(worker->modulo, stream, worker->len_modulo);
     stream += worker->len_modulo;
 
     // Deserializamos los campos que tenemos en el buffer
     memcpy(&(worker->len_id), stream, sizeof(int));
     stream += sizeof(int);
-    worker->id_worker = malloc(worker->len_id + 1);
+    worker->id_worker = malloc(worker->len_id);
     memcpy(worker->id_worker, stream, worker->len_id);
 
     return worker;

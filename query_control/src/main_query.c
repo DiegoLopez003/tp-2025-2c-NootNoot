@@ -10,7 +10,7 @@ int main(int argc, char *argv[])
     char *ip;
     char *puerto;
 
-    char ruta_config[50];
+    char ruta_config[70];
     char *path_config = argv[1];
     sprintf(ruta_config, "/home/utnso/tp-2025-2c-NootNoot/query_control/%s.config", path_config);
 
@@ -40,7 +40,7 @@ int main(int argc, char *argv[])
 
     crear_paquete_y_enviar_master(socket_conexion, MENSAJE_MASTER, buffer_resultado);
 
-    log_info(logger, "## Solicitud de ejecución de Query: %s, prioridad: %s", path->path_query, argv[2]);
+    log_info(logger, "## Solicitud de ejecución de Query: %s, prioridad: %s", path->path_query, argv[3]);
 
     free(path);
     terminar_programa(socket_conexion, logger, config);
