@@ -5,7 +5,7 @@ t_paths *recibir_paquete_query(int socket_query)
     t_paquete *paquete = malloc(sizeof(t_paquete));
     paquete->buffer = malloc(sizeof(t_buffer));
 
-    //recv(socket_query, &(paquete->codigo_operacion), sizeof(int), 0);
+    // recv(socket_query, &(paquete->codigo_operacion), sizeof(int), 0);
 
     recv(socket_query, &(paquete->buffer->size), sizeof(uint32_t), 0);
     paquete->buffer->stream = malloc(paquete->buffer->size);
@@ -20,7 +20,7 @@ t_paths *recibir_paquete_query(int socket_query)
 t_paths *paquete_deserializar(t_buffer *buffer)
 {
     t_paths *path = malloc(sizeof(t_paths));
-    
+
     void *stream = buffer->stream;
     // Deserializamos los campos que tenemos en el buffer
     memcpy(&(path->prioridad), stream, sizeof(uint8_t));
@@ -34,12 +34,11 @@ t_paths *paquete_deserializar(t_buffer *buffer)
     return path;
 }
 
-
 t_buffer *llenar_buffer_para_worker(t_paths *path)
 {
     t_buffer *buffer = buffer_create(
-        sizeof(uint8_t) + //prioridad
-        sizeof(uint32_t) + path->length_path_query //nombre y la longitud del nombre
+        sizeof(uint8_t) +                          // prioridad
+        sizeof(uint32_t) + path->length_path_query // nombre y la longitud del nombre
     );
 
     buffer_add_uint8(buffer, path->prioridad);
@@ -76,52 +75,24 @@ void crear_paquete_y_enviar_worker(int socket_cliente, t_buffer *buffer) // se s
     free(paquete);
 }
 
-int recibir_id_worker(int socket_worker)
+t_masterWorker *recibir_paquete_handshake(int socket)
 {
-    t_paquete *paquete = malloc(sizeof(t_paquete));
-    paquete->buffer = malloc(sizeof(t_buffer));
-    int result_error = -1;
-    //int result_ok = 0;
+    t_paquete *resp = recibir_paquete(socket);
 
-    recv(socket_worker, &(paquete->codigo_operacion), sizeof(int), 0); //esto se volvio a descomentar -- en revision si volverlo a comentar
+    t_masterWorker *paquete_worker = malloc(sizeof(t_masterWorker));
 
-    recv(socket_worker, &(paquete->buffer->size), sizeof(uint32_t), 0);
-    paquete->buffer->stream = malloc(paquete->buffer->size);
+    memcpy(&(paquete_worker->len_modulo), resp->buffer->stream, sizeof(int));
+    resp->buffer->stream += sizeof(int);
 
-    recv(socket_worker, paquete->buffer->stream, paquete->buffer->size, 0);
+    paquete_worker->modulo = malloc(paquete_worker->len_modulo);
+    memcpy(paquete_worker->modulo, resp->buffer->stream, paquete_worker->len_modulo);
+    resp->buffer->stream += paquete_worker->len_modulo;
 
-    if(paquete == NULL)
-    {
-        log_error(logger, "Error al recibir handshake de WORKER");
-		send(socket_worker, &result_error, sizeof(int), 0);
-		return -1; //-1 en caso de error
-    }
-    if(paquete->codigo_operacion != ID_WORKER)
-    {
-        log_error(logger, "Código de operación desconocido para recibir el identificador de WORKER");
-		send(socket_worker, &result_error, sizeof(int), 0);
-		eliminar_paquete(paquete);
-		return -1; //-1 en caso de error
-    }
+    memcpy(&(paquete_worker->len_id_worker), resp->buffer->stream, sizeof(int));
+    resp->buffer->stream += sizeof(int);
 
-    //t_paths *path = paquete_deserializar(paquete->buffer);
-    int id_cpu = paquete_deserealizar_int(paquete->buffer);
+    paquete_worker->id_worker = malloc(paquete_worker->len_id_worker);
+    memcpy(paquete_worker->id_worker, resp->buffer->stream, paquete_worker->len_id_worker);
 
-    free(paquete->buffer->stream);
-    free(paquete->buffer);
-    free(paquete);
-
-    return id_cpu;
-}
-
-int paquete_deserealizar_int(t_buffer *buffer)
-{
-    int id;
-    
-    void *stream = buffer->stream;
-    // Deserializamos los campos que tenemos en el buffer
-    memcpy(&id, stream, sizeof(int));
-    stream += sizeof(int);
-
-    return id;
+    return paquete_worker;
 }

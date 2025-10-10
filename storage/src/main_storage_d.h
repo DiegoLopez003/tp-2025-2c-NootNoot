@@ -32,5 +32,6 @@ void borrar_contenido_directorio(char* path);
 int evaluar_valor(char* valor_string);
 void consulta_fresh();
 void crear_contenido_directorio_nuevo();
+void crear_primer_tag_file();
 
 #endif

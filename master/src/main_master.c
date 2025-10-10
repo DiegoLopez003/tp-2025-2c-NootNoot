@@ -7,7 +7,7 @@ int contador_workers_libres = 0;
 
 int main(int argc, char *argv[])
 {
-	char ruta_config[50];
+	char ruta_config[70];
 	char* path_config = argv[1];
 
 	logger = log_create("/home/utnso/tp-2025-2c-NootNoot/master/logger_master.log", "master", 1, LOG_LEVEL_INFO);
@@ -29,12 +29,17 @@ void iniciar_conexiones(int socket_server)
 	while (1)
 	{
 		int socket_cliente = esperar_cliente(socket_server);
+
+		t_masterWorker *paquete_worker = recibir_paquete_handshake(socket_cliente);
+
+		log_info(logger, "El tipo de cliente recibido es: %s", paquete_worker->modulo);
+		log_info(logger, "El id recibio es: %s", paquete_worker->id_worker);
+
 		int *socket_para_hilo = malloc(sizeof(int));
 		*socket_para_hilo = socket_cliente;
 
 		pthread_t hilo_conexiones;
 		int verificador_hilo = pthread_create(&hilo_conexiones, NULL, atender_conexiones_cliente, socket_para_hilo);
-		pthread_detach(hilo_conexiones);
 
 		if (verificador_hilo == 0)
 		{
@@ -64,13 +69,13 @@ void *atender_conexiones_cliente(void *args_conexion)
 
 	pthread_t hilo_conexion_worker;
 	pthread_create(&hilo_conexion_worker, NULL, atender_worker, fd_para_hilo);
-
+	/*
 	while (1)
 	{
 		int id_worker = recibir_id_worker(fd_cliente);
 		t_list *cpus_conectadas;
 	}
-
+	*/
 	return NULL;
 }
 
@@ -114,7 +119,7 @@ void *atender_worker(void *socket_server)
 			recibir_mensaje(socket_server_deHilo);
 		case ID_WORKER:
 			t_worker_conectada *worker_conectada = malloc(sizeof(t_worker_conectada));
-			worker_conectada->id_cpu = recibir_id_worker(socket_server_deHilo);
+			//worker_conectada->id_cpu = recibir_id_worker(socket_server_deHilo);
 			worker_conectada->libre = true;
 			contador_worker++;
 			log_info(logger, "## Se conecta el Worker %d - Cantidad total de Workers: %d", worker_conectada->id_cpu, contador_worker);

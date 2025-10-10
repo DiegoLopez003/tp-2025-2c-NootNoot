@@ -6,7 +6,7 @@ t_config *config_superblock;
 
 int main(int argc, char *argv[])
 {
-    char ruta_config[50];
+    char ruta_config[70];
     char *path_config = argv[1];
 
     logger = log_create("logger_storage.log", "Storage", 1, LOG_LEVEL_INFO);
@@ -29,44 +29,44 @@ void iniciar_conexiones_worker(int socket_server)
 {
     log_info(logger, "A la espera de clientes...");
     while (1)
-	{
-		int socket_cliente = esperar_cliente(socket_server);
-		int *socket_para_hilo = malloc(sizeof(int));
-		*socket_para_hilo = socket_cliente;
+    {
+        int socket_cliente = esperar_cliente(socket_server);
+        int *socket_para_hilo = malloc(sizeof(int));
+        *socket_para_hilo = socket_cliente;
 
-        t_workerStorage* worker_recibido = recibir_id_worker(socket_cliente);
+        t_workerStorage *worker_recibido = recibir_id_worker(socket_cliente);
         log_info(logger, "Se recibio el siguiente id_worker: %s", worker_recibido->id_worker);
 
-		pthread_t hilo_conexiones;
-		int verificador_hilo = pthread_create(&hilo_conexiones, NULL, atender_worker_storage, worker_recibido);
+        pthread_t hilo_conexiones;
+        int verificador_hilo = pthread_create(&hilo_conexiones, NULL, atender_worker_storage, worker_recibido);
 
-		if (verificador_hilo == 0)
-		{
-			log_info(logger, "El hilo se creo correctamente, estamos en el hilo que aitnede las conexiones!!.");
-		}
-		else
-		{
-			log_info(logger, "Oh! Ocurrio un error al momento de crear el hilo.");
-		}
-	    pthread_detach(hilo_conexiones);
-	}
+        if (verificador_hilo == 0)
+        {
+            log_info(logger, "El hilo se creo correctamente, estamos en el hilo que aitnede las conexiones!!.");
+        }
+        else
+        {
+            log_info(logger, "Oh! Ocurrio un error al momento de crear el hilo.");
+        }
+        pthread_detach(hilo_conexiones);
+    }
 }
 
-t_workerStorage* recibir_id_worker(int fd_cliente)
+t_workerStorage *recibir_id_worker(int fd_cliente)
 {
     int result_ok = 0;
-	int result_error = -1;
-	t_workerStorage* paquete_worker = recibir_paquete_id(fd_cliente);
-	paquete_worker->socket_cliente = fd_cliente;
+    int result_error = -1;
+    t_workerStorage *paquete_worker = recibir_paquete_id(fd_cliente);
+    paquete_worker->socket_cliente = fd_cliente;
 
-    if(paquete_worker == NULL)
+    if (paquete_worker == NULL)
     {
         log_error(logger, "Error al recibir handshake del WORKER");
-		send(fd_cliente, &result_error, sizeof(int), 0);
-		return NULL;
+        send(fd_cliente, &result_error, sizeof(int), 0);
+        return NULL;
     }
     config_superblock = config_create("/home/utnso/storage/superblock.config");
-    char* super_block = config_get_string_value(config_superblock, "BLOCK_SIZE");
+    char *super_block = config_get_string_value(config_superblock, "BLOCK_SIZE");
 
     int tam_super_block = atoi(super_block);
 
@@ -77,9 +77,9 @@ t_workerStorage* recibir_id_worker(int fd_cliente)
 
     enviar_paquete(paquete, fd_cliente);
 
-    //falta agregar el condicional para ver si se recibio bien el handshake.
-    //send(fd_cliente, &result_ok, sizeof(int), 0);
-	return paquete_worker;
+    // falta agregar el condicional para ver si se recibio bien el handshake.
+    // send(fd_cliente, &result_ok, sizeof(int), 0);
+    return paquete_worker;
 }
 
 t_workerStorage *recibir_paquete_id(int socket_worker)
@@ -87,12 +87,12 @@ t_workerStorage *recibir_paquete_id(int socket_worker)
     t_paquete *paquete = malloc(sizeof(t_paquete));
     paquete->buffer = malloc(sizeof(t_buffer));
     int result_error = -1;
-    //int result_ok = 0;
+    // int result_ok = 0;
 
     int errno;
-    errno = recv(socket_worker, &(paquete->codigo_operacion), sizeof(int), 0); //esto se volvio a descomentar -- en revision si volverlo a comentar
+    errno = recv(socket_worker, &(paquete->codigo_operacion), sizeof(int), 0); // esto se volvio a descomentar -- en revision si volverlo a comentar
 
-    if(errno != 0)
+    if (errno != 0)
     {
         log_info(logger, "El numero de errno recibido es: %d", errno);
     }
@@ -100,33 +100,33 @@ t_workerStorage *recibir_paquete_id(int socket_worker)
     errno = recv(socket_worker, &(paquete->buffer->size), sizeof(uint32_t), 0);
     paquete->buffer->stream = malloc(paquete->buffer->size);
 
-    if(errno != 0)
+    if (errno != 0)
     {
         log_info(logger, "El numero de errno recibido es: %d", errno);
     }
 
     errno = recv(socket_worker, paquete->buffer->stream, paquete->buffer->size, 0);
 
-    if(errno != 0)
+    if (errno != 0)
     {
         log_info(logger, "El numero de errno recibido es: %d", errno);
     }
 
-    if(paquete == NULL)
+    if (paquete == NULL)
     {
         log_error(logger, "Error al recibir handshake de CPU");
-		send(socket_worker, &result_error, sizeof(int), 0);
-		return NULL;
+        send(socket_worker, &result_error, sizeof(int), 0);
+        return NULL;
     }
-    if(paquete->codigo_operacion != HANDSHAKE)
+    if (paquete->codigo_operacion != HANDSHAKE)
     {
         log_error(logger, "Código de operación desconocido para recibir el identificador de CPU");
-		send(socket_worker, &result_error, sizeof(int), 0);
-		eliminar_paquete(paquete);
-		return NULL;
+        send(socket_worker, &result_error, sizeof(int), 0);
+        eliminar_paquete(paquete);
+        return NULL;
     }
 
-    //t_paths *path = paquete_deserializar(paquete->buffer);
+    // t_paths *path = paquete_deserializar(paquete->buffer);
     t_workerStorage *id_worker = paquete_deserializar_s(paquete->buffer);
 
     free(paquete->buffer->stream);
@@ -139,7 +139,7 @@ t_workerStorage *recibir_paquete_id(int socket_worker)
 t_workerStorage *paquete_deserializar_s(t_buffer *buffer)
 {
     t_workerStorage *worker = malloc(sizeof(t_workerStorage));
-    
+
     void *stream = buffer->stream;
 
     memcpy(&(worker->len_modulo), stream, sizeof(int));
@@ -152,6 +152,7 @@ t_workerStorage *paquete_deserializar_s(t_buffer *buffer)
     // Deserializamos los campos que tenemos en el buffer
     memcpy(&(worker->len_id), stream, sizeof(int));
     stream += sizeof(int);
+    
     worker->id_worker = malloc(worker->len_id);
     memcpy(worker->id_worker, stream, worker->len_id);
 
@@ -160,8 +161,8 @@ t_workerStorage *paquete_deserializar_s(t_buffer *buffer)
 
 void *atender_worker_storage(void *args)
 {
-    //t_workerStorage* worker = (t_workerStorage*)args;
-    //atender_worker_individual(worker);
+    // t_workerStorage* worker = (t_workerStorage*)args;
+    // atender_worker_individual(worker);
 
     return NULL;
 }
@@ -183,6 +184,7 @@ void consulta_fresh()
         log_info(logger, "FRESH_START = TRUE, eliminando todo excepto el archivo de configuración superblock.config");
         borrar_contenido_directorio(punto_montaje);
         crear_contenido_directorio_nuevo();
+        crear_primer_tag_file();
         break;
     case 2:
         log_info(logger, "FREE_START = FALSE, MANTENGO LOS ARCHIVOS...");
@@ -218,6 +220,25 @@ void crear_contenido_directorio_nuevo()
     }
 
     printf("Estructuras creadas por default.\n");
+}
+
+void crear_primer_tag_file()
+{
+    // crear initial_files
+    mkdir("/home/utnso/storage/files/initial_files", 0755);
+    // crear tag BASE
+    mkdir("/home/utnso/storage/files/initial_files/BASE", 0755);
+    mkdir("/home/utnso/storage/files/initial_files/BASE/logical_blocks", 0755);
+
+    FILE *metadata = fopen("/home/utnso/storage/files/initial_files/BASE/metadata.config", "w");
+    FILE *base_data = fopen("/home/utnso/storage/files/initial_files/BASE/logical_blocks/000000.dat", "w");
+
+    if (metadata == NULL || base_data == NULL)
+    {
+        log_error(logger, "No se pudieron crear los archivos bitmap o hash");
+    }
+
+    printf("Creada estructuras del primer tag_file\n");
 }
 
 void borrar_contenido_directorio(char *path)
