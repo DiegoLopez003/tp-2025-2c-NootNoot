@@ -1,8 +1,5 @@
 #include "worker_instrucciones.h"
-#include <stdlib.h>
-#include <stdio.h>
-#include <string.h>
-#include <ctype.h>
+#include "worker.h"
 
 static char* str_trim(char* s) {
     if (!s) return s;
@@ -212,4 +209,136 @@ void worker_instrucciones_destroy_list(t_list* instrucciones) {
         worker_instruccion_destroy(instr);
     }
     list_destroy(instrucciones);
+}
+
+t_archivo_worker* archivo_worker_create(const char* file, const char* tag) {
+    t_archivo_worker* a = malloc(sizeof(t_archivo_worker));
+    a->file = strdup(file);
+    a->tag = strdup(tag);
+    a->size = 0;
+    a->state = FILE_STATE_WORK_IN_PROGRESS;
+    a->paginas = dictionary_create();
+    return a;
+}
+
+void archivo_worker_destroy(void* archivo_ptr) {
+    t_archivo_worker* a = (t_archivo_worker*)archivo_ptr;
+    if (!a) return;
+
+    void _destroy_entry(void* value) {
+        free(value);
+    }
+    dictionary_destroy_and_destroy_elements(a->paginas, _destroy_entry);
+
+    free(a->file);
+    free(a->tag);
+    free(a);
+}
+
+t_archivo_worker* worker_archivo_buscar(t_worker* w, const char* file, const char* tag) {
+    pthread_mutex_lock(&w->archivos_mutex);
+    t_archivo_worker* result = NULL;
+
+    for (int i = 0; i < list_size(w->archivos); i++) {
+        t_archivo_worker* a = list_get(w->archivos, i);
+        if (strcmp(a->file, file) == 0 && strcmp(a->tag, tag) == 0) {
+            result = a;
+            break;
+        }
+    }
+
+    pthread_mutex_unlock(&w->archivos_mutex);
+    return result;
+}
+
+int worker_archivo_agregar(t_worker* w, t_archivo_worker* archivo) {
+    pthread_mutex_lock(&w->archivos_mutex);
+
+    for (int i = 0; i < list_size(w->archivos); i++) {
+        t_archivo_worker* a = list_get(w->archivos, i);
+        if (strcmp(a->file, archivo->file) == 0 && strcmp(a->tag, archivo->tag) == 0) {
+            pthread_mutex_unlock(&w->archivos_mutex);
+            return -1;
+        }
+    }
+
+    list_add(w->archivos, archivo);
+
+    pthread_mutex_unlock(&w->archivos_mutex);
+    return 0;
+}
+
+int worker_archivo_eliminar(t_worker* w, const char* file, const char* tag) {
+    pthread_mutex_lock(&w->archivos_mutex);
+    int result = -1;
+
+    for (int i = 0; i < list_size(w->archivos); i++) {
+        t_archivo_worker* a = list_get(w->archivos, i);
+        if (strcmp(a->file, file) == 0 && strcmp(a->tag, tag) == 0) {
+            // liberar páginas en memoria interna
+            void _free_page(char* key, void* value) {
+                int frame = *(int*)value;
+                if (frame >= 0 && frame < w->memoria->cant_frames) {
+                    w->memoria->tabla_paginas[frame].ocupado = 0;
+                    w->memoria->tabla_paginas[frame].bit_uso = 0;
+                    w->memoria->tabla_paginas[frame].bit_modificado = 0;
+                }
+                free(value);
+            }
+            dictionary_iterator(a->paginas, _free_page);
+
+            list_remove_and_destroy_element(w->archivos, i, archivo_worker_destroy);
+            result = 0;
+            break;
+        }
+    }
+
+    pthread_mutex_unlock(&w->archivos_mutex);
+    return result;
+}
+
+int worker_archivo_truncar(t_worker* w, const char* file, const char* tag, uint32_t new_size) {
+    pthread_mutex_lock(&w->archivos_mutex);
+
+    t_archivo_worker* a = worker_archivo_buscar(w, file, tag);
+    if (!a) {
+        pthread_mutex_unlock(&w->archivos_mutex);
+        return -1;
+    }
+
+    if (a->state == FILE_STATE_COMMITED) {
+        pthread_mutex_unlock(&w->archivos_mutex);
+        return -1;
+    }
+
+    if (new_size % w->block_size != 0) {
+        pthread_mutex_unlock(&w->archivos_mutex);
+        return -1; 
+    }
+
+    uint32_t old_pages = a->size / w->block_size;
+    uint32_t new_pages = new_size / w->block_size;
+
+    // si reduce tamaño: liberar páginas sobrantes
+    if (new_pages < old_pages) {
+        for (uint32_t p = new_pages; p < old_pages; p++) {
+            char* key = string_itoa(p);
+            int* frame_ptr = dictionary_remove(a->paginas, key);
+            if (frame_ptr) {
+                int frame = *frame_ptr;
+                if (frame >= 0 && frame < w->memoria->cant_frames) {
+                    w->memoria->tabla_paginas[frame].ocupado = 0;
+                    w->memoria->tabla_paginas[frame].bit_uso = 0;
+                    w->memoria->tabla_paginas[frame].bit_modificado = 0;
+                }
+                free(frame_ptr);
+            }
+            free(key);
+        }
+    }
+
+    a->size = new_size;
+
+    pthread_mutex_unlock(&w->archivos_mutex);
+    return 0;
 }
