@@ -185,6 +185,7 @@ void consulta_fresh()
         borrar_contenido_directorio(punto_montaje);
         crear_contenido_directorio_nuevo();
         crear_primer_tag_file();
+        op_crear_file("file_1", "prueba_tag");
         break;
     case 2:
         log_info(logger, "FREE_START = FALSE, MANTENGO LOS ARCHIVOS...");

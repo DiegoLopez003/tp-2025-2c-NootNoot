@@ -8,10 +8,10 @@ int contador_workers_libres = 0;
 int main(int argc, char *argv[])
 {
 	char ruta_config[70];
-	char* path_config = argv[1];
+	char *path_config = argv[1];
 
 	logger = log_create("/home/utnso/tp-2025-2c-NootNoot/master/logger_master.log", "master", 1, LOG_LEVEL_INFO);
-	//logger = log_create("logger_master.log", "master", 1, LOG_LEVEL_INFO);
+	// logger = log_create("logger_master.log", "master", 1, LOG_LEVEL_INFO);
 	sprintf(ruta_config, "/home/utnso/tp-2025-2c-NootNoot/master/%s.config", path_config);
 	config = config_create(ruta_config);
 
@@ -33,16 +33,18 @@ void iniciar_conexiones(int socket_server)
 		t_handshakeMaster *paquete_handshake = recibir_paquete_handshake(socket_cliente);
 
 		log_info(logger, "El tipo de cliente recibido es: %s", paquete_handshake->modulo);
-		//log_info(logger, "El id recibio es: %s", paquete_handshake->id_worker);
+		// log_info(logger, "El id recibio es: %s", paquete_handshake->id_worker);
 		int *socket_para_hilo = malloc(sizeof(int));
 		*socket_para_hilo = socket_cliente;
-		
+
 		pthread_t hilo_cliente;
 
-		if(strcmp(paquete_handshake->modulo, "WORKER") == 0)
+		if (strcmp(paquete_handshake->modulo, "WORKER") == 0)
 		{
-			 pthread_create(&hilo_cliente, NULL, atender_worker, socket_para_hilo);
-		}else if(strcmp(paquete_handshake->modulo, "QUERY_CONTROL") == 0){
+			pthread_create(&hilo_cliente, NULL, atender_worker, socket_para_hilo);
+		}
+		else if (strcmp(paquete_handshake->modulo, "QUERY_CONTROL") == 0)
+		{
 			pthread_create(&hilo_cliente, NULL, atender_querys, socket_para_hilo);
 		}
 		/*
@@ -76,7 +78,7 @@ void *atender_querys(void *socket_server)
 		log_info(logger, "Se recibió prioridad: %d", path_recibido->prioridad);
 
 		planificador_corto_plazo(path_recibido->path_query);
-		
+
 		break;
 	case -1:
 		log_error(logger, "el cliente se desconecto. Terminando servidor");
@@ -102,7 +104,7 @@ void *atender_worker(void *socket_server)
 			recibir_mensaje(socket_server_deHilo);
 		case ID_WORKER:
 			t_worker_conectada *worker_conectada = malloc(sizeof(t_worker_conectada));
-			//worker_conectada->id_cpu = recibir_id_worker(socket_server_deHilo);
+			// worker_conectada->id_cpu = recibir_id_worker(socket_server_deHilo);
 			worker_conectada->libre = true;
 			contador_worker++;
 			log_info(logger, "## Se conecta el Worker %d - Cantidad total de Workers: %d", worker_conectada->id_cpu, contador_worker);

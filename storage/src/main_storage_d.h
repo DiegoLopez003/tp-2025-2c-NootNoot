@@ -9,6 +9,7 @@
 #include<dirent.h>
 #include<pthread.h>
 //#include <deserializar_storage.h>
+#include "operaciones.h"
 
 typedef struct
 {
