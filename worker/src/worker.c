@@ -26,12 +26,12 @@ t_worker* worker_create(const char* path_cfg, const char* id) {
         return NULL;
     }
 
-    w->memoria = memoria_create(
-        cfg->tam_memoria,
-        w->block_size,
-        cfg->algoritmo_reemplazo,
-        logger
-    );
+    w->memoria = memoria_crear_cache(
+    cfg->tam_memoria,
+    w->block_size,
+    cfg->algoritmo_reemplazo,
+    w->logger 
+);
 
     log_info(logger,
              "Worker %s inicializado. Memoria=%d, FrameSize=%d, Retardo=%d, "
@@ -50,7 +50,7 @@ void worker_destroy(t_worker* w) {
     }
     if (w->fd_master > 0) close(w->fd_master);
     if (w->fd_storage > 0) close(w->fd_storage);
-    memoria_destroy(w->memoria);
+    memoria_destruir_cache(w->memoria);
     worker_config_destroy(w->config);
     log_destroy(w->logger);
     free(w->id);

@@ -278,10 +278,10 @@ int worker_archivo_eliminar(t_worker* w, const char* file, const char* tag) {
             // liberar páginas en memoria interna
             void _free_page(char* key, void* value) {
                 int frame = *(int*)value;
-                if (frame >= 0 && frame < w->memoria->cant_frames) {
-                    w->memoria->tabla_paginas[frame].ocupado = 0;
-                    w->memoria->tabla_paginas[frame].bit_uso = 0;
-                    w->memoria->tabla_paginas[frame].bit_modificado = 0;
+                if (frame >= 0 && frame < w->memoria->max_frames) {
+                    w->memoria->frames[frame].ocupado = false;
+                    w->memoria->frames[frame].bit_uso = false;
+                    w->memoria->frames[frame].bit_modificado = false;
                 }
                 free(value);
             }
@@ -326,10 +326,10 @@ int worker_archivo_truncar(t_worker* w, const char* file, const char* tag, uint3
             int* frame_ptr = dictionary_remove(a->paginas, key);
             if (frame_ptr) {
                 int frame = *frame_ptr;
-                if (frame >= 0 && frame < w->memoria->cant_frames) {
-                    w->memoria->tabla_paginas[frame].ocupado = 0;
-                    w->memoria->tabla_paginas[frame].bit_uso = 0;
-                    w->memoria->tabla_paginas[frame].bit_modificado = 0;
+                if (frame >= 0 && frame < w->memoria->max_frames) {
+                    w->memoria->frames[frame].ocupado = false;
+                    w->memoria->frames[frame].bit_uso = false;
+                    w->memoria->frames[frame].bit_modificado = false;
                 }
                 free(frame_ptr);
             }
