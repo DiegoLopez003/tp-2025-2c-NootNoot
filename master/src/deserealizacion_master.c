@@ -75,11 +75,11 @@ void crear_paquete_y_enviar_worker(int socket_cliente, t_buffer *buffer) // se s
     free(paquete);
 }
 
-t_masterWorker *recibir_paquete_handshake(int socket)
+t_handshakeMaster *recibir_paquete_handshake(int socket)
 {
     t_paquete *resp = recibir_paquete(socket);
 
-    t_masterWorker *paquete_worker = malloc(sizeof(t_masterWorker));
+    t_handshakeMaster *paquete_worker = malloc(sizeof(t_handshakeMaster));
 
     memcpy(&(paquete_worker->len_modulo), resp->buffer->stream, sizeof(int));
     resp->buffer->stream += sizeof(int);
