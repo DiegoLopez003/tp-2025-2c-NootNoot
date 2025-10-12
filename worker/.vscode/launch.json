@@ -6,7 +6,11 @@
       "type": "cppdbg",
       "request": "launch",
       "program": "${workspaceFolder}/bin/${workspaceFolderBasename}",
+<<<<<<< HEAD
       "args": ["/home/utnso/tp-2025-2c-NootNoot/worker/worker.config", "3"],
+=======
+      "args": ["worker.config", "pepe"],
+>>>>>>> modulo_completo_Con_Storage_en_modificacion
       "stopAtEntry": false,
       "cwd": "${workspaceFolder}",
       "environment": [],
