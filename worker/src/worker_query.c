@@ -40,18 +40,48 @@ int worker_query_execute_instruction(t_worker* worker, t_instruccion* instr) {
     uint32_t block_size = worker->block_size;
 
     switch (instr->tipo) {
-        case INSTR_CREATE:
-            log_info(worker->logger, "EXEC CREATE (PC=%d) - %s:%s", instr->pc, instr->file, instr->tag);
-            rc = worker_storage_simulate_request(worker, "CREATE", instr);
-            break;
+        case INSTR_CREATE:{
+            pthread_mutex_lock(&worker->archivos_mutex);
 
-        case INSTR_TRUNCATE:
-            log_info(worker->logger, "EXEC TRUNCATE (PC=%d) - %s:%s size=%u",
-                     instr->pc, instr->file, instr->tag, instr->size);
-            rc = worker_storage_simulate_request(worker, "TRUNCATE", instr);
-            break;
+            // Verificamos si ya existe
+            t_archivo_worker* existente = worker_archivo_buscar(worker, instr->file, instr->tag);
+            if (existente) {
+                log_error(worker->logger,
+                    "CREATE fallido: ya existe %s:%s", instr->file, instr->tag);
+                pthread_mutex_unlock(&worker->archivos_mutex);
+                return -1;
+            }
 
-        case INSTR_WRITE:
+            // Crear archivo local
+            t_archivo_worker* nuevo = archivo_worker_create(instr->file, instr->tag);
+            list_add(worker->archivos, nuevo);
+
+            pthread_mutex_unlock(&worker->archivos_mutex);
+
+            // Futuro: mandar request a Storage
+            // storage_create(worker->fd_storage, instr->file, instr->tag);
+
+            log_info(worker->logger,
+                "## <QUERY_ID> - File Creado %s:%s", instr->file, instr->tag);
+            break;
+        }
+        case INSTR_TRUNCATE:{
+            int res = worker_archivo_truncar(worker, instr->file, instr->tag, instr->size);
+            if (res == 0) {
+                // Futuro: notificar al Storage
+                // storage_truncate(worker->fd_storage, instr->file, instr->tag, instr->size);
+
+                log_info(worker->logger,
+                    "## <QUERY_ID> - File Truncado %s:%s - Nuevo tamaño: %u",
+                    instr->file, instr->tag, instr->size);
+            } else {
+                log_error(worker->logger,
+                    "TRUNCATE fallido: %s:%s (size=%u)", instr->file, instr->tag, instr->size);
+                return -1;
+            }
+            break;
+        }
+        case INSTR_WRITE:{
             log_info(worker->logger, "EXEC WRITE (PC=%d) - %s:%s base=%u size=%u",
                     instr->pc, instr->file, instr->tag, instr->base, instr->size);
 
@@ -71,8 +101,8 @@ int worker_query_execute_instruction(t_worker* worker, t_instruccion* instr) {
                 remaining_w -= can_write;
             }
             break;
-
-        case INSTR_READ:
+        }
+        case INSTR_READ:{
             log_info(worker->logger, "EXEC READ (PC=%d) - %s:%s base=%u size=%u",
                     instr->pc, instr->file, instr->tag, instr->base, instr->size);
 
@@ -96,56 +126,47 @@ int worker_query_execute_instruction(t_worker* worker, t_instruccion* instr) {
 
             free(out_buffer);
             break;
-
-        case INSTR_TAG:
+        }
+        case INSTR_TAG:{
             log_info(worker->logger, "EXEC TAG (PC=%d) - %s:%s -> %s:%s",
                      instr->pc, instr->file, instr->tag, instr->file_destino, instr->tag_destino);
             rc = worker_storage_simulate_request(worker, "TAG", instr);
             break;
-
-        case INSTR_COMMIT:
+        }
+        case INSTR_COMMIT:{
             log_info(worker->logger, "EXEC COMMIT (PC=%d) - %s:%s", instr->pc, instr->file, instr->tag);
             rc = worker_storage_simulate_request(worker, "COMMIT", instr);
             break;
-
-        case INSTR_FLUSH:
+        }
+        case INSTR_FLUSH:{
             log_info(worker->logger, "EXEC FLUSH (PC=%d) - %s:%s", instr->pc, instr->file, instr->tag);
             rc = worker_storage_simulate_request(worker, "FLUSH", instr);
             break;
+        }
+        case INSTR_DELETE:{
+            int res = worker_archivo_eliminar(worker, instr->file, instr->tag);
+            if (res == 0) {
+                // Futuro: notificar al Storage
+                // storage_delete(worker->fd_storage, instr->file, instr->tag);
 
-        case INSTR_DELETE:
-            log_info(worker->logger, "EXEC DELETE (PC=%d) - %s:%s",
-                    instr->pc, instr->file, instr->tag);
-
-            // 1. Buscar todas las páginas en memoria que correspondan a este file+tag
-            for (int i = 0; i < worker->memoria->cant_frames; i++) {
-                t_pagina* pagina = &worker->memoria->tabla_paginas[i];
-
-                if (pagina->ocupado) {
-                    // TODO: cuando tengamos metadata de qué file/tag usa cada frame, filtrar solo los que correspondan
-                    // por ahora simulamos: liberamos directamente
-                    pagina->ocupado = 0;
-                    pagina->bit_uso = 0;
-                    pagina->bit_modificado = 0;
-
-                    log_debug(worker->logger, "Frame %d liberado para %s:%s", i, instr->file, instr->tag);
-                }
+                log_info(worker->logger,
+                    "## <QUERY_ID> - Tag Eliminado %s:%s", instr->file, instr->tag);
+            } else {
+                log_error(worker->logger,
+                    "DELETE fallido: no existe %s:%s", instr->file, instr->tag);
+                return -1;
             }
-
-            // 2. Borrar la data en memoria (no estrictamente necesario, pero prolijo)
-            // memset(worker->memoria->memoria, 0, worker->memoria->tam_memoria);
-
-            // 3. Preparar el envío a Storage (a implementar después)
-            // enviar_delete_a_storage(instr->file, instr->tag);
             break;
-
-        case INSTR_END:
+        }
+        case INSTR_END:{
             log_info(worker->logger, "EXEC END (PC=%d) - Fin del script", instr->pc);
             break;
-        case INSTR_INVALID:
+        }
+        case INSTR_INVALID:{
             log_error(worker->logger, "Instrucción inválida en PC=%d", instr->pc);
             rc = -1;
             break;
+        }
     }
 
     log_info(worker->logger, "INSTRUCCION_REALIZADA - PC=%d - %s",
