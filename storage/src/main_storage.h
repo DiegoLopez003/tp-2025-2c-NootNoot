@@ -9,25 +9,20 @@
 #include <sys/mman.h>
 #include <fcntl.h>
 #include <unistd.h>
-
 #include <commons/collections/list.h>
 #include <commons/collections/dictionary.h>
 #include <stdbool.h>
-
 #include <commons/txt.h>
 #include <sys/stat.h>
 #include <errno.h>
 #include <dirent.h>
 #include <commons/crypto.h>
-//void iterator(char* value)
-
 #include <ctype.h>
-
 #include <stdio.h>
 #include <string.h>
-
 #include <operaciones_archivos.h>
 #include <archivos.h>
+
 
 //VARIABLES GLOBALES PARA TRATAR ARCHIVOS
 t_log* logger;

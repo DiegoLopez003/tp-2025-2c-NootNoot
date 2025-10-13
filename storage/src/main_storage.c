@@ -1,13 +1,6 @@
 #include<main_storage.h>
 
 
-
-
-
-static void to_lowercase(char *s);
-bool funcionEvaluar(const char *s);
-
-
 // Prototipos de funciones de operaciones de archivos
 /*
 t_archivo* crear_archivo(const char* nombre, const char* tipo, const char* propietario, const char* permisos, const char* ubicacion);
@@ -24,7 +17,7 @@ int reposicionar_archivo(t_archivo* archivo, uint32_t nueva_posicion);
 
 void crear_superblock_config(const char* path, int fs_size, int block_size);
 
-void borrar_contenido_directorio(const char* path);
+void formatear_volumen(const char* path);
 // Prototipos de funciones de manejo de clientes
 void* manejar_cliente(void* arg);
 
@@ -34,22 +27,30 @@ void* manejar_cliente(void* arg);
 void inicializar_bitmap(const char* path, int cantidad_bloques);
 void destruir_bitmap();
 
+bool stringToBool(char *);
+
 int main(char *archivo_configuracion) 
 {
+    
     logger = log_create("logger_storage.log", "Storage", 1, LOG_LEVEL_INFO);
-	config = config_create("ejemplo_storage.config");
+	config = config_create(archivo_configuracion);
     if (config == NULL) {
     	log_error(logger, "No se pudo abrir el archivo de configuración");
     	return EXIT_FAILURE;
 	}
+    char * stringBooleanoDeFresh_Start = config_get_string_value(config,"FRESH_START");
+    bool fresh_start = stringToBool(stringBooleanoDeFresh_Start);
 
-    // Obtener ruta raíz del FS
+    if(fresh_start){
+        //formatear volumen
+    }
+
     char* punto_montaje = config_get_string_value(config, "PUNTO_MONTAJE");
-    bool fresh_start = funcionEvaluar(config_get_string_value(config, "FRESH_START"));    
+
 
     if(fresh_start) {
         log_info(logger, "FRESH_START=TRUE: eliminando todo excepto el archivo de configuración y creando solo superblock.config");
-        borrar_contenido_directorio(punto_montaje);
+        formatear_volumen(punto_montaje);
 
         int fs_size, block_size;
         printf("Ingrese el tamaño total del FS en bytes (FS_SIZE)(EJ.4096): ");
@@ -156,63 +157,72 @@ void destruir_bitmap() {
     bitarray_destroy(bitmap);
 }
 
-void borrar_contenido_directorio(const char* path) {
-    DIR* dir = opendir(path);
-    struct dirent* entry;
-    char filepath[512];
+void formatear_volumen(char* ruta_directorio) {
+    DIR* directorio = opendir(ruta_directorio);
+    
+    struct dirent* elemento;
+    char ruta_completa[512];
 
-    if (!dir) return;
-    while ((entry = readdir(dir)) != NULL) {
-        if (!strcmp(entry->d_name, ".") || !strcmp(entry->d_name, "..") || strstr(entry->d_name, "ejemplo_storage.config"))
-            continue;
-        snprintf(filepath, sizeof(filepath), "%s/%s", path, entry->d_name);
-        struct stat st;
-        stat(filepath, &st);
-        if (S_ISDIR(st.st_mode)) {
-            borrar_contenido_directorio(filepath);
-            rmdir(filepath);
+    if (!directorio) return;
+    while ((elemento = readdir(directorio)) != NULL) {
+        char * nombre = elemento->d_name;
+        if (!strcmp(nombre, ".") || 
+            !strcmp(nombre, "..")|| 
+            strstr(nombre, "ejemplo_storage.config")||
+            strstr(nombre, "superblock.config"))
+        continue; //si sucede esto no se ejecuta el resto que sigue y vuelve a hacer el bucle
+
+        snprintf(ruta_completa, sizeof(ruta_completa), "%s/%s", ruta_directorio, nombre); //construye la ruta completa, ej: /home/utnso/montaje/archivo.txt
+        //info_archivos seria nuestro metadatos
+        struct stat info_archivo; //structura para guardar informacion del elemento
+        stat(ruta_completa, &info_archivo); //extraccion de informacion del elemento y guardado en metadatos
+
+        if (S_ISDIR(info_archivo.st_mode)) {
+            formatear_volumen(ruta_completa);
+            rmdir(ruta_completa);
         } else {
-            remove(filepath);
+            remove(ruta_completa);
         }
     }
-    closedir(dir);
+    closedir(directorio);
 }
 
+/*
 void crear_superblock_config(const char* path, int fs_size, int block_size) {
     FILE* file = fopen(path, "w");
     if (!file) return;
     fprintf(file, "FS_SIZE=%d\nBLOCK_SIZE=%d\n", fs_size, block_size);
     fclose(file);
 }
+*/
+
+void crear_superblock_config(char* nombre_archivo_superblock, int fs_size, int block_size) {
+    FILE* archivo = fopen(nombre_archivo_superblock, "w"); 
+    if (archivo == NULL) {
+        perror("Error al crear el archivo superblock.config");
+        return;
+    }
+
+    fprintf(archivo, "FS_SIZE=%d\n", fs_size);
+    fprintf(archivo, "BLOCK_SIZE=%d\n", block_size);
+
+    fclose(archivo);
+}
+
 
 
 // FUNCIONES QUE NO VAN PARA EL TP, PERO SIRVEN
 // PARA PODER EVALUAR EL VALOR DEL CONFIG DEVUELTO
 
-static void to_lowercase(char *s) {
-    for (; *s; s++) {
-        *s = tolower((unsigned char)*s);
-    }
-}
 
-bool funcionEvaluar(const char *s) {
-    if (s == NULL) {
-        return false;
-    }
+bool stringToBool(char *valorBooleano){
+    if(valorBooleano == "True") {return true} else {return false}
+};
 
-    // Hacemos una copia mutable para manipular
-    char buf[32];
-    strncpy(buf, s, sizeof(buf) - 1);
-    buf[sizeof(buf) - 1] = '\0';
-
-    to_lowercase(buf);
-
-    // Comparaciones comunes
-    if (strcmp(buf, "true") == 0) return true;
-    if (strcmp(buf, "1") == 0)    return true;
-    if (strcmp(buf, "y") == 0)    return true;
-    if (strcmp(buf, "yes") == 0)  return true;
-
-    // En todos los demás casos lo consideramos false
-    return false;
+void creacion_de_initial_file(){
+    //unico tag base
+        //contenido
+            //bloque logico con el bloque fisico numero 0 asignado
+            //se completa el bloque con el caracter 0, ej. "00000..."
+            //dicho file/tag no se podra borrar
 }
