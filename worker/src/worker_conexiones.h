@@ -6,6 +6,6 @@
 
 int worker_conectar_master(ConfigWorker* cfg, const char* worker_id, t_log* logger);
 
-int worker_conectar_storage(ConfigWorker* cfg, t_log* logger, int* out_block_size);
+int worker_conectar_storage(ConfigWorker* cfg, const char* worker_id, t_log* logger, int* out_block_size);
 
 #endif

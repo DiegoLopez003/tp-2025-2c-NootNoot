@@ -18,7 +18,7 @@ t_worker* worker_create(const char* path_cfg, const char* id) {
     w->fd_master = worker_conectar_master(cfg, id, logger);
 
     w->block_size = -1;
-    w->fd_storage = worker_conectar_storage(cfg, logger, &w->block_size);
+    w->fd_storage = worker_conectar_storage(cfg, id, logger, &w->block_size);
 
     if (w->block_size <= 0) {
         log_error(logger, "No se pudo obtener el block_size desde Storage");
@@ -26,12 +26,8 @@ t_worker* worker_create(const char* path_cfg, const char* id) {
         return NULL;
     }
 
-    w->memoria = memoria_crear_cache(
-    cfg->tam_memoria,
-    w->block_size,
-    cfg->algoritmo_reemplazo,
-    w->logger 
-);
+    w->memoria = memoria_crear_cache(cfg->tam_memoria, w->block_size, 
+                                     cfg->algoritmo_reemplazo, w->logger);
 
     log_info(logger,
              "Worker %s inicializado. Memoria=%d, FrameSize=%d, Retardo=%d, "
