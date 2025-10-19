@@ -4,34 +4,30 @@
 #include <commons/collections/list.h>
 #include <commons/log.h>
 #include <stdbool.h>
-#include <pthread.h>
+#include <pthread.h> // Asumiendo que se usa mutex
 
-/* Estructura que representa un bloque/página en la memoria del Worker */
+/* Estructura que representa un bloque/página en la memoria del Worker*/
 typedef struct {
     int id_bloque;
-    bool ocupado;
-    bool bit_uso;
-    bool bit_modificado;
+    bool ocupado; // Indica si el marco está en uso
+    bool bit_uso; // Bit de uso (R)
+    bool bit_modificado; // Bit de modificado (M/D)
     void* contenido;
 } t_pagina;
 
-/* Estructura que representa la memoria caché del Worker */
+/* Estructura que representa la memoria caché del Worker*/
 typedef struct {
-    t_list* paginas;
-    int max_frames;
-    t_pagina* frames;         // cantidad de frames (marcos) en la caché
-    int puntero;
-    pthread_mutex_t mutex;
-    t_log* logger;
-    char* algoritmo;
+    t_list* paginas; // Lista auxiliar (puede usarse para otros fines)
+    int max_frames;  // Cantidad total de marcos
+    t_pagina* frames; // Arreglo fijo de marcos
+    int puntero;      // Puntero para el algoritmo CLOCK-M
+    pthread_mutex_t mutex; // Mutex para acceso concurrente (aunque en TP actual no es estrictamente necesario)
+    t_log* logger;      // Logger
+    char* algoritmo;    // "LRU", "CLOCK", "CLOCK-M"
 } t_memoria_worker;
 
-/* Firma pública: crearla con tam_total(bytes) y tam_frame(bytes) */
-t_memoria_worker* memoria_crear_cache(int tam_memoria_bytes,
-                                      int tam_frame_bytes,
-                                      char* algoritmo,
-                                      t_log* logger);
-
+/* Creación y destrucción */
+t_memoria_worker* memoria_crear_cache(int tam_memoria_bytes, int tam_frame_bytes, char* algoritmo, t_log* logger);
 void memoria_destruir_cache(t_memoria_worker* memoria);
 
 /* Operaciones */
