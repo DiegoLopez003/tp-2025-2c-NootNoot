@@ -1,5 +1,7 @@
 #include "worker.h"
 
+//pepe
+
 t_worker* worker_create(const char* path_cfg, const char* id) {
     t_log* logger = log_create("worker.log", "WORKER", true, LOG_LEVEL_INFO);
     if (!logger) return NULL;
