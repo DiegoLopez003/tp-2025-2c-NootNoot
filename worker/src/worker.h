@@ -7,6 +7,7 @@
 #include "worker_memoria.h"
 #include "worker_conexiones.h"
 #include "worker_instrucciones.h"
+#include "worker_query.h"
 #include <stdlib.h>
 #include <unistd.h>
 #include <string.h>
