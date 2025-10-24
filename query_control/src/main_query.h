@@ -12,6 +12,9 @@
 
 t_config* iniciar_config(char* path_config);
 t_log* iniciar_logger(void);
+//void atender_mensajes_master(int conexion);
 void terminar_programa(int conexion, t_log* logger, t_config* config);
+
+
 
 #endif

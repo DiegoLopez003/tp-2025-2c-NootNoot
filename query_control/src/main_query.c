@@ -24,6 +24,9 @@ int main(int argc, char *argv[])
 
     log_info(logger, "## Conexión al Master exitosa. IP: %s, Puerto: %s", ip, puerto);
 
+    t_paquete* paquete = crear_paquete_handshake_query("WORKER");
+    enviar_paquete(paquete, socket_conexion);
+
     t_paths *path = malloc(sizeof(t_paths));
     if (path == NULL)
     {
@@ -42,16 +45,45 @@ int main(int argc, char *argv[])
 
     log_info(logger, "## Solicitud de ejecución de Query: %s, prioridad: %s", path->path_query, argv[3]);
 
+    //atender_mensajes_master(socket_conexion);
+
     free(path);
     terminar_programa(socket_conexion, logger, config);
 
     return 0;
 }
+
+void crear_paquete_handshake_query(char* modulo)
+{
+    t_paquete* paquete = crear_paquete(HANDSHAKE);
+
+    int modulo_len = strlen(modulo) + 1;
+
+    agregar_a_paquete(paquete, &modulo_len, sizeof(int));
+    agregar_a_paquete(paquete, (void*)modulo, modulo_len);
+
+    return paquete;
+}
 /*
+//Falta crear la deserealizacion de cada codigo de operacion.
 void atender_mensajes_master(int conexion)
 {
     while (1)
     {
+        t_paquete* paquete = recibir_paquete(conexion);
+
+        switch(paquete->codigo_operacion)
+        {
+            case LECTURA_QUERY:
+                log_info(logger, "# Lectura realizada: File <File:Tag>, contenido: <CONTENIDO>");
+                break;
+            case FIN_QUERY:
+                log_info(logger, "## Query Finalizada - <MOTIVO>");
+                break;
+            default:
+                log_warning(logger, "Codigo de operacion desconocido");
+                break;
+        }
     }
 }
 */

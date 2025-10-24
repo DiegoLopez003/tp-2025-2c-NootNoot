@@ -63,12 +63,13 @@ void iniciar_conexiones(int socket_server)
 		if (strcmp(paquete_handshake->modulo, "WORKER") == 0)
 		{
 			pthread_create(&hilo_cliente, NULL, atender_worker, worker);
+			log_info(logger, "Se crea el hilo para atender workers");
 		}
 		else if (strcmp(paquete_handshake->modulo, "QUERY_CONTROL") == 0)
 		{
 			pthread_create(&hilo_cliente, NULL, atender_querys, socket_para_hilo);
+			log_info(logger, "Se crea el hilo para atender querys");
 		}
-		free(socket_para_hilo);
 		pthread_detach(hilo_cliente);
 	}
 }

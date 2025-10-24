@@ -20,7 +20,9 @@ typedef enum {
 	MENSAJE_STORAGE,
 	MENSAJE_MASTER,
 	ID_WORKER,
-	INSTR_READ
+	INSTR_READ,
+	LECTURA_QUERY,
+	FIN_QUERY
 } op_code;
 typedef struct
 {

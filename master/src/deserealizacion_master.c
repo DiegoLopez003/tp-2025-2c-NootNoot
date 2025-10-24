@@ -1,5 +1,6 @@
 #include <deserealizacion_master.h>
 
+
 t_paths *recibir_paquete_query(int socket_query)
 {
     t_paquete *paquete = malloc(sizeof(t_paquete));
