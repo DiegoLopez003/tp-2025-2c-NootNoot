@@ -37,7 +37,7 @@ int main(int argc, char *argv[])
     enviar_paquete(paquete, socket_conexion);
     eliminar_paquete(paquete);
 
-    // atender_mensajes_master(socket_conexion);
+    atender_mensajes_master(socket_conexion);
 
     terminar_programa(socket_conexion, logger, config);
 
@@ -58,7 +58,7 @@ t_paquete* crear_paquete_handshake_query(t_datosHandshake* datos_enviar)
 
     return paquete;
 }
-/*
+
 //Falta crear la deserealizacion de cada codigo de operacion.
 void atender_mensajes_master(int conexion)
 {
@@ -80,7 +80,7 @@ void atender_mensajes_master(int conexion)
         }
     }
 }
-*/
+
 t_config *iniciar_config(char *path_config)
 {
     // t_config *nuevo_config = config_create("/home/utnso/tp-2025-2c-NootNoot/query_control/ejemplo_query.config");

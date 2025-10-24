@@ -69,6 +69,8 @@ t_paquete* recibir_paquete(int socket) {
     return paquete;
 }
 
+
+
 void destruir_paquete(t_paquete* paquete) {
     if (!paquete) return;
     if (paquete->buffer) {

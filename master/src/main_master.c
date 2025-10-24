@@ -132,6 +132,8 @@ void *atender_worker(void *args)
 
 	int fd_cliente = worker->socket_cliente;
 
+	log_info(logger, "Hilo WORKERS que todavia no hace nada...");
+	/*
 	while (1)
 	{
 		t_paquete *paquete = recibir_paquete(fd_cliente);
@@ -147,6 +149,7 @@ void *atender_worker(void *args)
 		}
 		eliminar_paquete(paquete);
 	}
+	*/
 }
 
 /*
