@@ -9,6 +9,7 @@
 #include<planificador_querys.h>
 
 extern t_list *workers_conectados;
+extern t_list *cola_querys_ready;
 
 extern int contador_workers_libres;
 
@@ -17,6 +18,7 @@ typedef struct{
     int id_cpu;
     bool libre;
     bool cerrada;
+    int socket_cliente;
 }t_worker_conectada;
 
 void inicializar_estructuras();
