@@ -100,6 +100,8 @@ int worker_query_execute_instruction(t_worker* worker, t_instruccion* instr) {
                 cursor_w += can_write;
                 remaining_w -= can_write;
             }
+
+            usleep(worker->config->retardo_memoria * 1000);
             break;
         }
         case INSTR_READ:{
@@ -123,7 +125,7 @@ int worker_query_execute_instruction(t_worker* worker, t_instruccion* instr) {
                 cursor_r += can_read;
                 remaining_r -= can_read;
             }
-
+            usleep(worker->config->retardo_memoria * 1000);
             free(out_buffer);
             break;
         }

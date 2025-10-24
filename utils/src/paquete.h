@@ -19,7 +19,8 @@ typedef enum {
 	MENSAJE_QUERY,
 	MENSAJE_STORAGE,
 	MENSAJE_MASTER,
-	ID_WORKER
+	ID_WORKER,
+	OP_EXEC_QUERY
 } op_code;
 typedef struct
 {

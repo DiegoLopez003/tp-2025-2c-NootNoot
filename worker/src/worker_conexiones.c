@@ -75,3 +75,57 @@ int worker_conectar_storage(ConfigWorker* cfg, const char* worker_id, t_log* log
 
     return fd;
 }
+
+void* worker_escuchar_master(void* arg) {
+    t_worker* w = (t_worker*)arg;
+    log_info(w->logger, "Hilo de escucha al Master iniciado (fd=%d)", w->fd_master);
+
+    while (1) {
+        t_paquete* paquete = recibir_paquete(w->fd_master);
+        if (!paquete) {
+            log_error(w->logger, "Conexión con el Master perdida. Cerrando hilo de escucha.");
+            break;
+        }
+
+        switch (paquete->codigo_operacion) {
+            case OP_EXEC_QUERY: {
+                char* script_path = NULL;
+                int start_pc = 0;
+
+                void* stream = paquete->buffer->stream;
+                int path_len = 0;
+                memcpy(&path_len, stream, sizeof(int));
+                stream += sizeof(int);
+
+                script_path = malloc(path_len + 1);
+                memcpy(script_path, stream, path_len);
+                script_path[path_len] = '\0';
+                stream += path_len;
+
+                memcpy(&start_pc, stream, sizeof(int));
+
+                log_info(w->logger, "Master solicita ejecutar Query: %s desde PC=%d",
+                         script_path, start_pc);
+
+                t_list* instrucciones = worker_instrucciones_cargar(script_path, start_pc, w->logger);
+                if (instrucciones) {
+                    worker_query_execute_all(w, instrucciones);
+                    worker_instrucciones_destroy_list(instrucciones);
+                } else {
+                    log_error(w->logger, "Error al cargar las instrucciones del script: %s", script_path);
+                }
+
+                free(script_path);
+                break;
+            }
+
+            default:
+                log_warning(w->logger, "Operación desconocida del Master: %d", paquete->codigo_operacion);
+                break;
+        }
+
+        destruir_paquete(paquete);
+    }
+
+    return NULL;
+}
