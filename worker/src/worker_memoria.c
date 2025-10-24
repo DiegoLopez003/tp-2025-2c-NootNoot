@@ -12,11 +12,17 @@
 // Función para mover un nodo (página) al final de la lista LRU
 static void _mover_pagina_al_final(t_memoria_worker* cache, t_pagina* pagina_a_mover) {
     // Buscar el nodo en la lista que contiene el puntero a 'pagina_a_mover'
-    int index = list_get_index(cache->paginas, pagina_a_mover);
+    int index = -1;
+    for (int i = 0; i < list_size(cache->paginas); i++) {
+        if (list_get(cache->paginas, i) == pagina_a_mover) {
+            index = i;
+            break;
+        }
+    }
     if (index != -1) { // Si la página está en la lista
         t_pagina* pagina_movida = list_remove(cache->paginas, index);
         list_add(cache->paginas, pagina_movida); // Agregar al final
-        log_debug(cache->logger, "LRU: Página (marco) %d movida al final de la cola LRU.", pagina_movida - cache->frames); // Imprime el índice del marco
+        log_debug(cache->logger, "LRU: Página (marco) %ld movida al final de la cola LRU.", (long)(pagina_movida - cache->frames)); // Imprime el índice del marco
     }
 }
 
@@ -52,7 +58,7 @@ t_memoria_worker* memoria_crear_cache(int tam_memoria_bytes, int tam_frame_bytes
         return NULL;
     }
 
-    memoria->frames = calloc(memoria->max_frames, sizeof(t_pagina)); // Ahora reserva espacio para la estructura con timestamp
+    memoria->frames = calloc(memoria->max_frames, sizeof(t_pagina));
     if (memoria->frames == NULL) {
         log_error(logger, "No se pudo asignar memoria para el arreglo de frames.");
         list_destroy(memoria->paginas);
@@ -153,11 +159,13 @@ void memoria_marcar_usado(t_memoria_worker* cache, int id_bloque, bool modificad
             p->bit_modificado = true;
         }
         // Si el algoritmo es LRU, mover la página al final de la cola LRU
+        // Nota: memoria_buscar_bloque ya mueve la página si es LRU, por lo tanto,
+        // esta línea solo se ejecutará si memoria_marcar_usado se llama
+        // independientemente de un acceso de lectura/escritura que ya movió la página.
+        // Para evitar doble movimiento, se podría refactorizar para que
+        // memoria_buscar_bloque no mueva y que sea memoria_marcar_usado quien lo haga.
+        // Pero para mantener la lógica actual, se mantiene aquí también.
         if (strcmp(cache->algoritmo, "LRU") == 0) {
-             // memoria_buscar_bloque ya movió la página al final si es LRU
-             // No es necesario moverla de nuevo aquí si 'memoria_buscar_bloque' se llama antes de 'memoria_marcar_usado'
-             // Si 'memoria_marcar_usado' puede ser llamada independientemente de un acceso de lectura/escritura,
-             // entonces sí debería moverla aquí también.
              _mover_pagina_al_final(cache, p);
         }
     }
