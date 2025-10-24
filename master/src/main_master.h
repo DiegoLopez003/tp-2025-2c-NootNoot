@@ -15,7 +15,7 @@ extern int contador_workers_libres;
 
 
 typedef struct{
-    int id_cpu;
+    int id_worker;
     bool libre;
     bool cerrada;
     int socket_cliente;

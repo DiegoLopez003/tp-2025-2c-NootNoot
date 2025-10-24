@@ -1,51 +1,52 @@
 #include <deserealizacion_master.h>
 
 
-t_paths *recibir_paquete_query(int socket_query)
+t_paquete* recibir_paquete_completo(int socket_fd)
 {
-    t_paquete *paquete = malloc(sizeof(t_paquete));
+    t_paquete* paquete = malloc(sizeof(t_paquete));
+
+    if (!paquete) return NULL;
+
     paquete->buffer = malloc(sizeof(t_buffer));
+    if (!paquete->buffer) {
+        free(paquete);
+        return NULL;
+    }
+	
+    // Código de la operación
+    int bytes_recv = recv(socket_fd, &(paquete->codigo_operacion), sizeof(op_code), MSG_WAITALL);
+    if (bytes_recv <= 0) {
+        free(paquete->buffer);
+        free(paquete);
+        return NULL;
+    }
 
-    // recv(socket_query, &(paquete->codigo_operacion), sizeof(int), 0);
+    // Tamaño del buffer
+    bytes_recv = recv(socket_fd, &(paquete->buffer->size), sizeof(int), MSG_WAITALL);
+    if (bytes_recv <= 0) {
+        free(paquete->buffer);
+        free(paquete);
+        return NULL;
+    }
 
-    recv(socket_query, &(paquete->buffer->size), sizeof(uint32_t), 0);
-    paquete->buffer->stream = malloc(paquete->buffer->size);
-
-    recv(socket_query, paquete->buffer->stream, paquete->buffer->size, 0);
-
-    t_paths *path = paquete_deserializar(paquete->buffer);
-
-    return path;
-}
-
-t_paths *paquete_deserializar(t_buffer *buffer)
-{
-    t_paths *path = malloc(sizeof(t_paths));
-
-    void *stream = buffer->stream;
-    // Deserializamos los campos que tenemos en el buffer
-    memcpy(&(path->prioridad), stream, sizeof(uint8_t));
-    stream += sizeof(uint8_t);
-
-    memcpy(&(path->length_path_query), stream, sizeof(uint32_t));
-    stream += sizeof(uint32_t);
-    path->path_query = malloc(path->length_path_query);
-    memcpy(path->path_query, stream, path->length_path_query);
-
-    return path;
-}
-
-t_buffer *llenar_buffer_para_worker(t_paths *path)
-{
-    t_buffer *buffer = buffer_create(
-        sizeof(uint8_t) +                          // prioridad
-        sizeof(uint32_t) + path->length_path_query // nombre y la longitud del nombre
-    );
-
-    buffer_add_uint8(buffer, path->prioridad);
-    buffer_add_string(buffer, path->length_path_query, path->path_query);
-
-    return buffer;
+    // Contenido del buffer
+	if (paquete->buffer->size > 0) {
+		paquete->buffer->stream = malloc(paquete->buffer->size);
+		if (!paquete->buffer->stream) {
+			free(paquete->buffer);
+			free(paquete);
+			return NULL;
+		}
+		bytes_recv = recv(socket_fd, paquete->buffer->stream, paquete->buffer->size, MSG_WAITALL);
+		if (bytes_recv <= 0) {
+			eliminar_paquete(paquete);
+			return NULL;
+		}
+	} else {
+		paquete->buffer->stream = NULL;
+	}
+    
+    return paquete;
 }
 
 void crear_paquete_y_enviar_worker(int socket_cliente, t_buffer *buffer) // se saco el parametro codigo de operacion
@@ -76,24 +77,49 @@ void crear_paquete_y_enviar_worker(int socket_cliente, t_buffer *buffer) // se s
     free(paquete);
 }
 
-t_handshakeMaster *recibir_paquete_handshake(int socket)
+t_handshakeWorker *recibir_paquete_handshake_worker(t_paquete* paquete)
 {
-    t_paquete *resp = recibir_paquete(socket);
 
-    t_handshakeMaster *paquete_worker = malloc(sizeof(t_handshakeMaster));
+    t_handshakeWorker *paquete_worker = malloc(sizeof(t_handshakeWorker));
 
-    memcpy(&(paquete_worker->len_modulo), resp->buffer->stream, sizeof(int));
-    resp->buffer->stream += sizeof(int);
+    memcpy(&(paquete_worker->len_modulo), paquete->buffer->stream, sizeof(int));
+    paquete->buffer->stream += sizeof(int);
 
     paquete_worker->modulo = malloc(paquete_worker->len_modulo);
-    memcpy(paquete_worker->modulo, resp->buffer->stream, paquete_worker->len_modulo);
-    resp->buffer->stream += paquete_worker->len_modulo;
+    memcpy(paquete_worker->modulo, paquete->buffer->stream, paquete_worker->len_modulo);
+    paquete->buffer->stream += paquete_worker->len_modulo;
 
-    memcpy(&(paquete_worker->len_id_worker), resp->buffer->stream, sizeof(int));
-    resp->buffer->stream += sizeof(int);
+    memcpy(&(paquete_worker->len_id_worker), paquete->buffer->stream, sizeof(int));
+    paquete->buffer->stream += sizeof(int);
 
     paquete_worker->id_worker = malloc(paquete_worker->len_id_worker);
-    memcpy(paquete_worker->id_worker, resp->buffer->stream, paquete_worker->len_id_worker);
+    memcpy(paquete_worker->id_worker, paquete->buffer->stream, paquete_worker->len_id_worker);
 
     return paquete_worker;
+}
+
+t_handshakeQuery *recibir_paquete_handshake_query(t_paquete* paquete)
+{
+    t_handshakeQuery *paquete_query = malloc(sizeof(t_handshakeQuery));
+
+    // Recibo la longitud y el texto del módulo
+    memcpy(&(paquete_query->length_modulo), paquete->buffer->stream, sizeof(uint32_t));
+    paquete->buffer->stream += sizeof(uint32_t);
+    
+    paquete_query->modulo = malloc(paquete_query->length_modulo);
+    memcpy(paquete_query->modulo, paquete->buffer->stream, paquete_query->length_modulo);
+    paquete->buffer->stream += paquete_query->length_modulo;  // CORREGIDO
+
+    // Recibo el nombre del archivo Query
+    memcpy(&(paquete_query->length_nombre_query), paquete->buffer->stream, sizeof(uint32_t));
+    paquete->buffer->stream += sizeof(uint32_t);
+
+    paquete_query->nombre_query = malloc(paquete_query->length_nombre_query);
+    memcpy(paquete_query->nombre_query, paquete->buffer->stream, paquete_query->length_nombre_query);
+    paquete->buffer->stream += paquete_query->length_nombre_query;  // CORREGIDO
+
+    // Recibo la prioridad
+    memcpy(&(paquete_query->prioridad), paquete->buffer->stream, sizeof(uint8_t));
+
+    return paquete_query;
 }

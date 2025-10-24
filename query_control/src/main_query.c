@@ -1,4 +1,4 @@
-#include <main_query.h>
+#include "main_query.h"
 
 t_config *config;
 t_log *logger;
@@ -24,43 +24,37 @@ int main(int argc, char *argv[])
 
     log_info(logger, "## Conexión al Master exitosa. IP: %s, Puerto: %s", ip, puerto);
 
-    t_paquete* paquete = crear_paquete_handshake_query("WORKER");
+    t_datosHandshake *datos_enviar = malloc(sizeof(t_datosHandshake));
+
+    datos_enviar->nombre_query = argv[2];
+    datos_enviar->length_nombre_query = strlen(datos_enviar->nombre_query) + 1; // por las dudas un +1
+    datos_enviar->modulo = "QUERY_CONTROL";
+    datos_enviar->length_modulo = strlen(datos_enviar->modulo);
+
+    datos_enviar->prioridad = (uint8_t)atoi(argv[3]);
+    t_paquete *paquete = crear_paquete_handshake_query(datos_enviar);
+
     enviar_paquete(paquete, socket_conexion);
+    eliminar_paquete(paquete);
 
-    t_paths *path = malloc(sizeof(t_paths));
-    if (path == NULL)
-    {
-        perror("Error al reservar memoria para path");
-        exit(EXIT_FAILURE);
-    }
-    // uint8_t priori = 8;
+    // atender_mensajes_master(socket_conexion);
 
-    path->path_query = argv[2]; //"ruta2/ruta3/ruta4";
-    path->length_path_query = strlen(path->path_query);
-    path->prioridad = (uint8_t)atoi(argv[3]);
-
-    t_buffer *buffer_resultado = llenar_buffer_master(path);
-
-    crear_paquete_y_enviar_master(socket_conexion, MENSAJE_MASTER, buffer_resultado);
-
-    log_info(logger, "## Solicitud de ejecución de Query: %s, prioridad: %s", path->path_query, argv[3]);
-
-    //atender_mensajes_master(socket_conexion);
-
-    free(path);
     terminar_programa(socket_conexion, logger, config);
 
     return 0;
 }
 
-void crear_paquete_handshake_query(char* modulo)
+t_paquete* crear_paquete_handshake_query(t_datosHandshake* datos_enviar)
 {
-    t_paquete* paquete = crear_paquete(HANDSHAKE);
+    t_paquete *paquete = crear_paquete(HANDSHAKE_QUERY);
 
-    int modulo_len = strlen(modulo) + 1;
+    agregar_a_paquete(paquete, &datos_enviar->length_modulo, sizeof(uint32_t));
+    agregar_a_paquete(paquete, (void*)datos_enviar->modulo, datos_enviar->length_modulo);
 
-    agregar_a_paquete(paquete, &modulo_len, sizeof(int));
-    agregar_a_paquete(paquete, (void*)modulo, modulo_len);
+    agregar_a_paquete(paquete, &datos_enviar->length_nombre_query, sizeof(uint32_t));
+    agregar_a_paquete(paquete, (void*)datos_enviar->nombre_query, datos_enviar->length_nombre_query);
+
+    agregar_a_paquete(paquete, &datos_enviar->prioridad, sizeof(uint8_t));
 
     return paquete;
 }

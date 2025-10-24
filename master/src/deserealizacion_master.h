@@ -9,27 +9,29 @@
 #include "paquete.h"
 
 typedef struct{
-    char* path_query;
-    uint32_t length_path_query;
+    char* nombre_query;
+    uint32_t length_nombre_query;
+    char* modulo;
+    uint32_t length_modulo;
     uint8_t prioridad;
-}t_paths;
-
+}t_handshakeQuery;
 
 typedef struct{
     char* id_worker;
     int len_id_worker;
     char* modulo;
     int len_modulo;
-}t_handshakeMaster;
+}t_handshakeWorker;
 
-t_paths* recibir_paquete_query(int socket_query);
-t_paths* paquete_deserializar(t_buffer* buffer);
+
 void crear_paquete_y_enviar_worker(int socket_cliente, t_buffer *buffer);
-t_buffer *llenar_buffer_para_worker(t_paths *path);
+//t_buffer *llenar_buffer_para_worker(t_paths *path);
 //int recibir_cod_op(int socket_query, int cod);
 int recibir_id_worker(int socket_worker);
-int paquete_deserealizar_int(t_buffer* buffer);
+//int paquete_deserealizar_int(t_buffer* buffer);
 
-t_handshakeMaster* recibir_paquete_handshake(int socket);
+t_paquete* recibir_paquete_completo(int socket_fd);
+t_handshakeWorker *recibir_paquete_handshake_worker(t_paquete* paquete);
+t_handshakeQuery *recibir_paquete_handshake_query(t_paquete* paquete);
 
 #endif

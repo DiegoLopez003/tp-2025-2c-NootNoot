@@ -21,6 +21,7 @@ int main(int argc, char *argv[])
 	char *puerto = config_get_string_value(config, "PUERTO_ESCUCHA");
 
 	int socket_server = iniciar_servidor(puerto);
+
 	inicializar_estructuras();
 	iniciar_conexiones(socket_server);
 	planificador_corto_plazo();
@@ -30,45 +31,63 @@ int main(int argc, char *argv[])
 
 void iniciar_conexiones(int socket_server)
 {
+	int result_ok = 0;
+	int result_error = -1;
+
+	pthread_t hilo_cliente;
 	while (1)
 	{
 		int socket_cliente = esperar_cliente(socket_server);
 
-		t_handshakeMaster *paquete_handshake = recibir_paquete_handshake(socket_cliente);
+		t_paquete *paquete_handshake = recibir_paquete_completo(socket_cliente);
 
-		log_info(logger, "El tipo de cliente recibido es: %s", paquete_handshake->modulo);
-		// log_info(logger, "El id recibio es: %s", paquete_handshake->id_worker);
-		// int *socket_para_hilo = malloc(sizeof(int));
-		//*socket_para_hilo = socket_cliente;
-
-		t_worker_conectada *worker = malloc(sizeof(t_worker_conectada));
-		worker->id_cpu = atoi(paquete_handshake->id_worker);
-		worker->libre = true;
-		worker->cerrada = false;
-		worker->socket_cliente = socket_cliente;
-
-		list_add(workers_conectados, worker);
-		contador_workers_libres++;
-		contador_workers++;
-
-		log_info(logger, "## Se conecta el Worker %d - Cantidad total de Workers: %d", worker->id_cpu, contador_workers);
-
-		int *socket_para_hilo = malloc(sizeof(int));
-		*socket_para_hilo = socket_cliente;
-
-		list_add(workers_conectados, worker);
-
-		pthread_t hilo_cliente;
-
-		if (strcmp(paquete_handshake->modulo, "WORKER") == 0)
+		if (paquete_handshake == NULL)
 		{
+			log_error(logger, "Error al recibir el handshake.");
+			send(socket_cliente, &result_error, sizeof(int), 0);
+		}
+
+		switch (paquete_handshake->codigo_operacion)
+		{
+		case HANDSHAKE_WORKER:
+			t_handshakeWorker *paquete_handshake_worker = recibir_paquete_handshake_worker(paquete_handshake);
+			log_info(logger, "El tipo de cliente recibido es: %s", paquete_handshake_worker->modulo);
+
+			t_worker_conectada *worker = malloc(sizeof(t_worker_conectada));
+			worker->id_worker = atoi(paquete_handshake_worker->id_worker);
+			worker->libre = true;
+			worker->cerrada = false;
+			worker->socket_cliente = socket_cliente;
+
+			list_add(workers_conectados, worker);
+			contador_workers_libres++;
+			contador_workers++;
+
+			log_info(logger, "## Se conecta el Worker %d - Cantidad total de Workers: %d", worker->id_worker, contador_workers);
+
 			pthread_create(&hilo_cliente, NULL, atender_worker, worker);
 			log_info(logger, "Se crea el hilo para atender workers");
-		}
-		else if (strcmp(paquete_handshake->modulo, "QUERY_CONTROL") == 0)
-		{
+			break;
+		case HANDSHAKE_QUERY:
+			t_handshakeQuery *paquete_handshake_query = recibir_paquete_handshake_query(paquete_handshake);
+			log_info(logger, "El tipo de cliente recibido es: %s", paquete_handshake_query->modulo);
+			log_info(logger, "El nombre del archivo recibido es: %s", paquete_handshake_query->nombre_query);
+			log_info(logger, "La prioridad recibida de la query %s es %d", paquete_handshake_query->modulo, paquete_handshake_query->prioridad);
+
+			t_propQuery* query = crear_query_para_ready(paquete_handshake_query->nombre_query);
+			list_add(cola_querys_ready, query);
+			
+			int *socket_para_hilo = malloc(sizeof(int));
+			*socket_para_hilo = socket_cliente;
+
 			pthread_create(&hilo_cliente, NULL, atender_querys, socket_para_hilo);
 			log_info(logger, "Se crea el hilo para atender querys");
+
+			break;
+		default:
+			log_error(logger, "Código de operación desconocido para recibir el identificador de IO");
+			send(socket_cliente, &result_error, sizeof(int), 0);
+			break;
 		}
 		pthread_detach(hilo_cliente);
 	}
@@ -76,8 +95,13 @@ void iniciar_conexiones(int socket_server)
 
 void *atender_querys(void *socket_server)
 {
+
 	int socket_server_deHilo = *(int *)socket_server;
 	free(socket_server);
+
+	log_info(logger, "Hilo query no tiene nada por ahora...");
+	/*
+	
 
 	int cod_op = recibir_operacion(socket_server_deHilo);
 	switch (cod_op)
@@ -98,6 +122,7 @@ void *atender_querys(void *socket_server)
 		log_warning(logger, "Operacion desconocida. No quieras meter la pata");
 		break;
 	}
+	*/
 	return NULL;
 }
 

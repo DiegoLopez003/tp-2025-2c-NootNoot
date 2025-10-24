@@ -1,7 +1,7 @@
 #include "handshake.h"
 
 t_paquete* crear_paquete_handshake(const char* modulo, const char* id) {
-    t_paquete* paquete = crear_paquete(HANDSHAKE);
+    t_paquete* paquete = crear_paquete(HANDSHAKE_WORKER);
 
     int modulo_len = strlen(modulo) + 1;
     int id_len  = strlen(id) + 1;
