@@ -4,26 +4,30 @@
 #include <commons/collections/list.h>
 #include <commons/log.h>
 #include <stdbool.h>
-#include <pthread.h> // Asumiendo que se usa mutex
+#include <pthread.h>
 
 /* Estructura que representa un bloque/página en la memoria del Worker*/
+// Mantenemos la estructura original del TP actual
 typedef struct {
     int id_bloque;
     bool ocupado; // Indica si el marco está en uso
-    bool bit_uso; // Bit de uso (R)
-    bool bit_modificado; // Bit de modificado (M/D)
+    bool bit_uso; // Bit de uso (R) - Usado por CLOCK-M
+    bool bit_modificado; // Bit de modificado (M/D) - Usado por CLOCK-M
     void* contenido;
+    // No se agrega timestamp, next ni prev aquí.
+    // La cola LRU se manejará con la t_list* paginas externa.
 } t_pagina;
 
 /* Estructura que representa la memoria caché del Worker*/
+// Mantenemos la estructura original, pero ahora sabemos que 'paginas' se usará como cola LRU
 typedef struct {
-    t_list* paginas; // Lista auxiliar (puede usarse para otros fines)
+    t_list* paginas; // Lista que se usará como cola LRU para LRU. Contiene punteros a t_pagina dentro de 'frames'.
     int max_frames;  // Cantidad total de marcos
     t_pagina* frames; // Arreglo fijo de marcos
     int puntero;      // Puntero para el algoritmo CLOCK-M
-    pthread_mutex_t mutex; // Mutex para acceso concurrente (aunque en TP actual no es estrictamente necesario)
+    pthread_mutex_t mutex; // Mutex para acceso concurrente
     t_log* logger;      // Logger
-    char* algoritmo;    // "LRU", "CLOCK", "CLOCK-M"
+    char* algoritmo;    // "LRU", "CLOCK-M"
 } t_memoria_worker;
 
 /* Creación y destrucción */

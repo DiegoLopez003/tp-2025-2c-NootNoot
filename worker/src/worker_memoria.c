@@ -3,8 +3,30 @@
 #include <string.h> // Para strdup, strcmp
 #include <commons/log.h>
 #include <commons/collections/list.h>
+#include <commons/collections/node.h> // Para manipular nodos directamente si es necesario
 #include <stdbool.h>
 #include <stdint.h>
+
+// ===================== FUNCIONES AUXILIARES LRU ======================
+
+// Función para mover un nodo (página) al final de la lista LRU
+static void _mover_pagina_al_final(t_memoria_worker* cache, t_pagina* pagina_a_mover) {
+    // Buscar el nodo en la lista que contiene el puntero a 'pagina_a_mover'
+    int index = list_get_index(cache->paginas, pagina_a_mover);
+    if (index != -1) { // Si la página está en la lista
+        t_pagina* pagina_movida = list_remove(cache->paginas, index);
+        list_add(cache->paginas, pagina_movida); // Agregar al final
+        log_debug(cache->logger, "LRU: Página (marco) %d movida al final de la cola LRU.", pagina_movida - cache->frames); // Imprime el índice del marco
+    }
+}
+
+// Función para obtener la víctima LRU (el primer nodo de la lista)
+static t_pagina* _obtener_victima_lru(t_memoria_worker* cache) {
+    if (list_is_empty(cache->paginas)) {
+        return NULL; // No hay páginas en la cola LRU
+    }
+    return (t_pagina*)list_get(cache->paginas, 0); // El primer elemento es el LRU
+}
 
 // ===================== CREACIÓN Y DESTRUCCIÓN ======================
 
@@ -15,9 +37,9 @@ t_memoria_worker* memoria_crear_cache(int tam_memoria_bytes, int tam_frame_bytes
         return NULL;
     }
 
-    memoria->paginas = list_create(); // Inicializa la lista auxiliar
+    memoria->paginas = list_create(); // Inicializa la lista que servirá como cola LRU
     if (memoria->paginas == NULL) {
-        log_error(logger, "No se pudo crear la lista auxiliar de páginas.");
+        log_error(logger, "No se pudo crear la lista auxiliar de páginas (cola LRU).");
         free(memoria);
         return NULL;
     }
@@ -30,7 +52,7 @@ t_memoria_worker* memoria_crear_cache(int tam_memoria_bytes, int tam_frame_bytes
         return NULL;
     }
 
-    memoria->frames = calloc(memoria->max_frames, sizeof(t_pagina));
+    memoria->frames = calloc(memoria->max_frames, sizeof(t_pagina)); // Ahora reserva espacio para la estructura con timestamp
     if (memoria->frames == NULL) {
         log_error(logger, "No se pudo asignar memoria para el arreglo de frames.");
         list_destroy(memoria->paginas);
@@ -38,7 +60,7 @@ t_memoria_worker* memoria_crear_cache(int tam_memoria_bytes, int tam_frame_bytes
         return NULL;
     }
 
-    memoria->puntero = 0; // Iniciar puntero del reloj
+    memoria->puntero = 0; // Iniciar puntero del reloj (para CLOCK-M)
     memoria->algoritmo = strdup(algoritmo);
     if (memoria->algoritmo == NULL) {
         log_error(logger, "No se pudo duplicar el nombre del algoritmo.");
@@ -67,7 +89,7 @@ void memoria_destruir_cache(t_memoria_worker* memoria) {
             free(memoria->frames);
         }
         if (memoria->paginas != NULL) {
-            list_destroy(memoria->paginas); // Destruye la lista auxiliar
+            list_destroy(memoria->paginas); // Destruye la lista LRU
         }
         if (memoria->algoritmo != NULL) {
             free(memoria->algoritmo);
@@ -84,6 +106,10 @@ t_pagina* memoria_buscar_bloque(t_memoria_worker* memoria, int id_bloque) {
     // Buscar en el arreglo de frames si el bloque está presente
     for (int i = 0; i < memoria->max_frames; i++) {
         if (memoria->frames[i].ocupado && memoria->frames[i].id_bloque == id_bloque) {
+            // Si se encuentra, para LRU, esta página debe moverse al final de la cola
+            if (strcmp(memoria->algoritmo, "LRU") == 0) {
+                 _mover_pagina_al_final(memoria, &(memoria->frames[i]));
+            }
             pthread_mutex_unlock(&memoria->mutex);
             return &(memoria->frames[i]); // Retorna puntero al frame encontrado
         }
@@ -102,8 +128,10 @@ void memoria_agregar_bloque(t_memoria_worker* cache, int id_bloque, void* conten
             cache->frames[i].ocupado = true;
             cache->frames[i].bit_uso = true; // Recién cargado, se considera usado
             cache->frames[i].bit_modificado = false; // Recién cargado, no modificado
-            // Opcional: Añadir a la lista auxiliar si se usa para otro propósito
-            // list_add(cache->paginas, &(cache->frames[i])); // No es seguro si apuntar directamente
+            // Para LRU: Agregar el puntero a esta página a la cola LRU (lista 'paginas')
+            if (strcmp(cache->algoritmo, "LRU") == 0) {
+                list_add(cache->paginas, &(cache->frames[i]));
+            }
             log_debug(cache->logger, "Bloque %d agregado al marco %d.", id_bloque, i);
             pthread_mutex_unlock(&cache->mutex);
             return;
@@ -124,6 +152,14 @@ void memoria_marcar_usado(t_memoria_worker* cache, int id_bloque, bool modificad
         if (modificado) {
             p->bit_modificado = true;
         }
+        // Si el algoritmo es LRU, mover la página al final de la cola LRU
+        if (strcmp(cache->algoritmo, "LRU") == 0) {
+             // memoria_buscar_bloque ya movió la página al final si es LRU
+             // No es necesario moverla de nuevo aquí si 'memoria_buscar_bloque' se llama antes de 'memoria_marcar_usado'
+             // Si 'memoria_marcar_usado' puede ser llamada independientemente de un acceso de lectura/escritura,
+             // entonces sí debería moverla aquí también.
+             _mover_pagina_al_final(cache, p);
+        }
     }
     pthread_mutex_unlock(&cache->mutex);
 }
@@ -139,37 +175,46 @@ int memoria_buscar_victima(t_memoria_worker* cache) {
         return -1;
     }
 
-    // --- Lógica del algoritmo CLOCK-M con "dos pasadas" sobre el arreglo 'frames' ---
-    bool segunda_pasada = false; // Bandera para indicar si ya se completó la primera pasada sin éxito
-    int vueltas_completadas = 0; // Contador de vueltas completas (para seguridad)
+    // --- Lógica del algoritmo de reemplazo basado en 'cache->algoritmo' ---
+    if (strcmp(cache->algoritmo, "LRU") == 0) {
+        // --- Algoritmo LRU usando la lista 'cache->paginas' como cola ---
+        t_pagina* pagina_victima = _obtener_victima_lru(cache);
+        if (pagina_victima != NULL) {
+            // Encontramos la víctima en la cola LRU, ahora necesitamos su índice en el arreglo 'frames'
+            // para retornarlo. La víctima es el primer nodo de la lista.
+            int indice_victima = pagina_victima - cache->frames; // Cálculo del índice basado en la dirección
+            log_debug(cache->logger, "LRU: Víctima encontrada en marco %d (de la cola LRU).", indice_victima);
+            // Importante: Remover la víctima de la cola LRU antes de retornar su índice
+            list_remove(cache->paginas, 0); // Remover el primer elemento
+            pthread_mutex_unlock(&cache->mutex);
+            return indice_victima; // Retornar el índice del marco
+        } else {
+            log_error(cache->logger, "LRU: No se encontraron marcos ocupados en la cola LRU para reemplazar.");
+            pthread_mutex_unlock(&cache->mutex);
+            return -1; // No debería pasar si se llama a reemplazo con caché llena
+        }
+    } else if (strcmp(cache->algoritmo, "CLOCK-M") == 0) {
+        // --- Algoritmo CLOCK-M con "dos pasadas" ---
+        // Importante: Para CLOCK-M, la lista 'cache->paginas' NO se usa como cola LRU.
+        // Se itera sobre el arreglo 'cache->frames' directamente.
+        bool segunda_pasada = false; // Bandera para indicar si ya se completó la primera pasada sin éxito
+        int vueltas_completadas = 0; // Contador de vueltas completas (para seguridad)
 
-    while (vueltas_completadas < 2) { // Máximo 2 vueltas: la primera y la segunda si es necesario
-        // bool victima_encontrada = false; // Variable no usada, comentada o eliminada
-        int iteraciones_en_vuelta = 0; // Contador para iteraciones dentro de una vuelta
+        while (vueltas_completadas < 2) { // Máximo 2 vueltas: la primera y la segunda si es necesario
+            // bool victima_encontrada = false; // Variable no usada, comentada o eliminada
+            int iteraciones_en_vuelta = 0; // Contador para iteraciones dentro de una vuelta
 
-        // Recorrer el arreglo de marcos desde el puntero actual
-        while (iteraciones_en_vuelta < cache->max_frames) {
-            t_pagina* p = &(cache->frames[cache->puntero]);
+            // Recorrer el arreglo de marcos desde el puntero actual
+            while (iteraciones_en_vuelta < cache->max_frames) {
+                t_pagina* p = &(cache->frames[cache->puntero]);
 
-            // Si el marco no está ocupado, no puede ser víctima
-            if (!p->ocupado) {
-                cache->puntero = (cache->puntero + 1) % cache->max_frames;
-                iteraciones_en_vuelta++;
-                continue;
-            }
-
-            if (strcmp(cache->algoritmo, "CLOCK") == 0) {
-                // Algoritmo CLOCK simple: solo revisa bit_uso
-                if (!p->bit_uso) { // Clase (0, x)
-                    int victima_frame = cache->puntero;
-                    cache->puntero = (cache->puntero + 1) % cache->max_frames; // Avanzar puntero para la próxima
-                    log_debug(cache->logger, "CLOCK: Víctima encontrada en marco %d (R=0).", victima_frame);
-                    pthread_mutex_unlock(&cache->mutex); // Desbloquea antes de retornar
-                    return victima_frame;
+                // Si el marco no está ocupado, no puede ser víctima
+                if (!p->ocupado) {
+                    cache->puntero = (cache->puntero + 1) % cache->max_frames;
+                    iteraciones_en_vuelta++;
+                    continue;
                 }
-                // Si bit_uso = 1, dar segunda oportunidad
-                p->bit_uso = false;
-            } else if (strcmp(cache->algoritmo, "CLOCK-M") == 0) {
+
                 // Algoritmo CLOCK-M: revisa (bit_uso, bit_modificado)
                 // Clase 0: (R=0, M=0)
                 if (!p->bit_uso && !p->bit_modificado) {
@@ -192,33 +237,32 @@ int memoria_buscar_victima(t_memoria_worker* cache) {
                     p->bit_uso = false; // Quitar el bit de uso
                     log_debug(cache->logger, "CLOCK-M: Segunda oportunidad dada al marco %d (R=1, M=x).", cache->puntero);
                 }
-            } else {
-                log_error(cache->logger, "Algoritmo de reemplazo desconocido: %s", cache->algoritmo);
-                pthread_mutex_unlock(&cache->mutex); // Desbloquea antes de retornar
-                return -1;
+
+                // Avanzar puntero circularmente
+                cache->puntero = (cache->puntero + 1) % cache->max_frames;
+                iteraciones_en_vuelta++;
             }
 
-            // Avanzar puntero circularmente
-            cache->puntero = (cache->puntero + 1) % cache->max_frames;
-            iteraciones_en_vuelta++;
+            // Si se completó una vuelta completa sin encontrar víctima en la primera pasada
+            if (!segunda_pasada) {
+                 segunda_pasada = true; // Marcar para iniciar la búsqueda de clase 1 en la próxima vuelta
+                 log_debug(cache->logger, "CLOCK-M: Primera pasada completada. Iniciando segunda pasada.");
+                 vueltas_completadas++; // Contar la primera vuelta
+            } else {
+                vueltas_completadas++; // Contar la vuelta (ya sea la primera o la segunda)
+            }
         }
 
-        // Si se completó una vuelta completa sin encontrar víctima en la primera pasada
-        if (!segunda_pasada && strcmp(cache->algoritmo, "CLOCK-M") == 0) {
-             segunda_pasada = true; // Marcar para iniciar la búsqueda de clase 1 en la próxima vuelta
-             log_debug(cache->logger, "CLOCK-M: Primera pasada completada. Iniciando segunda pasada.");
-             vueltas_completadas++; // Contar la primera vuelta
-        } else {
-            vueltas_completadas++; // Contar la vuelta (ya sea la primera o la segunda)
-        }
+        // Si se completaron las 2 vueltas y no se encontró víctima, algo está mal
+        log_error(cache->logger, "CLOCK-M: No se encontró víctima para reemplazo después de dos vueltas completas.");
+        log_error(cache->logger, "Esto puede suceder si todos los marcos ocupados tienen R=1.");
+        pthread_mutex_unlock(&cache->mutex); // Desbloquea antes de retornar
+        return -1; // Error o condición imposible de resolver en este contexto
+    } else {
+        log_error(cache->logger, "Algoritmo de reemplazo desconocido o no implementado: %s", cache->algoritmo);
+        pthread_mutex_unlock(&cache->mutex); // Desbloquea antes de retornar
+        return -1;
     }
-
-    // Si se completaron las 2 vueltas y no se encontró víctima, algo está mal
-    // (por ejemplo, todas las páginas están ocupadas y con R=1, o hay un error de lógica)
-    log_error(cache->logger, "No se encontró víctima para reemplazo después de dos vueltas completas de CLOCK-M.");
-    log_error(cache->logger, "Esto puede suceder si todos los marcos ocupados tienen R=1.");
-    pthread_mutex_unlock(&cache->mutex); // Desbloquea antes de retornar
-    return -1; // Error o condición imposible de resolver en este contexto
 }
 
 void memoria_reemplazar_bloque(t_memoria_worker* memoria, int id_bloque_nuevo, void* contenido_nuevo) {
@@ -238,6 +282,8 @@ void memoria_reemplazar_bloque(t_memoria_worker* memoria, int id_bloque_nuevo, v
         log_debug(memoria->logger, "La víctima en marco %d (Bloque Lógico %d) está modificada. Flusheando antes de reemplazar.", marco_victima_idx, pagina_victima->id_bloque);
         memoria_flush_frame(memoria, pagina_victima);
         // El flush debería haber actualizado bit_modificado a false si fue exitoso
+        // En esta implementación directa, lo actualizamos internamente
+        pagina_victima->bit_modificado = false;
     }
 
     // Liberar contenido anterior del frame
@@ -252,8 +298,12 @@ void memoria_reemplazar_bloque(t_memoria_worker* memoria, int id_bloque_nuevo, v
     pagina_victima->bit_uso = true; // Recién cargado, se considera usado
     pagina_victima->bit_modificado = false; // Recién cargado, no modificado (hasta que se escriba)
 
+    // Para LRU: Agregar el nuevo bloque (página) a la cola LRU (lista 'paginas')
+    if (strcmp(memoria->algoritmo, "LRU") == 0) {
+        list_add(memoria->paginas, pagina_victima);
+    }
+
     log_debug(memoria->logger, "Bloque %d cargado en marco reemplazado %d.", id_bloque_nuevo, marco_victima_idx);
-    // Opcional: Actualizar lista auxiliar si es necesaria
 }
 
 void memoria_flush_frame(t_memoria_worker* memoria, t_pagina* pagina) {
@@ -264,8 +314,8 @@ void memoria_flush_frame(t_memoria_worker* memoria, t_pagina* pagina) {
     // Por ahora, un placeholder.
     // int resultado = enviar_bloque_a_storage(file, tag, pagina->id_bloque, pagina->contenido);
     // if (resultado == 0) {
-        pagina->bit_modificado = false; // Marcar como no modificado después de flush
-        log_debug(memoria->logger, "Frame (Bloque Lógico %d) flusheado exitosamente.", pagina->id_bloque);
+        // pagina->bit_modificado = false; // Marcar como no modificado después de flush
+        log_debug(memoria->logger, "Frame (Bloque Lógico %d) flusheado exitosamente (placeholder).", pagina->id_bloque);
     // } else {
     //     log_error(memoria->logger, "Error al flushear frame (Bloque Lógico %d).", pagina->id_bloque);
     // }
