@@ -4,6 +4,7 @@ t_log *logger;
 t_config *config;
 t_list *workers_conectados;
 t_list *cola_querys_ready;
+t_list *querys_exec;
 
 int contador_workers_libres = 0;
 int contador_workers = 0;
@@ -63,6 +64,8 @@ void iniciar_conexiones(int socket_server)
 			contador_workers_libres++;
 			contador_workers++;
 
+			mostrar_lista(workers_conectados);
+
 			log_info(logger, "## Se conecta el Worker %d - Cantidad total de Workers: %d", worker->id_worker, contador_workers);
 
 			pthread_create(&hilo_cliente, NULL, atender_worker, worker);
@@ -74,9 +77,9 @@ void iniciar_conexiones(int socket_server)
 			log_info(logger, "El nombre del archivo recibido es: %s", paquete_handshake_query->nombre_query);
 			log_info(logger, "La prioridad recibida de la query %s es %d", paquete_handshake_query->modulo, paquete_handshake_query->prioridad);
 
-			t_propQuery* query = crear_query_para_ready(paquete_handshake_query->nombre_query);
+			t_propQuery *query = crear_query_para_ready(paquete_handshake_query->nombre_query);
 			list_add(cola_querys_ready, query);
-			
+
 			int *socket_para_hilo = malloc(sizeof(int));
 			*socket_para_hilo = socket_cliente;
 
@@ -93,6 +96,16 @@ void iniciar_conexiones(int socket_server)
 	}
 }
 
+void mostrar_lista(t_list *workers_conectados)
+{
+	for (int i = 0; i < list_size(workers_conectados); i++)
+	{
+		t_worker_conectada *worker = list_get(workers_conectados, i);
+		log_info(logger, "Worker[%d] -> ID: %d | Libre: %d | Cerrada: %d | Socket: %d",
+				 i, worker->id_worker, worker->libre, worker->cerrada, worker->socket_cliente);
+	}
+}
+
 void *atender_querys(void *socket_server)
 {
 
@@ -101,7 +114,7 @@ void *atender_querys(void *socket_server)
 
 	log_info(logger, "Hilo query no tiene nada por ahora...");
 	/*
-	
+
 
 	int cod_op = recibir_operacion(socket_server_deHilo);
 	switch (cod_op)
@@ -189,4 +202,5 @@ void inicializar_estructuras()
 {
 	workers_conectados = list_create();
 	cola_querys_ready = list_create();
+	querys_exec = list_create();
 }

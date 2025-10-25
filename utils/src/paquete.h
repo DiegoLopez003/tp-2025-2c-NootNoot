@@ -22,7 +22,8 @@ typedef enum {
 	ID_WORKER,
 	INSTR_READ,
 	LECTURA_QUERY,
-	FIN_QUERY
+	FIN_QUERY,
+	OP_EXEC_QUERY
 } op_code;
 typedef struct
 {

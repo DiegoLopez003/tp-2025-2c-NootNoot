@@ -10,6 +10,7 @@
 
 extern t_list *workers_conectados;
 extern t_list *cola_querys_ready;
+extern t_list *querys_exec;
 
 extern int contador_workers_libres;
 
@@ -26,6 +27,7 @@ void *atender_conexiones_cliente(void* args_conexion);
 void *atender_querys(void* socket_server);
 void *atender_worker(void *socket_server);
 void iniciar_conexiones(int socket_server);
+void mostrar_lista(t_list* workers_conectados);
 
 //void iterator(char* value);
 
