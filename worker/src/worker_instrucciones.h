@@ -4,6 +4,16 @@
 #include <commons/collections/list.h>
 #include <commons/log.h>
 #include <stdint.h>
+#include <stdbool.h>
+#include <pthread.h>
+#include <commons/collections/dictionary.h>
+#include <stdlib.h>
+#include <stdio.h>
+#include <string.h>
+#include <commons/string.h>
+#include <ctype.h>
+
+typedef struct t_worker t_worker; 
 
 typedef enum {
     INSTR_CREATE,

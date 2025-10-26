@@ -20,6 +20,10 @@ int main(int argc, char* argv[]) {
 
     log_info(worker->logger, "Worker %s esperando queries del Master...", worker->id);
 
+    pthread_t hilo_master;
+    pthread_create(&hilo_master, NULL, worker_escuchar_master, worker);
+    pthread_detach(hilo_master);
+
     pause();
 
 

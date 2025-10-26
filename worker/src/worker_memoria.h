@@ -1,42 +1,47 @@
 #ifndef WORKER_MEMORIA_H
 #define WORKER_MEMORIA_H
 
-#include <stdint.h>
+#include <commons/collections/list.h>
 #include <commons/log.h>
+#include <stdbool.h>
+#include <pthread.h>
 
-// -------------------------
-// Estructuras
-// -------------------------
-
+/* Estructura que representa un bloque/página en la memoria del Worker*/
+// Mantenemos la estructura original del TP actual
 typedef struct {
-    int frame;          // número de frame en memoria
-    int bit_uso;        // usado para CLOCK
-    int bit_modificado; // usado si implementamos CLOCK-M
-    int ocupado;        // si está ocupado el frame
+    int id_bloque;
+    bool ocupado; // Indica si el marco está en uso
+    bool bit_uso; // Bit de uso (R) - Usado por CLOCK-M
+    bool bit_modificado; // Bit de modificado (M/D) - Usado por CLOCK-M
+    void* contenido;
+    // No se agrega timestamp, next ni prev aquí.
+    // La cola LRU se manejará con la t_list* paginas externa.
 } t_pagina;
 
+/* Estructura que representa la memoria caché del Worker*/
+// Mantenemos la estructura original, pero ahora sabemos que 'paginas' se usará como cola LRU
 typedef struct {
-    void* memoria;      // puntero al malloc de la memoria principal
-    int tam_memoria;    // bytes totales
-    int tam_frame;      // tamaño de cada frame
-    int cant_frames;    // cantidad de frames disponibles
-    char* algoritmo;    // algoritmo de reemplazo ("CLOCK" / "LRU")
-
-    t_pagina* tabla_paginas; // array con info de cada frame
-    int puntero_clock;       // posición actual para CLOCK
+    t_list* paginas; // Lista que se usará como cola LRU para LRU. Contiene punteros a t_pagina dentro de 'frames'.
+    int max_frames;  // Cantidad total de marcos
+    t_pagina* frames; // Arreglo fijo de marcos
+    int puntero;      // Puntero para el algoritmo CLOCK-M
+    pthread_mutex_t mutex; // Mutex para acceso concurrente
+    t_log* logger;      // Logger
+    char* algoritmo;    // "LRU", "CLOCK-M"
 } t_memoria_worker;
 
-// -------------------------
-// Funciones públicas
-// -------------------------
+/* Creación y destrucción */
+t_memoria_worker* memoria_crear_cache(int tam_memoria_bytes, int tam_frame_bytes, char* algoritmo, t_log* logger);
+void memoria_destruir_cache(t_memoria_worker* memoria);
 
-t_memoria_worker* memoria_create(int tam_memoria, int tam_frame, char* algoritmo, t_log* logger);
-void memoria_destroy(t_memoria_worker* mem);
+/* Operaciones */
+t_pagina* memoria_buscar_bloque(t_memoria_worker* memoria, int id_bloque);
+void memoria_agregar_bloque(t_memoria_worker* memoria, int id_bloque, void* contenido);
+void memoria_marcar_usado(t_memoria_worker* memoria, int id_bloque, bool modificado);
 
-void* memoria_leer(t_memoria_worker* mem, int frame, int offset, int size);
-void memoria_escribir(t_memoria_worker* mem, int frame, int offset, void* data, int size);
+/* Reemplazo y flush */
+int memoria_buscar_victima(t_memoria_worker* memoria);
+void memoria_reemplazar_bloque(t_memoria_worker* memoria, int id_bloque, void* contenido);
+void memoria_flush_frame(t_memoria_worker* memoria, t_pagina* pagina);
 
-int memoria_buscar_frame_libre(t_memoria_worker* mem);
-int memoria_reemplazar_pagina(t_memoria_worker* mem);
-
-#endif
+#endif // WORKER_MEMORIA_H

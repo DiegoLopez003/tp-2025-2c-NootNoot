@@ -6,7 +6,7 @@
       "type": "cppdbg",
       "request": "launch",
       "program": "${workspaceFolder}/bin/${workspaceFolderBasename}",
-      "args": ["/home/utnso/tp-2025-2c-NootNoot/worker/worker.config", "3"],
+      "args": ["worker.config", "pepe"],
       "stopAtEntry": false,
       "cwd": "${workspaceFolder}",
       "environment": [],
