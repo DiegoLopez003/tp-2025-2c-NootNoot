@@ -9,6 +9,14 @@ t_list *querys_exec;
 int contador_workers_libres = 0;
 int contador_workers = 0;
 
+sem_t sem_inicio_planificacion;
+sem_t sem_hay_querys;
+sem_t sem_hay_workers;
+sem_t avanzar;
+
+sem_t mutex_workers;
+sem_t mutex_querys;
+
 int main(int argc, char *argv[])
 {
 	char ruta_config[70];
@@ -22,23 +30,41 @@ int main(int argc, char *argv[])
 	char *puerto = config_get_string_value(config, "PUERTO_ESCUCHA");
 
 	int socket_server = iniciar_servidor(puerto);
+	int *socketParaHilo = malloc(sizeof(int));
+	*socketParaHilo = socket_server;
+
+	log_info(logger, "[MAIN_MASTER] Iniciando conexiones...");
+	pthread_t conexiones;
+	pthread_create(&conexiones, NULL, iniciar_conexiones, socketParaHilo);
+	pthread_detach(conexiones);
 
 	inicializar_estructuras();
-	iniciar_conexiones(socket_server);
+
+	sem_init(&sem_inicio_planificacion, 0, 0);
+	sem_init(&avanzar, 0, 0);
+
+	log_info(logger, "[MAIN_MASTER] Iniciando estructuras necesarias...");
 	iniciar_planificador_corto_plazo();
+
+	sem_post(&sem_inicio_planificacion);
+	sem_wait(&avanzar);
 
 	return EXIT_SUCCESS;
 }
 
-void iniciar_conexiones(int socket_server)
+void *iniciar_conexiones(void *socket_server)
 {
+
+	int socketServerDeHilo = *(int *)socket_server;
+	// free(socket_server);
+
 	int result_ok = 0;
 	int result_error = -1;
 
 	pthread_t hilo_cliente;
 	while (1)
 	{
-		int socket_cliente = esperar_cliente(socket_server);
+		int socket_cliente = esperar_cliente(socketServerDeHilo);
 
 		t_paquete *paquete_handshake = recibir_paquete_completo(socket_cliente);
 
@@ -60,15 +86,21 @@ void iniciar_conexiones(int socket_server)
 			worker->cerrada = false;
 			worker->socket_cliente = socket_cliente;
 
+			sem_wait(&mutex_workers);
 			list_add(workers_conectados, worker);
 			contador_workers_libres++;
 			contador_workers++;
+			sem_post(&mutex_workers);
+
+			// Despierta al planificador (nuevo recurso disponible)
+			sem_post(&sem_hay_workers);
 
 			mostrar_lista(workers_conectados);
 
 			log_info(logger, "## Se conecta el Worker %d - Cantidad total de Workers: %d", worker->id_worker, contador_workers);
 
 			pthread_create(&hilo_cliente, NULL, atender_worker, worker);
+			pthread_detach(hilo_cliente);
 			log_info(logger, "Se crea el hilo para atender workers");
 			break;
 		case HANDSHAKE_QUERY:
@@ -78,12 +110,17 @@ void iniciar_conexiones(int socket_server)
 			log_info(logger, "La prioridad recibida de la query %s es %d", paquete_handshake_query->modulo, paquete_handshake_query->prioridad);
 
 			t_propQuery *query = crear_query_para_ready(paquete_handshake_query->nombre_query);
+			sem_wait(&mutex_querys);
 			list_add(cola_querys_ready, query);
+			sem_post(&mutex_querys);
+
+			sem_post(&sem_hay_querys);
 
 			int *socket_para_hilo = malloc(sizeof(int));
 			*socket_para_hilo = socket_cliente;
 
 			pthread_create(&hilo_cliente, NULL, atender_querys, socket_para_hilo);
+			pthread_detach(hilo_cliente);
 			log_info(logger, "Se crea el hilo para atender querys");
 
 			break;
@@ -92,7 +129,6 @@ void iniciar_conexiones(int socket_server)
 			send(socket_cliente, &result_error, sizeof(int), 0);
 			break;
 		}
-		pthread_detach(hilo_cliente);
 	}
 }
 
@@ -114,10 +150,6 @@ void *atender_querys(void *socket_server)
 
 	log_info(logger, "Hilo query no tiene nada por ahora...");
 
-
-
-
-
 	return NULL;
 }
 
@@ -128,6 +160,7 @@ void *atender_worker(void *args)
 	int fd_cliente = worker->socket_cliente;
 
 	log_info(logger, "Hilo WORKERS que todavia no hace nada...");
+	/*
 	while (1)
 	{
 		t_paquete *paquete = recibir_paquete(fd_cliente);
@@ -145,6 +178,7 @@ void *atender_worker(void *args)
 		}
 		eliminar_paquete(paquete);
 	}
+	*/
 }
 
 /*
@@ -185,4 +219,9 @@ void inicializar_estructuras()
 	workers_conectados = list_create();
 	cola_querys_ready = list_create();
 	querys_exec = list_create();
+
+	sem_init(&mutex_workers, 0, 1);
+	sem_init(&mutex_querys, 0, 1);
+	sem_init(&sem_hay_querys, 0, 0); // arranca en 0 (sin queries)
+	sem_init(&sem_hay_workers, 0, 0);
 }

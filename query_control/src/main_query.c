@@ -1,6 +1,4 @@
 #include "main_query.h"
-#include "query_config.h"
-
 
 t_config *config;
 t_log *logger;
