@@ -6,7 +6,7 @@
 
 #include"conexiones_servidor.h"
 #include<deserealizacion_master.h>
-#include<main_master.h>
+#include"main_master.h"
 
 extern t_config *config;
 
@@ -26,13 +26,24 @@ typedef struct{
     int prioridad;
 }t_propQuery;
 
-void planificador_corto_plazo();
-void asignar_a_un_worker_y_ejecutar(t_list *workers, char *algoritmo, t_propQuery *query);
+typedef struct{
+    int id_worker;
+    bool libre;
+    bool cerrada;
+    int socket_cliente;
+}t_worker_conectada;
+
+void *ciclo_planificador_corto_plazo();
+void iniciar_planificador_corto_plazo();
+void algoritmo_fifo();
+void algoritmo_prioridades();
+void pedido_desalojo();
+void ejecutar_en_worker(t_propQuery *query, t_worker_conectada* worker_libre);
 void cambiar_estado_query(t_propQuery *query, t_estado_query nuevo_estado);
 int algoritmo_a_int(char *desdeLaConfig);
 t_propQuery *crear_query_para_ready(char *nombre);
 bool esta_libre(void* elem);
-t_list *ordernar_segun_prioridad(t_list *cola_querys_ready);
+t_list *ordernar_segun_prioridad();
 
 
 
