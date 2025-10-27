@@ -15,12 +15,7 @@ extern t_list *querys_exec;
 extern int contador_workers_libres;
 
 
-typedef struct{
-    int id_worker;
-    bool libre;
-    bool cerrada;
-    int socket_cliente;
-}t_worker_conectada;
+
 
 void inicializar_estructuras();
 void *atender_conexiones_cliente(void* args_conexion);

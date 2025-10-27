@@ -25,7 +25,7 @@ int main(int argc, char *argv[])
 
 	inicializar_estructuras();
 	iniciar_conexiones(socket_server);
-	planificador_corto_plazo();
+	iniciar_planificador_corto_plazo();
 
 	return EXIT_SUCCESS;
 }
@@ -113,29 +113,11 @@ void *atender_querys(void *socket_server)
 	free(socket_server);
 
 	log_info(logger, "Hilo query no tiene nada por ahora...");
-	/*
 
 
-	int cod_op = recibir_operacion(socket_server_deHilo);
-	switch (cod_op)
-	{
-	case MENSAJE_MASTER:
-		t_paths *path_recibido = recibir_paquete_query(socket_server_deHilo);
-		log_info(logger, "Se recibió ruta de query: %s", path_recibido->path_query);
-		log_info(logger, "Se recibió prioridad: %d", path_recibido->prioridad);
-		t_propQuery *query = crear_query_para_ready(path_recibido->path_query);
-		log_info(logger, "## Se conecta un Query Control para ejecutar la Query %s con prioridad %d - Id asignado: %d. Nivel multiprocesamiento %d", query->path_query, query->prioridad, query->id_query, contador_workers);
-		list_add(cola_querys_ready, query);
 
-		break;
-	case -1:
-		log_error(logger, "el cliente se desconecto. Terminando servidor");
-		return EXIT_FAILURE;
-	default:
-		log_warning(logger, "Operacion desconocida. No quieras meter la pata");
-		break;
-	}
-	*/
+
+
 	return NULL;
 }
 
@@ -146,7 +128,6 @@ void *atender_worker(void *args)
 	int fd_cliente = worker->socket_cliente;
 
 	log_info(logger, "Hilo WORKERS que todavia no hace nada...");
-	/*
 	while (1)
 	{
 		t_paquete *paquete = recibir_paquete(fd_cliente);
@@ -155,6 +136,8 @@ void *atender_worker(void *args)
 		{
 		case INSTR_READ:
 			log_info(logger, "Se recibio algo de lecturas del worker...");
+			//como almaceno las lecturas...???
+
 			break;
 		default:
 			log_warning(logger, "Código de operación desconocido para dispatch: %d", paquete->codigo_operacion);
@@ -162,7 +145,6 @@ void *atender_worker(void *args)
 		}
 		eliminar_paquete(paquete);
 	}
-	*/
 }
 
 /*
