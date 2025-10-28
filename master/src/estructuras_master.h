@@ -1,0 +1,30 @@
+#ifndef ESTRUCTUAS_KERNEL_H_
+#define ESTRUCTUAS_KERNEL_H_
+
+#include<pthread.h>
+#include<semaphore.h>
+#include<commons/collections/list.h>
+
+extern t_list *workers_conectados;
+extern t_list *cola_querys_ready;
+extern t_list *querys_exec;
+extern t_list *querys_exit;
+
+extern sem_t sem_inicio_planificacion;
+extern sem_t sem_hay_querys;
+extern sem_t sem_hay_workers;
+extern sem_t avanzar;
+
+//extern sem_t mutex_workers;
+//extern sem_t mutex_querys;
+
+extern pthread_mutex_t mutex_ready;
+extern pthread_mutex_t mutex_exec;
+extern pthread_mutex_t mutex_exit;
+extern pthread_mutex_t mutex_worker;
+extern pthread_mutex_t mutex_query;
+
+void inicializar_estructuras_master();
+
+
+#endif

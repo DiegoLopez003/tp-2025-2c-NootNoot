@@ -2,20 +2,10 @@
 
 t_log *logger;
 t_config *config;
-t_list *workers_conectados;
-t_list *cola_querys_ready;
-t_list *querys_exec;
 
 int contador_workers_libres = 0;
 int contador_workers = 0;
 
-sem_t sem_inicio_planificacion;
-sem_t sem_hay_querys;
-sem_t sem_hay_workers;
-sem_t avanzar;
-
-sem_t mutex_workers;
-sem_t mutex_querys;
 
 int main(int argc, char *argv[])
 {
@@ -38,7 +28,7 @@ int main(int argc, char *argv[])
 	pthread_create(&conexiones, NULL, iniciar_conexiones, socketParaHilo);
 	pthread_detach(conexiones);
 
-	inicializar_estructuras();
+	inicializar_estructuras_master();
 
 	sem_init(&sem_inicio_planificacion, 0, 0);
 	sem_init(&avanzar, 0, 0);
@@ -86,11 +76,12 @@ void *iniciar_conexiones(void *socket_server)
 			worker->cerrada = false;
 			worker->socket_cliente = socket_cliente;
 
-			sem_wait(&mutex_workers);
+			//bloqueo para que otros hilos no afecten la lista global
+			pthread_mutex_lock(&mutex_worker);
 			list_add(workers_conectados, worker);
 			contador_workers_libres++;
 			contador_workers++;
-			sem_post(&mutex_workers);
+			pthread_mutex_unlock(&mutex_worker);
 
 			// Despierta al planificador (nuevo recurso disponible)
 			sem_post(&sem_hay_workers);
@@ -110,9 +101,9 @@ void *iniciar_conexiones(void *socket_server)
 			log_info(logger, "La prioridad recibida de la query %s es %d", paquete_handshake_query->modulo, paquete_handshake_query->prioridad);
 
 			t_propQuery *query = crear_query_para_ready(paquete_handshake_query->nombre_query);
-			sem_wait(&mutex_querys);
+			pthread_mutex_lock(&mutex_query);
 			list_add(cola_querys_ready, query);
-			sem_post(&mutex_querys);
+			pthread_mutex_unlock(&mutex_query);
 
 			sem_post(&sem_hay_querys);
 
@@ -134,12 +125,14 @@ void *iniciar_conexiones(void *socket_server)
 
 void mostrar_lista(t_list *workers_conectados)
 {
+	pthread_mutex_lock(&mutex_worker);
 	for (int i = 0; i < list_size(workers_conectados); i++)
 	{
 		t_worker_conectada *worker = list_get(workers_conectados, i);
 		log_info(logger, "Worker[%d] -> ID: %d | Libre: %d | Cerrada: %d | Socket: %d",
 				 i, worker->id_worker, worker->libre, worker->cerrada, worker->socket_cliente);
 	}
+	pthread_mutex_unlock(&mutex_worker);
 }
 
 void *atender_querys(void *socket_server)
@@ -213,15 +206,3 @@ void *atender_worker(void *socket_server)
 }
 
 */
-
-void inicializar_estructuras()
-{
-	workers_conectados = list_create();
-	cola_querys_ready = list_create();
-	querys_exec = list_create();
-
-	sem_init(&mutex_workers, 0, 1);
-	sem_init(&mutex_querys, 0, 1);
-	sem_init(&sem_hay_querys, 0, 0); // arranca en 0 (sin queries)
-	sem_init(&sem_hay_workers, 0, 0);
-}
