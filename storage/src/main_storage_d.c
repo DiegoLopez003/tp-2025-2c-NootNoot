@@ -57,7 +57,6 @@ t_workerStorage *recibir_id_worker(int fd_cliente)
     int result_ok = 0;
     int result_error = -1;
     t_workerStorage *paquete_worker = recibir_paquete_id(fd_cliente);
-    paquete_worker->socket_cliente = fd_cliente;
 
     if (paquete_worker == NULL)
     {
@@ -65,6 +64,9 @@ t_workerStorage *recibir_id_worker(int fd_cliente)
         send(fd_cliente, &result_error, sizeof(int), 0);
         return NULL;
     }
+    
+    paquete_worker->socket_cliente = fd_cliente;
+    
     config_superblock = config_create("/home/utnso/storage/superblock.config");
     char *super_block = config_get_string_value(config_superblock, "BLOCK_SIZE");
 
@@ -90,12 +92,12 @@ t_workerStorage *recibir_paquete_id(int socket_worker)
     // int result_ok = 0;
 
     int errno;
-    errno = recv(socket_worker, &(paquete->codigo_operacion), sizeof(int), 0); // esto se volvio a descomentar -- en revision si volverlo a comentar
+    //errno = recv(socket_worker, &(paquete->codigo_operacion), sizeof(int), 0); // esto se volvio a descomentar -- en revision si volverlo a comentar
 
-    if (errno != 0)
-    {
-        log_info(logger, "El numero de errno recibido es: %d", errno);
-    }
+    // if (errno != 0)
+    // {
+    //     log_info(logger, "El numero de errno recibido es: %d", errno);
+    // }
 
     errno = recv(socket_worker, &(paquete->buffer->size), sizeof(uint32_t), 0);
     paquete->buffer->stream = malloc(paquete->buffer->size);
@@ -251,6 +253,7 @@ void borrar_contenido_directorio(char *path)
     if (dir == NULL)
     {
         log_error(logger, "No se pudo abrir el directorio establecido en el path");
+        return;
     }
     while ((entry = readdir(dir)) != NULL)
     {
