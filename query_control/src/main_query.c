@@ -84,7 +84,7 @@ void atender_mensajes_master(int conexion)
 t_config *iniciar_config(char *path_config)
 {
     // t_config *nuevo_config = config_create("/home/utnso/tp-2025-2c-NootNoot/query_control/ejemplo_query.config");
-    t_config *nuevo_config = config_create("ejemplo_query.config");
+    t_config *nuevo_config = config_create(path_config);
     return nuevo_config;
 }
 

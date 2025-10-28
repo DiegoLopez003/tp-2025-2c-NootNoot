@@ -100,7 +100,7 @@ void *iniciar_conexiones(void *socket_server)
 			log_info(logger, "El nombre del archivo recibido es: %s", paquete_handshake_query->nombre_query);
 			log_info(logger, "La prioridad recibida de la query %s es %d", paquete_handshake_query->modulo, paquete_handshake_query->prioridad);
 
-			t_propQuery *query = crear_query_para_ready(paquete_handshake_query->nombre_query);
+			t_propQuery *query = crear_query_para_ready(paquete_handshake_query->nombre_query, paquete_handshake_query->prioridad);
 			pthread_mutex_lock(&mutex_query);
 			list_add(cola_querys_ready, query);
 			pthread_mutex_unlock(&mutex_query);

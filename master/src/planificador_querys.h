@@ -23,7 +23,7 @@ typedef struct{
     int program_counter;
     t_estado_query estado_actual;
     //t_list* querys;
-    int prioridad;
+    uint8_t prioridad;
 }t_propQuery;
 
 typedef struct{
@@ -41,7 +41,7 @@ void pedido_desalojo();
 void ejecutar_en_worker(t_propQuery *query, t_worker_conectada* worker_libre);
 void cambiar_estado_query(t_propQuery *query, t_estado_query nuevo_estado);
 int algoritmo_a_int(char *desdeLaConfig);
-t_propQuery *crear_query_para_ready(char *nombre);
+t_propQuery *crear_query_para_ready(char *nombre, uint8_t prioridad);
 bool esta_libre(void* elem);
 t_list *ordernar_segun_prioridad();
 
