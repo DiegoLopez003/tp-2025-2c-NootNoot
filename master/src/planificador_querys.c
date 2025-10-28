@@ -3,7 +3,7 @@
 
 static int siguiente_id = 0;
 
-t_propQuery *crear_query_para_ready(char *nombre) // se podria dejar en otro archivo o en main_master
+t_propQuery *crear_query_para_ready(char *nombre, uint8_t prioridad) // se podria dejar en otro archivo o en main_master
 {
     t_propQuery *query = malloc(sizeof(t_propQuery));
     query->nombre_query = nombre;
@@ -11,7 +11,7 @@ t_propQuery *crear_query_para_ready(char *nombre) // se podria dejar en otro arc
     query->program_counter = 0;
     query->id_query = siguiente_id++;
     query->estado_actual = READY;
-    query->prioridad = 0;
+    query->prioridad = prioridad;
 
     return query;
 }
@@ -35,13 +35,13 @@ void *ciclo_planificador_corto_plazo()
         sem_wait(&sem_hay_workers);
 
         // Verificamos listas
-        sem_wait(&mutex_querys);
+        pthread_mutex_lock(&mutex_query);
         bool hay_querys = !list_is_empty(cola_querys_ready);
-        sem_post(&mutex_querys);
+        pthread_mutex_unlock(&mutex_query);
 
-        sem_wait(&mutex_workers);
+        pthread_mutex_lock(&mutex_worker);
         bool hay_workers = !list_is_empty(workers_conectados);
-        sem_post(&mutex_workers);
+        pthread_mutex_unlock(&mutex_worker);
 
         if (!hay_querys || !hay_workers)
             continue;
@@ -82,6 +82,7 @@ void algoritmo_fifo()
 
     if (!list_is_empty(cola_querys_ready))
     {
+        pthread_mutex_lock(&mutex_worker);
         for (int i = 0; i < list_size(workers_conectados); i++)
         {
             worker = list_get(workers_conectados, i);
@@ -94,11 +95,14 @@ void algoritmo_fifo()
             }
             disponible = false;
         }
+        pthread_mutex_unlock(&mutex_worker);
 
         if (disponible)
         {
+            pthread_mutex_lock(&mutex_query);
             t_propQuery *query_ejecutar = list_get(cola_querys_ready, 0);
             list_remove(cola_querys_ready, 0);
+            pthread_mutex_unlock(&mutex_query);
 
             cambiar_estado_query(query_ejecutar, EXEC);
             list_add(querys_exec, query_ejecutar);
