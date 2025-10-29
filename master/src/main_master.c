@@ -6,7 +6,6 @@ t_config *config;
 int contador_workers_libres = 0;
 int contador_workers = 0;
 
-
 int main(int argc, char *argv[])
 {
 	char ruta_config[70];
@@ -61,7 +60,7 @@ void *iniciar_conexiones(void *socket_server)
 		if (paquete_handshake == NULL)
 		{
 			log_error(logger, "Error al recibir el handshake.");
-			//send(socket_cliente, &result_error, sizeof(int), 0);
+			// send(socket_cliente, &result_error, sizeof(int), 0);
 		}
 
 		switch (paquete_handshake->codigo_operacion)
@@ -77,7 +76,7 @@ void *iniciar_conexiones(void *socket_server)
 			worker->socket_cliente = socket_cliente;
 			worker->query_en_ejecucion = NULL;
 
-			//bloqueo para que otros hilos no afecten la lista global
+			// bloqueo para que otros hilos no afecten la lista global
 			pthread_mutex_lock(&mutex_worker);
 			list_add(workers_conectados, worker);
 			contador_workers_libres++;
@@ -101,21 +100,20 @@ void *iniciar_conexiones(void *socket_server)
 			log_info(logger, "El nombre del archivo recibido es: %s", paquete_handshake_query->nombre_query);
 			log_info(logger, "La prioridad recibida de la query %s es %d", paquete_handshake_query->modulo, paquete_handshake_query->prioridad);
 
-			t_propQuery *query = crear_query_para_ready(paquete_handshake_query->nombre_query, paquete_handshake_query->prioridad);
+			t_propQuery *query = crear_query_para_ready(paquete_handshake_query->nombre_query, paquete_handshake_query->prioridad, socket_cliente);
 			log_info(logger, "Query -> Nombre: %s | id_Query: %d | Estado actual: %s | Prioridad: %d", query->nombre_query, query->id_query, estado_a_string(query->estado_actual), query->prioridad);
-			
+
 			pthread_mutex_lock(&mutex_query);
 			list_add(cola_querys_ready, query);
 			pthread_mutex_unlock(&mutex_query);
 
 			sem_post(&sem_hay_querys);
 
-			int *socket_para_hilo = malloc(sizeof(int));
-			*socket_para_hilo = socket_cliente;
+			t_propQuery *query_para_hilo = malloc(sizeof(t_propQuery));
+			*query_para_hilo = *query;
 
-			pthread_create(&hilo_cliente, NULL, atender_querys, socket_para_hilo);
+			pthread_create(&hilo_cliente, NULL, atender_querys, query_para_hilo);
 			pthread_detach(hilo_cliente);
-			log_info(logger, "Se crea el hilo para atender querys");
 
 			break;
 		default:
@@ -138,20 +136,27 @@ void mostrar_lista(t_list *workers_conectados)
 	pthread_mutex_unlock(&mutex_worker);
 }
 
-void *atender_querys(void *socket_server)
+void *atender_querys(void *query)
 {
+	//Si quieren probar esto saquen los if's y solo dejen el logger y el close.
+	t_propQuery *query_de_hilo = (t_propQuery *)query;
 
-	int socket_server_deHilo = *(int *)socket_server;
-	free(socket_server);
+	log_info(logger, "Se crea el hilo para la query de nombre: %s", query_de_hilo->nombre_query);
 
-	log_info(logger, "Hilo query no tiene nada por ahora...");
+	char buffer[64];
+	int respuesta_desconexion = recv(query_de_hilo->fd_socket, buffer, sizeof(buffer), MSG_WAITALL);
 
-	while(1)
+	if (query_de_hilo->estado_actual == READY)
 	{
-		
+		if (respuesta_desconexion == 0)
+		{
+			//enviar_a_exit(query_de_hilo);
+			log_info(logger, "## Se desconecta un Query Control. Se finaliza la Query %d con prioridad %d. Nivel multiprocesamiento %d", query_de_hilo->id_query, query_de_hilo->prioridad, contador_workers);
+			close(query_de_hilo->fd_socket);
+		}
 	}
 
-	return NULL;
+	free(query_de_hilo);
 }
 
 void *atender_worker(void *args)

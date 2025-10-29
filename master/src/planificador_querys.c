@@ -3,7 +3,7 @@
 
 static int siguiente_id = 0;
 
-t_propQuery *crear_query_para_ready(char *nombre, uint8_t prioridad) // se podria dejar en otro archivo o en main_master
+t_propQuery *crear_query_para_ready(char *nombre, uint8_t prioridad, int fd_conexion) // se podria dejar en otro archivo o en main_master
 {
     t_propQuery *query = malloc(sizeof(t_propQuery));
     query->nombre_query = nombre;
@@ -12,6 +12,7 @@ t_propQuery *crear_query_para_ready(char *nombre, uint8_t prioridad) // se podri
     query->id_query = siguiente_id++;
     query->estado_actual = READY;
     query->prioridad = prioridad;
+    query->fd_socket = fd_conexion;
 
     return query;
 }
