@@ -28,7 +28,8 @@ void *ciclo_planificador_corto_plazo()
 {
 
     log_info(logger, "Inicia el planificador corto plazo!");
-    while(1){
+    while (1)
+    {
 
         // Espera hasta que haya queries y workers disponibles
         sem_wait(&sem_hay_querys);
@@ -108,44 +109,62 @@ void algoritmo_fifo()
             list_add(querys_exec, query_ejecutar);
 
             ejecutar_en_worker(query_ejecutar, worker);
+            worker->query_en_ejecucion = query_ejecutar;
             log_info(logger, "## Se envía la Query %d (%d) al Worker %d", query_ejecutar->id_query, query_ejecutar->prioridad, worker->id_worker);
         }
     }
 }
-/*
+
 void algoritmo_prioridades()
 {
     char *aging = config_get_string_value(config, "TIEMPO_AGING");
     int tiempo_aging = atoi(aging);
 
-    ordernar_segun_prioridad();
+    bool disponible = false;
+    t_worker_conectada *worker = NULL;
 
-    if (list_is_empty(workers_conectados))
+    if (!list_is_empty(cola_querys_ready) && tiempo_aging == 0)
     {
-        log_info(logger, "La lista de workers conectados se encuentra vacia");
-    }
+        ordernar_segun_prioridad();
+        pthread_mutex_lock(&mutex_worker);
+        for (int i = 0; i < list_size(workers_conectados); i++)
+        {
+            worker = list_get(workers_conectados, i);
+            if (worker->libre)
+            {
+                worker->libre = false;
+                disponible = true;
+                contador_workers_libres--;
+                break;
+            }
+            disponible = false;
+        }
+        pthread_mutex_unlock(&mutex_worker);
+        if (disponible)
+        {
+            pthread_mutex_lock(&mutex_query);
+            t_propQuery *query_ejecutar = list_get(cola_querys_ready, 0);
+            list_remove(cola_querys_ready, 0);
+            pthread_mutex_unlock(&mutex_query);
 
-    t_worker_conectada *worker_libre = list_find(workers_conectados, esta_libre);
+            cambiar_estado_query(query_ejecutar, EXEC);
+            list_add(querys_exec, query_ejecutar);
 
-    if (worker_libre == NULL && tiempo_aging == 0)
-    {
-        log_info(logger, "No hay workers libre, y el tiempo del aging es cero");
+            ejecutar_en_worker(query_ejecutar, worker);
+            log_info(logger, "## Se envía la Query %d (%d) al Worker %d", query_ejecutar->id_query, query_ejecutar->prioridad, worker->id_worker);
+        }
+        else{
+            //busco el worker con la query con menor prioridad, es decir la peor
+            t_worker_conectada* worker;
+            for(int i=0; i< list_size(workers_conectados); i++)
+            {
+                worker = list_get(workers_conectados, i);
 
-        pedido_desalojo();
-    }
-    else if (worker_libre == NULL && tiempo_aging != 0)
-    {
-        log_info(logger, "No hay workers libre, pero el tiempo del aging no es cero");
-    }
-
-    if (tiempo_aging == 0)
-    {
-        t_propQuery *query_ejecutar = list_get(cola_querys_ready, 0);
-        ejecutar_en_worker(query_ejecutar, worker_libre);
+            }
+            
+        }
     }
 }
-
-*/
 
 void pedido_desalojo()
 {
@@ -188,4 +207,19 @@ void cambiar_estado_query(t_propQuery *query, t_estado_query nuevo_estado)
     // aca obtengo su tiempo en exec
     query->estado_actual = nuevo_estado;
     // tengo que agregar el tiempo como parte del struct de la query
+}
+
+char *estado_a_string(t_estado_query estado)
+{
+    switch (estado)
+    {
+    case READY:
+        return "READY";
+    case EXEC:
+        return "EXEC";
+    case EXIT:
+        return "EXIT";
+    default:
+        return "DESCONOCIDO";
+    }
 }

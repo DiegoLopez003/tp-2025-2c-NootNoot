@@ -61,7 +61,7 @@ void *iniciar_conexiones(void *socket_server)
 		if (paquete_handshake == NULL)
 		{
 			log_error(logger, "Error al recibir el handshake.");
-			send(socket_cliente, &result_error, sizeof(int), 0);
+			//send(socket_cliente, &result_error, sizeof(int), 0);
 		}
 
 		switch (paquete_handshake->codigo_operacion)
@@ -75,6 +75,7 @@ void *iniciar_conexiones(void *socket_server)
 			worker->libre = true;
 			worker->cerrada = false;
 			worker->socket_cliente = socket_cliente;
+			worker->query_en_ejecucion = NULL;
 
 			//bloqueo para que otros hilos no afecten la lista global
 			pthread_mutex_lock(&mutex_worker);
@@ -101,6 +102,8 @@ void *iniciar_conexiones(void *socket_server)
 			log_info(logger, "La prioridad recibida de la query %s es %d", paquete_handshake_query->modulo, paquete_handshake_query->prioridad);
 
 			t_propQuery *query = crear_query_para_ready(paquete_handshake_query->nombre_query, paquete_handshake_query->prioridad);
+			log_info(logger, "Query -> Nombre: %s | id_Query: %d | Estado actual: %s | Prioridad: %d", query->nombre_query, query->id_query, estado_a_string(query->estado_actual), query->prioridad);
+			
 			pthread_mutex_lock(&mutex_query);
 			list_add(cola_querys_ready, query);
 			pthread_mutex_unlock(&mutex_query);
@@ -142,6 +145,11 @@ void *atender_querys(void *socket_server)
 	free(socket_server);
 
 	log_info(logger, "Hilo query no tiene nada por ahora...");
+
+	while(1)
+	{
+		
+	}
 
 	return NULL;
 }

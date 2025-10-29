@@ -10,6 +10,7 @@
 #include<semaphore.h>
 #include "estructuras_master.h"
 
+
 extern int contador_workers_libres;
 
 void *atender_querys(void* socket_server);
