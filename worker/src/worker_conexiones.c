@@ -91,47 +91,46 @@ void* worker_escuchar_master(void* arg) {
         switch (paquete->codigo_operacion) {
             case OP_EXEC_QUERY: {
                 log_info(w->logger, "Recibiendo Query...");
-                char* nombre_query = NULL; // <-- Cambio 1: Variable para el NOMBRE del archivo
-                char* path_query_construido = NULL; // <-- Cambio 1: Variable para la ruta construida
+                char* nombre_query = NULL; //Variable para el NOMBRE del archivo
+                char* path_query_construido = NULL; //Variable para la ruta construida
                 int start_pc = 0;
 
                 void* stream = paquete->buffer->stream;
-                int nombre_len = 0; // <-- Cambio 2: Variable para el tamaño del NOMBRE
-                memcpy(&nombre_len, stream, sizeof(int)); // <-- Cambio 2: Recibe tamaño del NOMBRE
+                int nombre_len = 0; //Variable para el tamaño del NOMBRE
+                memcpy(&nombre_len, stream, sizeof(int)); //Recibe tamaño del NOMBRE
                 stream += sizeof(int);
 
-                nombre_query = malloc(nombre_len + 1); // <-- Cambio 2: Asigna memoria para NOMBRE
-                memcpy(nombre_query, stream, nombre_len); // <-- Cambio 2: Copia NOMBRE
+                nombre_query = malloc(nombre_len + 1); //Asigna memoria para NOMBRE
+                memcpy(nombre_query, stream, nombre_len); //Copia NOMBRE
                 nombre_query[nombre_len] = '\0';
                 stream += nombre_len;
 
                 memcpy(&start_pc, stream, sizeof(int));
 
                 log_info(w->logger, "Master solicita ejecutar Query: %s desde PC=%d",
-                nombre_query, start_pc); // <-- Cambio 3: Log con NOMBRE
+                nombre_query, start_pc); //Log con NOMBRE
 
-                // --- NUEVO: Construir la ruta completa ---
-                // Asumiendo que w->cfg.path_queries contiene el path base desde la config
-                path_query_construido = string_new(); // Asumiendo uso de commons/string.h
+                //Construir ruta completa
+                //w->cfg.path_queries contiene el path base desde la config
+                path_query_construido = string_new();
                 string_append(&path_query_construido, w->cfg.path_queries); // Agregar path base
                 if (path_query_construido[strlen(path_query_construido) - 1] != '/') { // Asegurar separador '/'
                     string_append(&path_query_construido, "/");
                 }
                 string_append(&path_query_construido, nombre_query); // Agregar nombre del archivo
-                // --- FIN NUEVO ---
 
-                log_info(w->logger, "Ruta construida para Query: %s", path_query_construido); // <-- Log informativo (opcional)
+                log_info(w->logger, "Ruta construida para Query: %s", path_query_construido);
 
-                t_list* instrucciones = worker_instrucciones_cargar(path_query_construido, start_pc, w->logger); // <-- Cambio 4: Pasa RUTA_CONSTRUIDA
+                t_list* instrucciones = worker_instrucciones_cargar(path_query_construido, start_pc, w->logger); //Pasa RUTA_CONSTRUIDA
                 if (instrucciones) {
                     worker_query_execute_all(w, instrucciones);
                     worker_instrucciones_destroy_list(instrucciones);
                 } else {
-                    log_error(w->logger, "Error al cargar las instrucciones del script: %s", path_query_construido); // <-- Cambio 5: Mensaje de error con RUTA_CONSTRUIDA
+                    log_error(w->logger, "Error al cargar las instrucciones del script: %s", path_query_construido); //Mensaje de error con RUTA_CONSTRUIDA
                 }
 
-                free(nombre_query); // <-- Cambio 6: Libera NOMBRE
-                free(path_query_construido); // <-- Cambio 6: Libera RUTA_CONSTRUIDA
+                free(nombre_query); //Libera NOMBRE
+                free(path_query_construido); //Libera RUTA_CONSTRUIDA
                 break;
             }
 
