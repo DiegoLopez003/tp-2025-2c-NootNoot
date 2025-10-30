@@ -82,7 +82,7 @@ void* worker_escuchar_master(void* arg) {
 
     while (1) {
         t_paquete* paquete = recibir_paquete(w->fd_master);
-        log_info(logger, "Llego un paquete con codigo: %d", paquete->codigo_operacion);
+        log_info(w->logger, "Llego un paquete con codigo: %d", paquete->codigo_operacion);
         if (!paquete) {
             log_error(w->logger, "Conexión con el Master perdida. Cerrando hilo de escucha.");
             break;

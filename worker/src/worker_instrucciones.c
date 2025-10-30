@@ -156,11 +156,11 @@ t_instruccion* worker_instruccion_parsear_linea(const char* linea_orig, t_log* l
     return instr;
 }
 
-t_list* worker_instrucciones_cargar(const char* filepath, int start_pc, t_log* logger) {
-    if (!filepath) return NULL;
-    FILE* f = fopen(filepath, "r");
+t_list* worker_instrucciones_cargar(const char* path_query_construido, int start_pc, t_log* logger) {
+    if (!path_query_construido) return NULL;
+    FILE* f = fopen(path_query_construido, "r");
     if (!f) {
-        log_error(logger, "No se pudo abrir script: %s", filepath);
+        log_error(logger, "No se pudo abrir script: %s", path_query_construido);
         return NULL;
     }
 
