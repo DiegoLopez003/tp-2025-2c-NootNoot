@@ -203,8 +203,10 @@ int evaluar_valor(char *valor_string)
         return 1;
     if (strcmp(valor_string, "FALSE") == 0)
         return 2;
-    else
+    else {
+        printf("Ingresar el booleano correctamente TRUE o FALSE");
         return -1;
+    }
 }
 
 void crear_contenido_directorio_nuevo()

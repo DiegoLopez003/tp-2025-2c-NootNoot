@@ -20,3 +20,7 @@ el punto de montaje va a ser valido si
 - es un directorio
 - tenemos los permisos para acceder
 - Dentro del path existan los directorios basicos y solo esos.
+
+3. Implementacion de la funcion mmap (la estoy haciendo, david, 30/10/2025)
+- creacion de la funcion mmap() (la estoy haciendo, david, 30/10/2025)
+- creacion de la funcion msync() (la estoy haciendo, david, 30/10/2025)
