@@ -8,7 +8,7 @@ char* funcion_hash(void* direccionMemoria, size_t tamanioMemoria) {
 
  
     copia_con_fin_de_cadena[tamanioMemoria] = '\0';
-    char* hash_generado = crypto_md5(copia_con_fin_de_cadena);
+    char* hash_generado = crypto_md5(copia_con_fin_de_cadena, tamanioMemoria);
 
 
     free(copia_con_fin_de_cadena);
@@ -16,3 +16,7 @@ char* funcion_hash(void* direccionMemoria, size_t tamanioMemoria) {
     // Devolvemos el hash — el llamador debe hacer free(hashMD5)
     return hash_generado;
 }
+
+void fin_uso_hash(char* hash_generado){
+    free(hash_generado);
+};

@@ -1,7 +1,7 @@
 # Cosas importantes para solucionar
 1. revisar crear_contenido_directorio_nuevo respuecto a como se manejan los archivos. posible leak de memoria.
 2. implementar los codigos de operacion
-3. implementar commons hash md5 (la estoy haciendo)
+3. implementar commons hash md5 (la estoy haciendo, david, 30/10/2025)
 4. recibir_paquete_id tiene un error errno = 4. Preguntarle a Diego que onda. Tiene que ver con que no se estya recibiendo bien el paquete del worker para establecer la conexion.
 
 # Cosas por hacer despues
