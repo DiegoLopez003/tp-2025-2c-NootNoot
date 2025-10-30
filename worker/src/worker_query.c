@@ -56,18 +56,24 @@ int worker_query_execute_instruction(t_worker* worker, t_instruccion* instr) {
             }
             break;
         }
-        case INSTR_TRUNCATE:{
-            int res = worker_archivo_truncar(worker, instr->file, instr->tag, instr->size);
-            if (res == 0) {
-                // Futuro: notificar al Storage
-                // storage_truncate(worker->fd_storage, instr->file, instr->tag, instr->size);
+        case INSTR_TRUNCATE: {
+            if (instr->size % worker->block_size != 0) {
+                log_error(worker->logger,
+                    "TRUNCATE inválido: tamaño %u no es múltiplo del tamaño de bloque (%u)",
+                    instr->size, worker->block_size);
+                return -1;
+            }
 
+            int res = worker_storage_truncate(worker, instr->file, instr->tag, instr->size);
+
+            if (res == 0) {
                 log_info(worker->logger,
                     "## <QUERY_ID> - File Truncado %s:%s - Nuevo tamaño: %u",
                     instr->file, instr->tag, instr->size);
             } else {
                 log_error(worker->logger,
-                    "TRUNCATE fallido: %s:%s (size=%u)", instr->file, instr->tag, instr->size);
+                    "TRUNCATE fallido en Storage para %s:%s (size=%u)",
+                    instr->file, instr->tag, instr->size);
                 return -1;
             }
             break;

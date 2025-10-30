@@ -233,3 +233,30 @@ int worker_storage_send_create(t_worker* worker, const char* file, const char* t
     recv(worker->fd_storage, &respuesta, sizeof(int), MSG_WAITALL);
     return respuesta;
 }
+
+
+int worker_storage_truncate(t_worker* worker, const char* file, const char* tag, uint32_t new_size) {
+    if (!worker || worker->fd_storage <= 0) return -1;
+
+    // Crear paquete para enviar al Storage
+    t_paquete* paquete = crear_paquete(OP_TRUNCATE);
+
+    // Serializamos: <len_file><file><len_tag><tag><new_size>
+    int len_file = strlen(file);
+    int len_tag = strlen(tag);
+
+    agregar_a_paquete(paquete, &len_file, sizeof(int));
+    agregar_a_paquete(paquete, file, len_file);
+    agregar_a_paquete(paquete, &len_tag, sizeof(int));
+    agregar_a_paquete(paquete, tag, len_tag);
+    agregar_a_paquete(paquete, &new_size, sizeof(uint32_t));
+
+    enviar_paquete(paquete, worker->fd_storage);
+    destruir_paquete(paquete);
+
+    // Esperar respuesta del Storage (OK o ERROR)
+    int result = -1;
+    recv(worker->fd_storage, &result, sizeof(int), 0);
+
+    return result;
+}
