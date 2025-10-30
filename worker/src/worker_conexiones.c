@@ -100,20 +100,21 @@ void* worker_escuchar_master(void* arg) {
                 memcpy(&nombre_len, stream, sizeof(int)); //Recibe tamaño del NOMBRE
                 stream += sizeof(int);
 
+                // Deserializar NOMBRE
                 nombre_query = malloc(nombre_len + 1); //Asigna memoria para NOMBRE
                 memcpy(nombre_query, stream, nombre_len); //Copia NOMBRE
                 nombre_query[nombre_len] = '\0';
                 stream += nombre_len;
 
+                // Deserializar start_pc
                 memcpy(&start_pc, stream, sizeof(int));
 
                 log_info(w->logger, "Master solicita ejecutar Query: %s desde PC=%d",
                 nombre_query, start_pc); //Log con NOMBRE
 
                 //Construir ruta completa
-                //w->cfg.path_queries contiene el path base desde la config
                 path_query_construido = string_new();
-                string_append(&path_query_construido, w->cfg.path_queries); // Agregar path base
+                string_append(&path_query_construido, w->config->path_scripts); // Agregar path base
                 if (path_query_construido[strlen(path_query_construido) - 1] != '/') { // Asegurar separador '/'
                     string_append(&path_query_construido, "/");
                 }
