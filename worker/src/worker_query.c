@@ -40,29 +40,20 @@ int worker_query_execute_instruction(t_worker* worker, t_instruccion* instr) {
     uint32_t block_size = worker->block_size;
 
     switch (instr->tipo) {
-        case INSTR_CREATE:{
-            pthread_mutex_lock(&worker->archivos_mutex);
+        case INSTR_CREATE: {
+            log_info(worker->logger, "EXEC CREATE - %s:%s", instr->file, instr->tag);
 
-            // Verificamos si ya existe
-            t_archivo_worker* existente = worker_archivo_buscar(worker, instr->file, instr->tag);
-            if (existente) {
-                log_error(worker->logger,
-                    "CREATE fallido: ya existe %s:%s", instr->file, instr->tag);
-                pthread_mutex_unlock(&worker->archivos_mutex);
-                return -1;
+            // Enviar solicitud al Storage
+            int resultado = worker_storage_send_create(worker, instr->file, instr->tag);
+
+            if (resultado == 0) {
+                log_info(worker->logger, "## <QUERY_ID> - File creado correctamente: %s:%s",
+                        instr->file, instr->tag);
+            } else {
+                log_error(worker->logger, "CREATE fallido en Storage para %s:%s",
+                        instr->file, instr->tag);
+                rc = -1;
             }
-
-            // Crear archivo local
-            t_archivo_worker* nuevo = archivo_worker_create(instr->file, instr->tag);
-            list_add(worker->archivos, nuevo);
-
-            pthread_mutex_unlock(&worker->archivos_mutex);
-
-            // Futuro: mandar request a Storage
-            // storage_create(worker->fd_storage, instr->file, instr->tag);
-
-            log_info(worker->logger,
-                "## <QUERY_ID> - File Creado %s:%s", instr->file, instr->tag);
             break;
         }
         case INSTR_TRUNCATE:{

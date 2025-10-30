@@ -113,7 +113,7 @@ void* worker_escuchar_master(void* arg) {
                 // --- NUEVO: Construir la ruta completa ---
                 // Asumiendo que w->cfg.path_queries contiene el path base desde la config
                 path_query_construido = string_new(); // Asumiendo uso de commons/string.h
-                string_append(&path_query_construido, w->cfg.path_queries); // Agregar path base
+                string_append(&path_query_construido, w->config->path_scripts); // Agregar path base
                 if (path_query_construido[strlen(path_query_construido) - 1] != '/') { // Asegurar separador '/'
                     string_append(&path_query_construido, "/");
                 }

@@ -210,3 +210,26 @@ void worker_instrucciones_destroy_list(t_list* instrucciones) {
     }
     list_destroy(instrucciones);
 }
+
+
+int worker_storage_send_create(t_worker* worker, const char* file, const char* tag) {
+    t_paquete* paquete = crear_paquete(OP_CREATE);
+
+    int len_file = strlen(file);
+    int len_tag = strlen(tag);
+
+    agregar_a_paquete(paquete, &len_file, sizeof(int));
+    agregar_a_paquete(paquete, file, len_file);
+    agregar_a_paquete(paquete, &len_tag, sizeof(int));
+    agregar_a_paquete(paquete, tag, len_tag);
+
+    enviar_paquete(paquete, worker->fd_storage);
+
+
+    destruir_paquete(paquete);
+
+    // Esperar respuesta del Storage
+    int respuesta = 0;
+    recv(worker->fd_storage, &respuesta, sizeof(int), MSG_WAITALL);
+    return respuesta;
+}

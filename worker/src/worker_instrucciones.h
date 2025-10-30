@@ -53,4 +53,6 @@ const char* worker_instruccion_nombre_sin_param(const t_instruccion* instr);
 void worker_instruccion_destroy(t_instruccion* instr);
 void worker_instrucciones_destroy_list(t_list* instrucciones);
 
+int worker_storage_send_create(t_worker* worker, const char* file, const char* tag);
+
 #endif
