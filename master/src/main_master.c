@@ -139,6 +139,21 @@ void mostrar_lista(t_list *workers_conectados)
 void *atender_querys(void *query)
 {
 	//Si quieren probar esto saquen los if's y solo dejen el logger y el close.
+
+	/*
+	
+	Ante la desconexión de un módulo Query Control, la Query enviada por el mismo deberá 
+	iniciar el proceso de cancelacióninmediatamente. En el caso de que la Query se encuentre en READY, 
+	la misma se deberá enviar a EXIT directamente. En caso de que la Query se encuentre en EXEC, 
+	se deberá notificar al Worker que la está ejecutando que debe desalojar dicha Query y una vez recibido 
+	su contexto se enviará la Query a EXIT.
+
+	Si la Query esta en READY -> la paso a EXIT y termino la Query.
+
+	Si la Query esta en EXEC -> Notifico al Worker su desalojo, recibo del worker su contexto y lo paso a EXIT.
+
+
+	*/
 	t_propQuery *query_de_hilo = (t_propQuery *)query;
 
 	log_info(logger, "Se crea el hilo para la query de nombre: %s", query_de_hilo->nombre_query);
@@ -150,7 +165,7 @@ void *atender_querys(void *query)
 	{
 		if (respuesta_desconexion == 0)
 		{
-			//enviar_a_exit(query_de_hilo);
+			enviar_a_exit(query_de_hilo);
 			log_info(logger, "## Se desconecta un Query Control. Se finaliza la Query %d con prioridad %d. Nivel multiprocesamiento %d", query_de_hilo->id_query, query_de_hilo->prioridad, contador_workers);
 			close(query_de_hilo->fd_socket);
 		}

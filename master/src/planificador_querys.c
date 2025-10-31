@@ -1,5 +1,4 @@
 #include <planificador_querys.h>
-// t_list *cola_querys_ready;
 
 static int siguiente_id = 0;
 
@@ -124,9 +123,10 @@ void algoritmo_prioridades()
     bool disponible = false;
     t_worker_conectada *worker = NULL;
 
+    ordernar_segun_prioridad();
+
     if (!list_is_empty(cola_querys_ready) && tiempo_aging == 0)
     {
-        ordernar_segun_prioridad();
         pthread_mutex_lock(&mutex_worker);
         for (int i = 0; i < list_size(workers_conectados); i++)
         {
@@ -155,16 +155,37 @@ void algoritmo_prioridades()
             log_info(logger, "## Se envía la Query %d (%d) al Worker %d", query_ejecutar->id_query, query_ejecutar->prioridad, worker->id_worker);
         }
         else{
-            //busco el worker con la query con menor prioridad, es decir la peor
-            t_worker_conectada* worker;
-            for(int i=0; i< list_size(workers_conectados); i++)
-            {
-                worker = list_get(workers_conectados, i);
-
-            }
+            t_propQuery *query_ejecutar = list_get(cola_querys_ready, 0); // Obtengo la query de la cola_ready
+            list_sort(workers_conectados, comparar_prioridad_workers); // Busco el worker con la query con menor prioridad
+            worker = list_get(workers_conectados, 0); // Obtengo el primer elemento de la lista workers_conectadas (ya esta ordenada segun la prioridad de la query)
+        
             
+            pedido_desalojo(worker->id_worker, worker->socket_cliente);
+            
+            log_info(logger, "Esperando respuesta del MODULO WORKER para el worker_id: %d", worker->id_worker);
+
+            //me falta recibir o esperar la respuesta de parte del worker...
+
         }
     }
+}
+
+void pedido_desalojo(int id, int fd_cliente)
+{
+    t_paquete *paquete = crear_paquete(INTERRUPCION_DESALOJO);
+
+    agregar_a_paquete(paquete, &id, sizeof(int));
+    enviar_paquete(paquete, fd_cliente);
+    destruir_paquete(paquete);
+}
+
+
+bool comparar_prioridad_workers(void *a, void* b)
+{
+    t_worker_conectada* worker_a = (t_worker_conectada*)a;
+    t_worker_conectada* worker_b = (t_worker_conectada*)b;
+
+    return worker_a->query_en_ejecucion->prioridad > worker_b->query_en_ejecucion->prioridad;
 }
 
 void pedido_desalojo()
@@ -181,10 +202,9 @@ bool comparar_prioridad(void *a, void *b)
     return q1->prioridad < q2->prioridad;
 }
 
-t_list *ordernar_segun_prioridad()
+void *ordernar_segun_prioridad()
 {
     list_sort(cola_querys_ready, comparar_prioridad);
-    return cola_querys_ready;
 }
 
 void ejecutar_en_worker(t_propQuery *query, t_worker_conectada *worker_libre) // cambiar esta estructura
@@ -203,11 +223,21 @@ void ejecutar_en_worker(t_propQuery *query, t_worker_conectada *worker_libre) //
     eliminar_paquete(paquete);
 }
 
-void cambiar_estado_query(t_propQuery *query, t_estado_query nuevo_estado)
+t_propQuery* cambiar_estado_query(t_propQuery *query, t_estado_query nuevo_estado)
 {
     // aca obtengo su tiempo en exec
     query->estado_actual = nuevo_estado;
     // tengo que agregar el tiempo como parte del struct de la query
+
+    return query;
+}
+
+t_propQuery* enviar_a_exit(t_propQuery* query)
+{
+    cambiar_estado_query(query, EXIT);
+    list_add(querys_exit, query);
+
+    return query;
 }
 
 char *estado_a_string(t_estado_query estado)

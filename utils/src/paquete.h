@@ -23,7 +23,8 @@ typedef enum {
 	//INSTR_READ,
 	LECTURA_QUERY,
 	FIN_QUERY,
-	OP_EXEC_QUERY
+	OP_EXEC_QUERY,
+	INTERRUPCION_DESALOJO
 } op_code;
 typedef struct
 {

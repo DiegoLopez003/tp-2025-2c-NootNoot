@@ -40,10 +40,12 @@ void algoritmo_fifo();
 void algoritmo_prioridades();
 void pedido_desalojo();
 void ejecutar_en_worker(t_propQuery *query, t_worker_conectada* worker_libre);
-void cambiar_estado_query(t_propQuery *query, t_estado_query nuevo_estado);
+t_propQuery* cambiar_estado_query(t_propQuery *query, t_estado_query nuevo_estado);
+t_propQuery* enviar_a_exit(t_propQuery* query);
 int algoritmo_a_int(char *desdeLaConfig);
 t_propQuery *crear_query_para_ready(char *nombre, uint8_t prioridad, int fd_conexion);
-t_list *ordernar_segun_prioridad();
+void *ordernar_segun_prioridad();
+void pedido_desalojo(int id, int fd_cliente);
 
 char* estado_a_string(t_estado_query estado);
 
