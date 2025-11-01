@@ -126,39 +126,99 @@ int worker_query_execute_instruction(t_worker* worker, t_instruccion* instr) {
             free(out_buffer);
             break;
         }
-        case INSTR_TAG:{
-            log_info(worker->logger, "EXEC TAG (PC=%d) - %s:%s -> %s:%s",
-                     instr->pc, instr->file, instr->tag, instr->file_destino, instr->tag_destino);
-            rc = worker_storage_simulate_request(worker, "TAG", instr);
-            break;
-        }
-        case INSTR_COMMIT:{
-            log_info(worker->logger, "EXEC COMMIT (PC=%d) - %s:%s", instr->pc, instr->file, instr->tag);
-            rc = worker_storage_simulate_request(worker, "COMMIT", instr);
-            break;
-        }
-        case INSTR_FLUSH:{
-            log_info(worker->logger, "EXEC FLUSH (PC=%d) - %s:%s", instr->pc, instr->file, instr->tag);
-            rc = worker_storage_simulate_request(worker, "FLUSH", instr);
-            break;
-        }
-        case INSTR_DELETE:{
-            int res = worker_archivo_eliminar(worker, instr->file, instr->tag);
-            if (res == 0) {
-                // Futuro: notificar al Storage
-                // storage_delete(worker->fd_storage, instr->file, instr->tag);
+        case INSTR_TAG: {
+            log_info(worker->logger,
+                "EXEC TAG (PC=%d) - %s:%s -> %s:%s",
+                instr->pc, instr->file, instr->tag, instr->file_destino, instr->tag_destino);
 
+            int res = storage_send_tag(worker->fd_storage,
+                                    instr->file, instr->tag,
+                                    instr->file_destino, instr->tag_destino);
+
+            if (res == 0)
                 log_info(worker->logger,
-                    "## <QUERY_ID> - Tag Eliminado %s:%s", instr->file, instr->tag);
+                    "## <QUERY_ID> - TAG creado: %s:%s -> %s:%s",
+                    instr->file, instr->tag, instr->file_destino, instr->tag_destino);
+            else
+                log_error(worker->logger,
+                    "TAG fallido: %s:%s -> %s:%s",
+                    instr->file, instr->tag, instr->file_destino, instr->tag_destino);
+            break;
+        }
+
+        case INSTR_COMMIT: {
+            log_info(worker->logger,
+                "EXEC COMMIT (PC=%d) - %s:%s",
+                instr->pc, instr->file, instr->tag);
+
+            int res = storage_send_commit(worker->fd_storage,
+                                        instr->file, instr->tag);
+
+            if (res == 0)
+                log_info(worker->logger,
+                    "## <QUERY_ID> - COMMIT realizado para %s:%s",
+                    instr->file, instr->tag);
+            else
+                log_error(worker->logger,
+                    "COMMIT fallido: %s:%s", instr->file, instr->tag);
+            break;
+        }
+        case INSTR_FLUSH: {
+            log_info(worker->logger, "EXEC FLUSH (PC=%d) - %s:%s",
+                    instr->pc, instr->file, instr->tag);
+
+            // aplicar retardo porque implica escritura en Storage
+            usleep(worker->config->retardo_memoria * 1000);
+
+            int res = worker_storage_flush(worker, instr->file, instr->tag);
+
+            if (res == 0) {
+                log_info(worker->logger,
+                    "## <QUERY_ID> - Flush completado correctamente para %s:%s",
+                    instr->file, instr->tag);
             } else {
                 log_error(worker->logger,
-                    "DELETE fallido: no existe %s:%s", instr->file, instr->tag);
-                return -1;
+                    "FLUSH fallido: error en persistencia de %s:%s", instr->file, instr->tag);
+                rc = -1;
             }
             break;
         }
-        case INSTR_END:{
+        case INSTR_DELETE: {
+            log_info(worker->logger, "EXEC DELETE (PC=%d) - %s:%s",
+                    instr->pc, instr->file, instr->tag);
+
+            // Aplicar retardo por operación de escritura
+            usleep(worker->config->retardo_memoria * 1000);
+
+            int res = worker_storage_delete(worker, instr->file, instr->tag);
+
+            if (res == 0) {
+                log_info(worker->logger, "## <QUERY_ID> - File Eliminado %s:%s", instr->file, instr->tag);
+
+                // ñimpiar estructura local
+                pthread_mutex_lock(&worker->archivos_mutex);
+                for (int i = 0; i < list_size(worker->archivos); i++) {
+                    t_archivo_worker* a = list_get(worker->archivos, i);
+                    if (strcmp(a->file, instr->file) == 0 && strcmp(a->tag, instr->tag) == 0) {
+                        list_remove_and_destroy_element(worker->archivos, i, archivo_worker_destroy);
+                        break;
+                    }
+                }
+                pthread_mutex_unlock(&worker->archivos_mutex);
+            } else {
+                log_error(worker->logger, "DELETE fallido: Storage no pudo eliminar %s:%s",
+                        instr->file, instr->tag);
+                rc = -1;
+            }
+            break;
+        }
+        case INSTR_END: {
             log_info(worker->logger, "EXEC END (PC=%d) - Fin del script", instr->pc);
+
+            t_paquete* paquete = crear_paquete(OP_QUERY_END);
+            enviar_paquete(paquete, worker->fd_master);
+            destruir_paquete(paquete);
+
             break;
         }
         case INSTR_INVALID:{
@@ -229,52 +289,6 @@ t_archivo_worker* worker_archivo_buscar(t_worker* w, const char* file, const cha
 
     pthread_mutex_unlock(&w->archivos_mutex);
     return result;
-}
-
-int worker_archivo_truncar(t_worker* w, const char* file, const char* tag, uint32_t new_size) {
-    pthread_mutex_lock(&w->archivos_mutex);
-
-    t_archivo_worker* a = worker_archivo_buscar(w, file, tag);
-    if (!a) {
-        pthread_mutex_unlock(&w->archivos_mutex);
-        return -1;
-    }
-
-    if (a->state == FILE_STATE_COMMITED) {
-        pthread_mutex_unlock(&w->archivos_mutex);
-        return -1;
-    }
-
-    if (new_size % w->block_size != 0) {
-        pthread_mutex_unlock(&w->archivos_mutex);
-        return -1; 
-    }
-
-    uint32_t old_pages = a->size / w->block_size;
-    uint32_t new_pages = new_size / w->block_size;
-
-    // si reduce tamaño: liberar páginas sobrantes
-    if (new_pages < old_pages) {
-        for (uint32_t p = new_pages; p < old_pages; p++) {
-            char* key = string_itoa(p);
-            int* frame_ptr = dictionary_remove(a->paginas, key);
-            if (frame_ptr) {
-                int frame = *frame_ptr;
-                if (frame >= 0 && frame < w->memoria->max_frames) {
-                    w->memoria->frames[frame].ocupado = false;
-                    w->memoria->frames[frame].bit_uso = false;
-                    w->memoria->frames[frame].bit_modificado = false;
-                }
-                free(frame_ptr);
-            }
-            free(key);
-        }
-    }
-
-    a->size = new_size;
-
-    pthread_mutex_unlock(&w->archivos_mutex);
-    return 0;
 }
 
 int worker_archivo_eliminar(t_worker* w, const char* file, const char* tag) {

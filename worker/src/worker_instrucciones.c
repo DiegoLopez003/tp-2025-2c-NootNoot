@@ -260,3 +260,66 @@ int worker_storage_truncate(t_worker* worker, const char* file, const char* tag,
 
     return result;
 }
+
+int storage_send_tag(int fd_storage, const char* file_src, const char* tag_src,
+                     const char* file_dst, const char* tag_dst) {
+    t_paquete* p = crear_paquete(OP_STORAGE_TAG);
+    agregar_a_paquete(p, (void*)file_src, strlen(file_src) + 1);
+    agregar_a_paquete(p, (void*)tag_src, strlen(tag_src) + 1);
+    agregar_a_paquete(p, (void*)file_dst, strlen(file_dst) + 1);
+    agregar_a_paquete(p, (void*)tag_dst, strlen(tag_dst) + 1);
+
+    enviar_paquete(p, fd_storage);
+    destruir_paquete(p);
+
+    int res;
+    if (recv(fd_storage, &res, sizeof(int), MSG_WAITALL) <= 0)
+        return -1;
+    return res;
+}
+
+int storage_send_commit(int fd_storage, const char* file, const char* tag) {
+    t_paquete* p = crear_paquete(OP_STORAGE_COMMIT);
+    agregar_a_paquete(p, (void*)file, strlen(file) + 1);
+    agregar_a_paquete(p, (void*)tag, strlen(tag) + 1);
+
+    enviar_paquete(p, fd_storage);
+    destruir_paquete(p);
+
+    int res;
+    if (recv(fd_storage, &res, sizeof(int), MSG_WAITALL) <= 0)
+        return -1;
+    return res;
+}
+
+int worker_storage_flush(t_worker* worker, const char* file, const char* tag) {
+    t_paquete* paquete = crear_paquete(OP_STORAGE_FLUSH);
+
+    agregar_a_paquete(paquete, file, strlen(file) + 1);
+    agregar_a_paquete(paquete, tag, strlen(tag) + 1);
+
+    enviar_paquete(paquete, worker->fd_storage);
+    destruir_paquete(paquete);
+
+    int res;
+    if (recv(worker->fd_storage, &res, sizeof(int), MSG_WAITALL) <= 0)
+        return -1;
+
+    return res;
+}
+
+int worker_storage_delete(t_worker* worker, const char* file, const char* tag) {
+    if (!worker || worker->fd_storage <= 0) return -1;
+
+    t_paquete* paquete = crear_paquete(OP_STORAGE_DELETE);
+    agregar_a_paquete(paquete, file, strlen(file) + 1);
+    agregar_a_paquete(paquete, tag, strlen(tag) + 1);
+    enviar_paquete(paquete, worker->fd_storage);
+    destruir_paquete(paquete);
+
+    int res = -1;
+    if (recv(worker->fd_storage, &res, sizeof(int), MSG_WAITALL) <= 0)
+        return -1;
+
+    return res;
+}

@@ -27,7 +27,6 @@ int worker_query_execute_all(t_worker* worker, t_list* instrucciones);
 int worker_query_execute_instruction(t_worker* worker, t_instruccion* instr);
 
 t_archivo_worker* worker_archivo_buscar(t_worker* w, const char* file, const char* tag);
-int worker_archivo_truncar(t_worker* w, const char* file, const char* tag, uint32_t new_size);
 int worker_archivo_eliminar(t_worker* w, const char* file, const char* tag);
 int worker_archivo_agregar(t_worker* w, t_archivo_worker* archivo);
 
