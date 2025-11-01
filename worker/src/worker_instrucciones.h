@@ -42,7 +42,7 @@ typedef struct {
 } t_instruccion;
 
 // carga instrucciones desde filepath, empezando desde start_pc (pc indicado por master)
-t_list* worker_instrucciones_cargar(const char* filepath, int start_pc, t_log* logger);
+t_list* worker_instrucciones_cargar(const char* path_query_construido, int start_pc, t_log* logger);
 
 // parsea una sola linea
 t_instruccion* worker_instruccion_parsear_linea(const char* linea, t_log* logger, int pc);
