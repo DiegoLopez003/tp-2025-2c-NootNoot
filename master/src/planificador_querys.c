@@ -77,7 +77,11 @@ int algoritmo_a_int(char *desdeLaConfig)
 
 void algoritmo_fifo()
 {
+    asignar_query_a_worker();
+}
 
+void asignar_query_a_worker()
+{
     bool disponible = false;
     t_worker_conectada *worker = NULL;
 
@@ -120,111 +124,82 @@ void algoritmo_prioridades()
     char *aging = config_get_string_value(config, "TIEMPO_AGING");
     int tiempo_aging = atoi(aging);
 
-    bool disponible = false;
-    t_worker_conectada *worker = NULL;
-
     ordernar_segun_prioridad();
 
-    if (!list_is_empty(cola_querys_ready) && tiempo_aging == 0)
+    if (tiempo_aging == 0)
     {
-        pthread_mutex_lock(&mutex_worker);
-        for (int i = 0; i < list_size(workers_conectados); i++)
-        {
-            worker = list_get(workers_conectados, i);
-            if (worker->libre)
-            {
-                worker->libre = false;
-                disponible = true;
-                contador_workers_libres--;
-                break;
-            }
-            disponible = false;
-        }
-        pthread_mutex_unlock(&mutex_worker);
-        if (disponible)
-        {
-            pthread_mutex_lock(&mutex_query);
-            t_propQuery *query_ejecutar = list_get(cola_querys_ready, 0);
-            list_remove(cola_querys_ready, 0);
-            pthread_mutex_unlock(&mutex_query);
+        asignar_query_a_worker();
 
-            cambiar_estado_query(query_ejecutar, EXEC);
-            list_add(querys_exec, query_ejecutar);
+        t_propQuery *query_candidato = list_get(cola_querys_ready, 0);
 
-            ejecutar_en_worker(query_ejecutar, worker);
-            log_info(logger, "## Se envía la Query %d (%d) al Worker %d", query_ejecutar->id_query, query_ejecutar->prioridad, worker->id_worker);
+        list_sort(querys_exec, comparar_prioridad);
+
+        t_propQuery *query_en_exec = list_get(querys_exec, 0);
+
+        t_worker_conectada *worker_encontrada = encontrar_worker_con_query(workers_conectados, query_en_exec->id_query);
+
+        if (worker_encontrada == NULL)
+        {
+            log_info(logger, "Se encontro un worker que ejecutar la query %d", query_en_exec->id_query);
         }
         else
         {
+            log_info(logger, "No se encontro worker con la query %d", query_en_exec->id_query);
 
-            t_propQuery *query_candidato = list_get(cola_querys_ready, 0);
+            list_add(cola_querys_ready, query_candidato);
 
-            list_sort(querys_exec, comparar_prioridad);
-
-            t_propQuery *query_en_exec = list_get(querys_exec, 0);
-
-            t_worker_conectada *worker_encontrada = encontrar_worker_con_query(workers_conectados, query_en_exec->id_query);
-
-            if(worker_encontrada == NULL)
-            {
-                log_info(logger, "Se encontro un worker que ejecutar la query %d", query_en_exec->id_query);
-            }
-            else
-            {
-                log_info(logger, "No se encontro worker con la query %d", query_en_exec->id_query);
-
-                list_add(cola_querys_ready, query_candidato);
-
-                return;
-            }
-
-            pedido_desalojo(query_candidato->id_query, worker_encontrada->socket_cliente);
-
-            log_info(logger, "Esperando respuesta del MODULO WORKER para el worker_id: %d", worker->id_worker);
-
-            t_paquete* paquete_recibido = recibir_paquete_completo(worker->socket_cliente);
-
-            if(paquete_recibido->codigo_operacion != RESPUESTA_POR_DESALOJO)
-            {
-                log_info(logger, "Hubo un error en el codigo de operacion recibido.");
-            }
-
-            int desplazamiento = 0;
-
-            int pc_encontrado = deserializar_int(paquete_recibido->buffer->stream, &desplazamiento);
-            //aca termina el proceso de recibir la respuesta del worker
-
-            worker->query_en_ejecucion->program_counter = pc_encontrado;
-            cambiar_estado_query(query_candidato, EXEC);
-
-            list_add(querys_exec, query_candidato);
-
-            //cambio el estado del proceso que ESTABA EN EXEC
-
-            cambiar_estado_query(query_en_exec, READY);
-
-            list_add(cola_querys_ready, query_en_exec);
-
-            log_info(logger, "## Se desaloja la Query %d (%d) del Worker %d - Motivo: %s", query_en_exec->id_query, query_en_exec->prioridad, worker_encontrada->id_worker, motivo_to_string(PRIORIDAD));
-
-            worker_encontrada->query_en_ejecucion = query_candidato;
-
-            ejecutar_en_worker(query_candidato, worker_encontrada);
-
+            return;
         }
+
+        pedido_desalojo(query_candidato->id_query, worker_encontrada->socket_cliente);
+
+        log_info(logger, "Esperando respuesta del MODULO WORKER para el worker_id: %d", worker_encontrada->id_worker);
+
+        t_paquete *paquete_recibido = recibir_paquete_completo(worker_encontrada->socket_cliente);
+
+        if (paquete_recibido->codigo_operacion != RESPUESTA_POR_DESALOJO)
+        {
+            log_info(logger, "Hubo un error en el codigo de operacion recibido.");
+        }
+
+        int desplazamiento = 0;
+
+        int pc_encontrado = deserializar_int(paquete_recibido->buffer->stream, &desplazamiento);
+        // aca termina el proceso de recibir la respuesta del worker
+
+        worker_encontrada->query_en_ejecucion->program_counter = pc_encontrado;
+        cambiar_estado_query(query_candidato, EXEC);
+
+        list_add(querys_exec, query_candidato);
+
+        // cambio el estado del proceso que ESTABA EN EXEC
+
+        cambiar_estado_query(query_en_exec, READY);
+
+        list_add(cola_querys_ready, query_en_exec);
+
+        log_info(logger, "## Se desaloja la Query %d (%d) del Worker %d - Motivo: %s", query_en_exec->id_query, query_en_exec->prioridad, worker_encontrada->id_worker, motivo_to_string(PRIORIDAD));
+
+        worker_encontrada->query_en_ejecucion = query_candidato;
+
+        ejecutar_en_worker(query_candidato, worker_encontrada);
+    }
+    else if (tiempo_aging > 0)
+    {
+        log_info(logger, "Prioridades con aging");
     }
 }
 
-char* motivo_to_string(t_motivo_desalojo motivo)
+char *motivo_to_string(t_motivo_desalojo motivo)
 {
-    switch(motivo)
+    switch (motivo)
     {
-        case DESCONEXION:
-            return "DESCONEXION";
-        case PRIORIDAD:
-            return "PRIORIDAD";
-        default:
-            return "DESCONOCIDO";
+    case DESCONEXION:
+        return "DESCONEXION";
+    case PRIORIDAD:
+        return "PRIORIDAD";
+    default:
+        return "DESCONOCIDO";
     }
 }
 

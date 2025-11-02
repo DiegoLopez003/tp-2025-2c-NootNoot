@@ -60,6 +60,7 @@ char* motivo_to_string(t_motivo_desalojo motivo);
 t_worker_conectada *encontrar_worker_con_query(t_list *lista, int id_query);
 bool comparar_prioridad(void *a, void *b);
 
+void asignar_query_a_worker();
 
 char* estado_a_string(t_estado_query estado);
 
