@@ -47,7 +47,7 @@ void *iniciar_conexiones(void *socket_server)
 	int socketServerDeHilo = *(int *)socket_server;
 	// free(socket_server);
 
-	int result_ok = 0;
+	//int result_ok = 0;
 	int result_error = -1;
 
 	pthread_t hilo_cliente;
@@ -75,6 +75,7 @@ void *iniciar_conexiones(void *socket_server)
 			worker->cerrada = false;
 			worker->socket_cliente = socket_cliente;
 			worker->query_en_ejecucion = NULL;
+			//worker->motivo = NULL;
 
 			// bloqueo para que otros hilos no afecten la lista global
 			pthread_mutex_lock(&mutex_worker);

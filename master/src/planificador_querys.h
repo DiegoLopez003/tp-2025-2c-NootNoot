@@ -32,20 +32,34 @@ typedef struct{
     bool cerrada;
     int socket_cliente;
     t_propQuery* query_en_ejecucion;
+    //t_motivo_desalojo *motivo;
 }t_worker_conectada;
+
+typedef enum{
+    DESCONEXION,
+    PRIORIDAD
+}t_motivo_desalojo;
+
+
+
 
 void *ciclo_planificador_corto_plazo();
 void iniciar_planificador_corto_plazo();
 void algoritmo_fifo();
 void algoritmo_prioridades();
-void pedido_desalojo();
+void pedido_desalojo(int id, int fd_cliente);
 void ejecutar_en_worker(t_propQuery *query, t_worker_conectada* worker_libre);
 t_propQuery* cambiar_estado_query(t_propQuery *query, t_estado_query nuevo_estado);
 t_propQuery* enviar_a_exit(t_propQuery* query);
 int algoritmo_a_int(char *desdeLaConfig);
 t_propQuery *crear_query_para_ready(char *nombre, uint8_t prioridad, int fd_conexion);
-void *ordernar_segun_prioridad();
+void ordernar_segun_prioridad();
 void pedido_desalojo(int id, int fd_cliente);
+//bool comparar_prioridad_workers(void *a, void* b);
+char* motivo_to_string(t_motivo_desalojo motivo);
+t_worker_conectada *encontrar_worker_con_query(t_list *lista, int id_query);
+bool comparar_prioridad(void *a, void *b);
+
 
 char* estado_a_string(t_estado_query estado);
 
