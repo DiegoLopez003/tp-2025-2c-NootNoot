@@ -37,7 +37,7 @@ int worker_query_execute_instruction(t_worker* worker, t_instruccion* instr) {
     }
 
     int rc = 0;
-    uint32_t block_size = worker->block_size;
+    //uint32_t block_size = worker->block_size;
 
     switch (instr->tipo) {
         case INSTR_CREATE:{

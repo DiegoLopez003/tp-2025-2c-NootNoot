@@ -82,7 +82,7 @@ void* worker_escuchar_master(void* arg) {
 
     while (1) {
         t_paquete* paquete = recibir_paquete(w->fd_master);
-        log_info(logger, "Llego un paquete con codigo: %d", paquete->codigo_operacion);
+        log_info(w->logger, "Llego un paquete con codigo: %d", paquete->codigo_operacion);
         if (!paquete) {
             log_error(w->logger, "Conexión con el Master perdida. Cerrando hilo de escucha.");
             break;
@@ -91,25 +91,37 @@ void* worker_escuchar_master(void* arg) {
         switch (paquete->codigo_operacion) {
             case OP_EXEC_QUERY: {
                 log_info(w->logger, "Recibiendo Query...");
-                char* nombre_query = NULL; // <-- Cambio 1: Variable para el NOMBRE del archivo
-                char* path_query_construido = NULL; // <-- Cambio 1: Variable para la ruta construida
+                //char* nombre_query = NULL; // <-- Cambio 1: Variable para el NOMBRE del archivo
+                //char* path_query_construido = NULL; // <-- Cambio 1: Variable para la ruta construida
+                char* scrip_path = NULL; //agregado rama bMaster-Refactor
                 int start_pc = 0;
 
                 void* stream = paquete->buffer->stream;
-                int nombre_len = 0; // <-- Cambio 2: Variable para el tamaño del NOMBRE
-                memcpy(&nombre_len, stream, sizeof(int)); // <-- Cambio 2: Recibe tamaño del NOMBRE
+                int path_len = 0; //agregado rama bMaster-Refactor
+
+                //int nombre_len = 0; // <-- Cambio 2: Variable para el tamaño del NOMBRE
+                //memcpy(&nombre_len, stream, sizeof(int)); // <-- Cambio 2: Recibe tamaño del NOMBRE
+                memcpy(&path_len, stream, sizeof(int)); //agregado rama bMaster-Refactor
                 stream += sizeof(int);
 
-                nombre_query = malloc(nombre_len + 1); // <-- Cambio 2: Asigna memoria para NOMBRE
-                memcpy(nombre_query, stream, nombre_len); // <-- Cambio 2: Copia NOMBRE
-                nombre_query[nombre_len] = '\0';
-                stream += nombre_len;
+                //nombre_query = malloc(nombre_len + 1); // <-- Cambio 2: Asigna memoria para NOMBRE
+                //memcpy(nombre_query, stream, nombre_len); // <-- Cambio 2: Copia NOMBRE
+                //nombre_query[nombre_len] = '\0';
+                //stream += nombre_len;
+
+                scrip_path = malloc(path_len + 1); //agregado rama bMaster-Refactor
+                memcpy(scrip_path, stream, path_len); //agregado rama bMaster-Refactor
+                scrip_path[path_len]= '\0'; //agregado rama bMaster-Refactor
+                stream += sizeof(int); //agregado rama bMaster-Refactor
 
                 memcpy(&start_pc, stream, sizeof(int));
 
-                log_info(w->logger, "Master solicita ejecutar Query: %s desde PC=%d",
-                nombre_query, start_pc); // <-- Cambio 3: Log con NOMBRE
+                //log_info(w->logger, "Master solicita ejecutar Query: %s desde PC=%d",
+                //nombre_query, start_pc); // <-- Cambio 3: Log con NOMBRE
 
+                log_info(w->logger, "Master solicita ejecutar Query: %s desde PC=%d", scrip_path, start_pc); //agregado rama bMaster-Refactor
+
+                /*
                 // --- NUEVO: Construir la ruta completa ---
                 // Asumiendo que w->cfg.path_queries contiene el path base desde la config
                 path_query_construido = string_new(); // Asumiendo uso de commons/string.h
@@ -121,17 +133,23 @@ void* worker_escuchar_master(void* arg) {
                 // --- FIN NUEVO ---
 
                 log_info(w->logger, "Ruta construida para Query: %s", path_query_construido); // <-- Log informativo (opcional)
+                */
+                //t_list* instrucciones = worker_instrucciones_cargar(path_query_construido, start_pc, w->logger); // <-- Cambio 4: Pasa RUTA_CONSTRUIDA
 
-                t_list* instrucciones = worker_instrucciones_cargar(path_query_construido, start_pc, w->logger); // <-- Cambio 4: Pasa RUTA_CONSTRUIDA
+                t_list* instrucciones = worker_instrucciones_cargar(scrip_path, start_pc, w->logger); //agregado rama bMaster-Refactor
+
+
                 if (instrucciones) {
                     worker_query_execute_all(w, instrucciones);
                     worker_instrucciones_destroy_list(instrucciones);
                 } else {
-                    log_error(w->logger, "Error al cargar las instrucciones del script: %s", path_query_construido); // <-- Cambio 5: Mensaje de error con RUTA_CONSTRUIDA
+                    //log_error(w->logger, "Error al cargar las instrucciones del script: %s", path_query_construido); // <-- Cambio 5: Mensaje de error con RUTA_CONSTRUIDA
+                    log_error(w->logger, "Error al cargar las instrucciones del script: %s", scrip_path); //agregado rama bMaster-Refactor
                 }
 
-                free(nombre_query); // <-- Cambio 6: Libera NOMBRE
-                free(path_query_construido); // <-- Cambio 6: Libera RUTA_CONSTRUIDA
+                //free(nombre_query); // <-- Cambio 6: Libera NOMBRE
+                //free(path_query_construido); // <-- Cambio 6: Libera RUTA_CONSTRUIDA
+                free(scrip_path); 
                 break;
             }
 
