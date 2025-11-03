@@ -35,6 +35,9 @@ t_worker* worker_create(const char* path_cfg, const char* id) {
              w->id, cfg->tam_memoria, w->block_size, cfg->retardo_memoria,
              cfg->algoritmo_reemplazo, cfg->path_scripts);
 
+    w->archivos = list_create();
+    pthread_mutex_init(&w->archivos_mutex, NULL);
+
     return w;
 }
 

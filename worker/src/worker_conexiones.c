@@ -31,39 +31,33 @@ int worker_conectar_storage(ConfigWorker* cfg, const char* worker_id, t_log* log
 
     log_info(logger, "Conectado al Storage en %s:%d (fd=%d)", cfg->ip_storage, cfg->puerto_storage, fd);
 
-    const char* modulo = "WORKER";
-    int len_modulo = strlen(modulo) + 1;
-    int len_id = strlen(worker_id) + 1;
-
-    t_paquete* paquete = crear_paquete(HANDSHAKE);
-    agregar_a_paquete(paquete, &len_modulo, sizeof(int));
-    agregar_a_paquete(paquete, (void*)modulo, len_modulo);
-    agregar_a_paquete(paquete, &len_id, sizeof(int));
-    agregar_a_paquete(paquete, (void*)worker_id, len_id);
+    t_paquete* paquete = crear_paquete_handshake("WORKER", worker_id);
     enviar_paquete(paquete, fd);
     destruir_paquete(paquete);
 
     t_paquete* resp = recibir_paquete(fd);
-    if (!resp || resp->buffer->size < (int)(sizeof(int) * 2)) {
-        log_error(logger, "No se recibió handshake válido desde Storage.");
+    if (!resp) {
+        log_error(logger, "Storage no respondió al handshake.");
+        return -1;
+    }
+
+    if (resp->buffer->size < sizeof(int)) {
+        log_error(logger, "Respuesta inválida del Storage (tamaño insuficiente).");
         destruir_paquete(resp);
         return -1;
     }
 
-    int offset = 0;
     int block_size = 0;
-    int result_ok = -1;
+    int result_ok = 0;
+    int offset = 0;
 
     memcpy(&block_size, resp->buffer->stream + offset, sizeof(int));
     offset += sizeof(int);
-    memcpy(&result_ok, resp->buffer->stream + offset, sizeof(int));
+
+    if (resp->buffer->size >= offset + sizeof(int))
+        memcpy(&result_ok, resp->buffer->stream + offset, sizeof(int));
 
     destruir_paquete(resp);
-
-    if (result_ok != 0) {
-        log_error(logger, "Storage rechazó el handshake con código de error %d.", result_ok);
-        return -1;
-    }
 
     if (block_size <= 0) {
         log_error(logger, "Storage envió un BLOCK_SIZE inválido (%d).", block_size);
@@ -71,8 +65,8 @@ int worker_conectar_storage(ConfigWorker* cfg, const char* worker_id, t_log* log
     }
 
     if (out_block_size) *out_block_size = block_size;
-    log_info(logger, "Handshake con Storage exitoso. BLOCK_SIZE = %d", block_size);
 
+    log_info(logger, "Handshake exitoso con Storage. Worker=%s | BLOCK_SIZE=%d", worker_id, block_size);
     return fd;
 }
 
