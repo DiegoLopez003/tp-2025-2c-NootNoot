@@ -92,12 +92,12 @@ t_workerStorage *recibir_paquete_id(int socket_worker)
     // int result_ok = 0;
 
     int errno;
-    //errno = recv(socket_worker, &(paquete->codigo_operacion), sizeof(int), 0); // esto se volvio a descomentar -- en revision si volverlo a comentar
+    errno = recv(socket_worker, &(paquete->codigo_operacion), sizeof(int), 0); // esto se volvio a descomentar -- en revision si volverlo a comentar
 
-    // if (errno != 0)
-    // {
-    //     log_info(logger, "El numero de errno recibido es: %d", errno);
-    // }
+     if (errno != 0)
+     {
+         log_info(logger, "El numero de errno recibido es: %d", errno);
+     }
 
     errno = recv(socket_worker, &(paquete->buffer->size), sizeof(uint32_t), 0);
     paquete->buffer->stream = malloc(paquete->buffer->size);
@@ -120,7 +120,7 @@ t_workerStorage *recibir_paquete_id(int socket_worker)
         send(socket_worker, &result_error, sizeof(int), 0);
         return NULL;
     }
-    if (paquete->codigo_operacion != HANDSHAKE_WORKER)
+    if (paquete->codigo_operacion != HANDSHAKE)
     {
         log_error(logger, "Código de operación desconocido para recibir el identificador de CPU");
         send(socket_worker, &result_error, sizeof(int), 0);
