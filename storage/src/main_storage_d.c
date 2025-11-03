@@ -229,14 +229,14 @@ void crear_contenido_directorio_nuevo()
 
 void crear_primer_tag_file()
 {
-    // crear initial_files
-    mkdir("/home/utnso/storage/files/initial_files", 0755);
+    // crear initial_file
+    mkdir("/home/utnso/storage/files/initial_file", 0755);
     // crear tag BASE
-    mkdir("/home/utnso/storage/files/initial_files/BASE", 0755);
-    mkdir("/home/utnso/storage/files/initial_files/BASE/logical_blocks", 0755);
+    mkdir("/home/utnso/storage/files/initial_file/BASE", 0755);
+    mkdir("/home/utnso/storage/files/initial_file/BASE/logical_blocks", 0755);
 
-    FILE *metadata = fopen("/home/utnso/storage/files/initial_files/BASE/metadata.config", "w");
-    FILE *base_data = fopen("/home/utnso/storage/files/initial_files/BASE/logical_blocks/000000.dat", "w");
+    FILE *metadata = fopen("/home/utnso/storage/files/initial_file/BASE/metadata.config", "w");
+    FILE *base_data = fopen("/home/utnso/storage/files/initial_file/BASE/logical_blocks/000000.dat", "w");
 
     if (metadata == NULL || base_data == NULL)
     {
