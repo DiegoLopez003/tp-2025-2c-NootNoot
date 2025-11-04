@@ -9,6 +9,7 @@
 #include<planificador_querys.h>
 #include<semaphore.h>
 #include "estructuras_master.h"
+#include<commons/temporal.h>
 
 
 extern int contador_workers_libres;

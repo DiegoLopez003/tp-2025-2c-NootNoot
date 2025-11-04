@@ -47,7 +47,7 @@ void *iniciar_conexiones(void *socket_server)
 	int socketServerDeHilo = *(int *)socket_server;
 	// free(socket_server);
 
-	//int result_ok = 0;
+	// int result_ok = 0;
 	int result_error = -1;
 
 	pthread_t hilo_cliente;
@@ -75,7 +75,7 @@ void *iniciar_conexiones(void *socket_server)
 			worker->cerrada = false;
 			worker->socket_cliente = socket_cliente;
 			worker->query_en_ejecucion = NULL;
-			//worker->motivo = NULL;
+			// worker->motivo = NULL;
 
 			// bloqueo para que otros hilos no afecten la lista global
 			pthread_mutex_lock(&mutex_worker);
@@ -136,18 +136,13 @@ void mostrar_lista(t_list *workers_conectados)
 	}
 	pthread_mutex_unlock(&mutex_worker);
 }
-
+// hilo de cada query
 void *atender_querys(void *query)
 {
-	//Si quieren probar esto saquen los if's y solo dejen el logger y el close.
+
+	// Si quieren probar esto saquen los if's y solo dejen el logger y el close.
 
 	/*
-	
-	Ante la desconexión de un módulo Query Control, la Query enviada por el mismo deberá 
-	iniciar el proceso de cancelacióninmediatamente. En el caso de que la Query se encuentre en READY, 
-	la misma se deberá enviar a EXIT directamente. En caso de que la Query se encuentre en EXEC, 
-	se deberá notificar al Worker que la está ejecutando que debe desalojar dicha Query y una vez recibido 
-	su contexto se enviará la Query a EXIT.
 
 	Si la Query esta en READY -> la paso a EXIT y termino la Query.
 
@@ -158,6 +153,24 @@ void *atender_querys(void *query)
 	t_propQuery *query_de_hilo = (t_propQuery *)query;
 
 	log_info(logger, "Se crea el hilo para la query de nombre: %s", query_de_hilo->nombre_query);
+	/*
+	char *aging = config_get_string_value(config, "TIEMPO_AGING");
+	int tiempo_aging = atoi(aging);
+
+	if (tiempo_aging == 0)
+	{
+		log_info(logger, "El tiempo en aging es cero, no inicio el temporizador");
+		query_de_hilo->temporizador = NULL;
+	}
+
+	query_de_hilo->temporizador = temporal_create();
+
+	if(temporal_gettime(query_de_hilo->temporizador) == 2500)
+	{
+		query_de_hilo->prioridad++;
+		temporal_destroy(query_de_hilo->temporizador);
+	}
+	*/
 
 	char buffer[64];
 	int respuesta_desconexion = recv(query_de_hilo->fd_socket, buffer, sizeof(buffer), MSG_WAITALL);

@@ -12,6 +12,7 @@ t_propQuery *crear_query_para_ready(char *nombre, uint8_t prioridad, int fd_cone
     query->estado_actual = READY;
     query->prioridad = prioridad;
     query->fd_socket = fd_conexion;
+    query->temporizador = NULL;
 
     return query;
 }
@@ -80,6 +81,67 @@ void algoritmo_fifo()
     asignar_query_a_worker();
 }
 
+void algoritmo_prioridades()
+{
+
+    ordernar_segun_prioridad();
+    asignar_query_a_worker();
+
+    t_propQuery *query_candidato = list_get(cola_querys_ready, 0);
+
+    list_sort(querys_exec, comparar_prioridad);
+
+    t_propQuery *query_en_exec = list_get(querys_exec, 0);
+
+    t_worker_conectada *worker_encontrada = encontrar_worker_con_query(workers_conectados, query_en_exec->id_query);
+
+    if (worker_encontrada == NULL)
+    {
+        log_info(logger, "Se encontro un worker que ejecutar la query %d", query_en_exec->id_query);
+    }
+    else
+    {
+        log_info(logger, "No se encontro worker con la query %d", query_en_exec->id_query);
+
+        list_add(cola_querys_ready, query_candidato);
+
+        return;
+    }
+
+    pedido_desalojo(query_candidato->id_query, worker_encontrada->socket_cliente);
+
+    log_info(logger, "Esperando respuesta del MODULO WORKER para el worker_id: %d", worker_encontrada->id_worker);
+
+    t_paquete *paquete_recibido = recibir_paquete_completo(worker_encontrada->socket_cliente);
+
+    if (paquete_recibido->codigo_operacion != RESPUESTA_POR_DESALOJO)
+    {
+        log_info(logger, "Hubo un error en el codigo de operacion recibido.");
+    }
+
+    int desplazamiento = 0;
+
+    int pc_encontrado = deserializar_int(paquete_recibido->buffer->stream, &desplazamiento);
+    // aca termina el proceso de recibir la respuesta del worker
+
+    worker_encontrada->query_en_ejecucion->program_counter = pc_encontrado;
+    cambiar_estado_query(query_candidato, EXEC);
+
+    list_add(querys_exec, query_candidato);
+
+    // cambio el estado del proceso que ESTABA EN EXEC
+
+    cambiar_estado_query(query_en_exec, READY);
+
+    list_add(cola_querys_ready, query_en_exec);
+
+    log_info(logger, "## Se desaloja la Query %d (%d) del Worker %d - Motivo: %s", query_en_exec->id_query, query_en_exec->prioridad, worker_encontrada->id_worker, motivo_to_string(PRIORIDAD));
+
+    worker_encontrada->query_en_ejecucion = query_candidato;
+
+    ejecutar_en_worker(query_candidato, worker_encontrada);
+}
+
 void asignar_query_a_worker()
 {
     bool disponible = false;
@@ -116,77 +178,6 @@ void asignar_query_a_worker()
             worker->query_en_ejecucion = query_ejecutar;
             log_info(logger, "## Se envía la Query %d (%d) al Worker %d", query_ejecutar->id_query, query_ejecutar->prioridad, worker->id_worker);
         }
-    }
-}
-
-void algoritmo_prioridades()
-{
-    char *aging = config_get_string_value(config, "TIEMPO_AGING");
-    int tiempo_aging = atoi(aging);
-
-    ordernar_segun_prioridad();
-
-    if (tiempo_aging == 0)
-    {
-        asignar_query_a_worker();
-
-        t_propQuery *query_candidato = list_get(cola_querys_ready, 0);
-
-        list_sort(querys_exec, comparar_prioridad);
-
-        t_propQuery *query_en_exec = list_get(querys_exec, 0);
-
-        t_worker_conectada *worker_encontrada = encontrar_worker_con_query(workers_conectados, query_en_exec->id_query);
-
-        if (worker_encontrada == NULL)
-        {
-            log_info(logger, "Se encontro un worker que ejecutar la query %d", query_en_exec->id_query);
-        }
-        else
-        {
-            log_info(logger, "No se encontro worker con la query %d", query_en_exec->id_query);
-
-            list_add(cola_querys_ready, query_candidato);
-
-            return;
-        }
-
-        pedido_desalojo(query_candidato->id_query, worker_encontrada->socket_cliente);
-
-        log_info(logger, "Esperando respuesta del MODULO WORKER para el worker_id: %d", worker_encontrada->id_worker);
-
-        t_paquete *paquete_recibido = recibir_paquete_completo(worker_encontrada->socket_cliente);
-
-        if (paquete_recibido->codigo_operacion != RESPUESTA_POR_DESALOJO)
-        {
-            log_info(logger, "Hubo un error en el codigo de operacion recibido.");
-        }
-
-        int desplazamiento = 0;
-
-        int pc_encontrado = deserializar_int(paquete_recibido->buffer->stream, &desplazamiento);
-        // aca termina el proceso de recibir la respuesta del worker
-
-        worker_encontrada->query_en_ejecucion->program_counter = pc_encontrado;
-        cambiar_estado_query(query_candidato, EXEC);
-
-        list_add(querys_exec, query_candidato);
-
-        // cambio el estado del proceso que ESTABA EN EXEC
-
-        cambiar_estado_query(query_en_exec, READY);
-
-        list_add(cola_querys_ready, query_en_exec);
-
-        log_info(logger, "## Se desaloja la Query %d (%d) del Worker %d - Motivo: %s", query_en_exec->id_query, query_en_exec->prioridad, worker_encontrada->id_worker, motivo_to_string(PRIORIDAD));
-
-        worker_encontrada->query_en_ejecucion = query_candidato;
-
-        ejecutar_en_worker(query_candidato, worker_encontrada);
-    }
-    else if (tiempo_aging > 0)
-    {
-        log_info(logger, "Prioridades con aging");
     }
 }
 

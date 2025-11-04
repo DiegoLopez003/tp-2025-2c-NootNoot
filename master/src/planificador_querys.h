@@ -24,6 +24,7 @@ typedef struct{
     t_estado_query estado_actual;
     uint8_t prioridad;
     int fd_socket;
+    t_temporal* temporizador;
 }t_propQuery;
 
 typedef struct{
