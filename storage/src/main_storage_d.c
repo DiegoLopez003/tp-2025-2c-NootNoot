@@ -4,6 +4,8 @@ t_log *logger;
 t_config *config;
 t_config *config_superblock;
 
+void prueba_bitmap(char* ptom);
+
 int main(int argc, char *argv[])
 {
     char ruta_config[70];
@@ -180,6 +182,8 @@ void consulta_fresh()
     char *punto_montaje = config_get_string_value(config, "PUNTO_MONTAJE");
     char *fresh_start = config_get_string_value(config, "FRESH_START");
 
+    prueba_bitmap(punto_montaje);
+
     switch (evaluar_valor(fresh_start))
     {
     case 1:
@@ -287,3 +291,11 @@ void iterator(char* value) {
     log_info(logger,"%s", value);
 }
 */
+
+void prueba_bitmap(char* ptom) {
+    t_bitmap* bm = bitmap_crear(ptom, 32);
+    bitmap_ocupar(bm, 0);
+    printf("Bloque 0 ocupado? %s\n", bitmap_esta_ocupado(bm, 0) ? "SÍ" : "NO");
+    printf("Bloque 1 ocupado? %s\n", bitmap_esta_ocupado(bm, 1) ? "SÍ" : "NO");
+    bitmap_destruir(bm);
+}
