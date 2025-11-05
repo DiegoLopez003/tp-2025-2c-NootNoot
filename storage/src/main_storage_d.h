@@ -11,6 +11,8 @@
 #include<pthread.h>
 //#include <deserializar_storage.h>
 #include "operaciones.h"
+#include "bitmap.h"
+
 
 typedef struct
 {
