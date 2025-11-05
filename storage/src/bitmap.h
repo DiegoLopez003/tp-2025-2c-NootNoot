@@ -5,6 +5,7 @@
 #include <sys/types.h>
 
 #include <commons/bitarray.h>
+#include <commons/string.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
 #include <fcntl.h>
