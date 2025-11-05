@@ -7,6 +7,7 @@
 #include"conexiones_servidor.h"
 #include<deserealizacion_master.h>
 #include"main_master.h"
+#include<commons/temporal.h>
 
 extern t_config *config;
 

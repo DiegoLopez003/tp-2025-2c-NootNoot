@@ -252,9 +252,7 @@ void ejecutar_en_worker(t_propQuery *query, t_worker_conectada *worker_libre) //
 
 t_propQuery *cambiar_estado_query(t_propQuery *query, t_estado_query nuevo_estado)
 {
-    // aca obtengo su tiempo en exec
     query->estado_actual = nuevo_estado;
-    // tengo que agregar el tiempo como parte del struct de la query
 
     return query;
 }
