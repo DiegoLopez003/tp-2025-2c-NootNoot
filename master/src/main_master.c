@@ -123,6 +123,7 @@ void *iniciar_conexiones(void *socket_server)
 			break;
 		}
 	}
+	return NULL;
 }
 
 void mostrar_lista(t_list *workers_conectados)
@@ -148,21 +149,64 @@ void *atender_querys(void *query)
 
 	Si la Query esta en EXEC -> Notifico al Worker su desalojo, recibo del worker su contexto y lo paso a EXIT.
 
-
 	*/
 	t_propQuery *query_de_hilo = (t_propQuery *)query;
 
 	log_info(logger, "Se crea el hilo para la query de nombre: %s", query_de_hilo->nombre_query);
 
-	char *aging = config_get_string_value(config, "TIEMPO_AGING");
-	int tiempo_aging = atoi(aging);
-
-	
-
-
 	char buffer[64];
 	int respuesta_desconexion = recv(query_de_hilo->fd_socket, buffer, sizeof(buffer), MSG_WAITALL);
+
+	if (respuesta_desconexion == 0)
+	{
+		if (query_de_hilo->estado_actual == READY)
+		{
+			enviar_a_exit(query_de_hilo);
+
+			log_info(logger, "## Se desconecta un Query Control. Se finaliza la Query %d con prioridad %d. Nivel multiprocesamiento %d", query_de_hilo->id_query, query_de_hilo->prioridad, contador_workers);
+			close(query_de_hilo->fd_socket);
+		}
+		else if (query_de_hilo->estado_actual == EXEC)
+		{
+			t_propQuery* query_ejecutando = buscar_query_por_id(querys_exec, query_de_hilo->id_query);
+			if(query_ejecutando)
+			{
+				liberar_worker(query_ejecutando->id_query);
+				list_remove_element(querys_exec, query_ejecutando);
+				//finalizar_query_master(query_ejecutando); se agregara despues
+			}
+		}
+	}
+
 	free(query_de_hilo);
+	return NULL;
+}
+
+void liberar_worker(int idQ)
+{
+	t_worker_conectada* worker_encontrada = encontrar_worker_con_query(workers_conectados, idQ);
+	if(worker_encontrada)
+	{
+		log_info(logger, "Se encontro el worker a liberar con id: %s", worker_encontrada->id_worker);
+		worker_encontrada->libre = true;
+		worker_encontrada->query_en_ejecucion = NULL;
+		contador_workers_libres++;
+
+		pedido_desalojo(worker_encontrada->id_worker, worker_encontrada->socket_cliente);
+	}
+}
+
+t_propQuery *buscar_query_por_id(t_list *lista, int idQ)
+{
+	for (int i = 0; i < list_size(lista); i++)
+	{
+		t_propQuery *query = list_get(lista, i);
+		if (query->id_query == idQ)
+		{
+			return query;
+		}
+	}
+	return NULL;
 }
 
 void *atender_worker(void *args)
@@ -191,6 +235,7 @@ void *atender_worker(void *args)
 		eliminar_paquete(paquete);
 	}
 	*/
+	return NULL;
 }
 
 /*
