@@ -25,5 +25,9 @@ t_bitmap* bitmap_crear(const char* punto_montaje, int total_blocks) {
         return NULL;
     }
 
+    //Inicializacion en 0 del bitmap
+    memset(bm->data, 0, bm->size_bytes);
+    return bm;
+
     return bm;
 }
