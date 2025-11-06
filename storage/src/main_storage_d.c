@@ -182,19 +182,19 @@ void consulta_fresh()
     char *punto_montaje = config_get_string_value(config, "PUNTO_MONTAJE");
     char *fresh_start = config_get_string_value(config, "FRESH_START");
 
-    prueba_bitmap(punto_montaje);
-
     switch (evaluar_valor(fresh_start))
     {
     case 1:
         log_info(logger, "FRESH_START = TRUE, eliminando todo excepto el archivo de configuración superblock.config");
         borrar_contenido_directorio(punto_montaje);
-        crear_contenido_directorio_nuevo();
-        crear_primer_tag_file();
-        op_crear_file("file_1", "prueba_tag");
+        inicializar_fs_fresh(punto_montaje);
+        //crear_contenido_directorio_nuevo();
+        //crear_primer_tag_file();
+        //op_crear_file("file_1", "prueba_tag");
         break;
     case 2:
         log_info(logger, "FREE_START = FALSE, MANTENGO LOS ARCHIVOS...");
+        break;
     default:
         log_warning(logger, "No se pudo evaluar el valor del FRESH_START");
         break;
@@ -299,3 +299,6 @@ void prueba_bitmap(char* ptom) {
     printf("Bloque 1 ocupado? %s\n", bitmap_esta_ocupado(bm, 1) ? "SÍ" : "NO");
     bitmap_destruir(bm);
 }
+
+//-------
+
