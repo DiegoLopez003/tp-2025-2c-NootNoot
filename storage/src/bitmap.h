@@ -3,6 +3,7 @@
 
 #include <stdint.h>
 #include <sys/types.h>
+#include <stdio.h>
 
 #include <commons/bitarray.h>
 #include <commons/string.h>
@@ -26,5 +27,8 @@ void bitmap_ocupar(t_bitmap* bm, int bit_index);
 void bitmap_liberar(t_bitmap* bm, int bit_index);
 bool bitmap_esta_ocupado(t_bitmap* bm, int bit_index);
 void bitmap_destruir(t_bitmap* bm);
+
+
+ 
 
 #endif
