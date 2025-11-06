@@ -51,3 +51,12 @@ bool bitmap_esta_ocupado(t_bitmap* bm, int bit_index) {
     bitarray_destroy(ba);
     return result;
 }
+
+void bitmap_destruir(t_bitmap* bm) {
+    if (bm && bm->data && bm->data != MAP_FAILED) {
+        msync(bm->data, bm->size_bytes, MS_SYNC);
+        munmap(bm->data, bm->size_bytes);
+    }
+    free(bm->filepath);
+    free(bm);
+}
