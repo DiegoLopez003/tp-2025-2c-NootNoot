@@ -43,8 +43,11 @@ int physical_blocks_crear_todos(const char* punto_montaje, int fs_size, int bloc
             }
         }
 
-        log_info(logger, "Creados %d bloques físicos en %s", total_blocks, ruta_physical);
+        
         fclose(f);
     }
-        return 0;
+
+    log_info(logger, "Creados %d bloques físicos en %s", total_blocks, ruta_physical);
+    free(ruta_physical);
+    return 0;
     }   
