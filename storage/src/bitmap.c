@@ -36,3 +36,10 @@ void bitmap_ocupar(t_bitmap* bm, int bit_index) {
     bitarray_set_bit(ba, bit_index);
     bitarray_destroy(ba);
 }
+
+void bitmap_liberar(t_bitmap* bm, int bit_index) {
+    if (bit_index < 0 || bit_index >= bm->total_bits) return;
+    t_bitarray* ba = bitarray_create_with_mode(bm->data, bm->total_bits, LSB_FIRST);
+    bitarray_clean_bit(ba, bit_index);
+    bitarray_destroy(ba);
+}
