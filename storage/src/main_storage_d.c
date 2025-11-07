@@ -1,4 +1,6 @@
 #include <main_storage_d.h>
+#include <errno.h>
+
 
 t_log *logger;
 t_config *config;
@@ -25,6 +27,79 @@ int main(int argc, char *argv[])
     iniciar_conexiones_worker(server_fd);
 
     return EXIT_SUCCESS;
+}
+
+void inicializar_fs_fresh(const char* punto_montaje){
+    char* ruta_superblock = string_from_format("%s/superblock.config",punto_montaje);
+    t_config* superblock = config_create(ruta_superblock);
+    int fs_size = config_get_int_value(superblock, "FS_SIZE");
+    int block_size = config_get_int_value(superblock, "BLOCK_SIZE");
+    int total_blocks = fs_size/block_size;
+    config_destroy(superblock);
+    free(ruta_superblock);
+
+    // Crear directorios base
+    char* ruta_files = string_from_format("%s/files", punto_montaje);
+    mkdir(ruta_files, 0755);
+    free(ruta_files);
+
+    // Crear blocks_hash_index.config (vacío)
+    char* ruta_hash = string_from_format("%s/blocks_hash_index.config", punto_montaje);
+    FILE* f_hash = fopen(ruta_hash, "w");
+    if (f_hash) fclose(f_hash);
+    free(ruta_hash);
+
+    // Usar tus módulos existentes
+    t_bitmap* bm = bitmap_crear(punto_montaje, total_blocks);
+    if (!bm) {
+        log_error(logger, "Falló la creación del bitmap");
+        return;
+    }
+    bitmap_ocupar(bm, 0); // bloque 0 ocupado por initial_file:BASE
+    bitmap_destruir(bm);
+
+    // Crear bloques físicos con tu módulo
+    if (physical_blocks_crear_todos(punto_montaje, fs_size, block_size) != 0) {
+        log_error(logger, "Falló la creación de bloques físicos");
+        return;
+    }
+
+    // Crear initial_file:BASE con hard link
+    crear_initial_file(punto_montaje, block_size);
+}
+
+void crear_initial_file(const char* punto_montaje, int block_size) {
+    char* ruta_file = string_from_format("%s/files/initial_file", punto_montaje);
+    char* ruta_tag = string_from_format("%s/files/initial_file/BASE", punto_montaje);
+    char* ruta_logical = string_from_format("%s/files/initial_file/BASE/logical_blocks", punto_montaje);
+    int errno;
+
+    mkdir(ruta_file, 0755);
+    mkdir(ruta_tag, 0755);
+    mkdir(ruta_logical, 0755);
+
+    // metadata.config
+    char* ruta_meta = string_from_format("%s/files/initial_file/BASE/metadata.config", punto_montaje);
+    FILE* meta = fopen(ruta_meta, "w");
+    if (meta) {
+        fprintf(meta, "TAMAÑO=%d\nBLOCKS=[0]\nESTADO=WORK_IN_PROGRESS\n", block_size);
+        fclose(meta);
+    }
+    free(ruta_meta);
+
+    // HARD LINK (¡esto es clave!)
+    char* ruta_hard = string_from_format("%s/files/initial_file/BASE/logical_blocks/000000.dat", punto_montaje);
+    char* ruta_bloque_fisico = string_from_format("%s/physical_blocks/block0000.dat", punto_montaje);
+
+    if (link(ruta_bloque_fisico, ruta_hard) == -1) {
+        log_error(logger, "Falló hard link: %s", strerror(errno));
+    }
+
+    free(ruta_file);
+    free(ruta_tag);
+    free(ruta_logical);
+    free(ruta_hard);
+    free(ruta_bloque_fisico);
 }
 
 void iniciar_conexiones_worker(int socket_server)
@@ -177,27 +252,111 @@ void atender_worker_individual(t_worker worker_r)
 }
 */
 
-void consulta_fresh()
-{
-    char *punto_montaje = config_get_string_value(config, "PUNTO_MONTAJE");
-    char *fresh_start = config_get_string_value(config, "FRESH_START");
+// void consulta_fresh()
+// {
+//     char *punto_montaje = config_get_string_value(config, "PUNTO_MONTAJE");
+//     char *fresh_start = config_get_string_value(config, "FRESH_START");
 
-    switch (evaluar_valor(fresh_start))
-    {
-    case 1:
-        log_info(logger, "FRESH_START = TRUE, eliminando todo excepto el archivo de configuración superblock.config");
-        borrar_contenido_directorio(punto_montaje);
-        inicializar_fs_fresh(punto_montaje);
-        //crear_contenido_directorio_nuevo();
-        //crear_primer_tag_file();
-        //op_crear_file("file_1", "prueba_tag");
-        break;
-    case 2:
-        log_info(logger, "FREE_START = FALSE, MANTENGO LOS ARCHIVOS...");
-        break;
-    default:
-        log_warning(logger, "No se pudo evaluar el valor del FRESH_START");
-        break;
+//     switch (evaluar_valor(fresh_start))
+//     {
+//     case 1:
+//         log_info(logger, "FRESH_START = TRUE, eliminando todo excepto el archivo de configuración superblock.config");
+//         borrar_contenido_directorio(punto_montaje);
+//         inicializar_fs_fresh(punto_montaje);
+//         //crear_contenido_directorio_nuevo();
+//         //crear_primer_tag_file();
+//         //op_crear_file("file_1", "prueba_tag");
+//         break;
+//     case 2:
+//         log_info(logger, "FREE_START = FALSE, MANTENGO LOS ARCHIVOS...");
+//         break;
+//     default:
+//         log_warning(logger, "No se pudo evaluar el valor del FRESH_START");
+//         break;
+//     }
+// }
+
+void consulta_fresh() {
+    char* punto_montaje = config_get_string_value(config, "PUNTO_MONTAJE");
+    char* fresh_start = config_get_string_value(config, "FRESH_START");
+
+    switch (evaluar_valor(fresh_start)) {
+        case 1: {
+            log_info(logger, "FRESH_START=TRUE, inicializando filesystem desde cero");
+            borrar_contenido_directorio(punto_montaje);
+
+            // --- Crear estructura base ---
+            char* ruta_files = string_from_format("%s/files", punto_montaje);
+            char* ruta_physical = string_from_format("%s/physical_blocks", punto_montaje);
+            mkdir(ruta_files, 0755);
+            mkdir(ruta_physical, 0755);
+            free(ruta_files);
+            free(ruta_physical);
+
+            // --- Crear blocks_hash_index.config (vacío) ---
+            char* ruta_hash = string_from_format("%s/blocks_hash_index.config", punto_montaje);
+            FILE* f_hash = fopen(ruta_hash, "w");
+            if (f_hash) fclose(f_hash);
+            free(ruta_hash);
+
+            // --- Leer superblock ---
+            char* ruta_superblock = string_from_format("%s/superblock.config", punto_montaje);
+            t_config* superblock = config_create(ruta_superblock);
+            int fs_size = config_get_int_value(superblock, "FS_SIZE");
+            int block_size = config_get_int_value(superblock, "BLOCK_SIZE");
+            int total_blocks = fs_size / block_size;
+            config_destroy(superblock);
+            free(ruta_superblock);
+
+            // --- Inicializar submódulos existentes ---
+            t_bitmap* bm = bitmap_crear(punto_montaje, total_blocks);
+            if (!bm) {
+                log_error(logger, "Falló la creación del bitmap");
+                return;
+            }
+            bitmap_ocupar(bm, 0); // bloque 0 ocupado por initial_file:BASE
+            bitmap_destruir(bm);
+
+            if (physical_blocks_crear_todos(punto_montaje, fs_size, block_size) != 0) {
+                log_error(logger, "Falló la creación de bloques físicos");
+                return;
+            }
+
+            // --- Crear initial_file:BASE con HARD LINK ---
+            char* ruta_file = string_from_format("%s/files/initial_file", punto_montaje);
+            char* ruta_tag = string_from_format("%s/files/initial_file/BASE", punto_montaje);
+            char* ruta_logical = string_from_format("%s/files/initial_file/BASE/logical_blocks", punto_montaje);
+            mkdir(ruta_file, 0755);
+            mkdir(ruta_tag, 0755);
+            mkdir(ruta_logical, 0755);
+
+            char* ruta_meta = string_from_format("%s/files/initial_file/BASE/metadata.config", punto_montaje);
+            FILE* meta = fopen(ruta_meta, "w");
+            if (meta) {
+                fprintf(meta, "TAMAÑO=%d\nBLOCKS=[0]\nESTADO=WORK_IN_PROGRESS\n", block_size);
+                fclose(meta);
+            }
+            free(ruta_meta);
+
+            char* ruta_hard = string_from_format("%s/files/initial_file/BASE/logical_blocks/000000.dat", punto_montaje);
+            char* ruta_bloque_fisico = string_from_format("%s/physical_blocks/block0000.dat", punto_montaje);
+            if (link(ruta_bloque_fisico, ruta_hard) == -1) {
+                log_error(logger, "Falló hard link para initial_file:BASE - %s", strerror(errno));
+            }
+            free(ruta_file);
+            free(ruta_tag);
+            free(ruta_logical);
+            free(ruta_hard);
+            free(ruta_bloque_fisico);
+
+            break;
+        }
+        case 2:
+            log_info(logger, "FRESH_START=FALSE, manteniendo filesystem existente");
+            break;
+        default:
+            log_warning(logger, "FRESH_START inválido. Use TRUE o FALSE.");
+            break;
     }
 }
 
@@ -231,24 +390,24 @@ void crear_contenido_directorio_nuevo()
     printf("Estructuras creadas por default.\n");
 }
 
-void crear_primer_tag_file()
-{
-    // crear initial_file
-    mkdir("/home/utnso/storage/files/initial_file", 0755);
-    // crear tag BASE
-    mkdir("/home/utnso/storage/files/initial_file/BASE", 0755);
-    mkdir("/home/utnso/storage/files/initial_file/BASE/logical_blocks", 0755);
+// void crear_primer_tag_file()
+// {
+//     // crear initial_file
+//     mkdir("/home/utnso/storage/files/initial_file", 0755);
+//     // crear tag BASE
+//     mkdir("/home/utnso/storage/files/initial_file/BASE", 0755);
+//     mkdir("/home/utnso/storage/files/initial_file/BASE/logical_blocks", 0755);
 
-    FILE *metadata = fopen("/home/utnso/storage/files/initial_file/BASE/metadata.config", "w");
-    FILE *base_data = fopen("/home/utnso/storage/files/initial_file/BASE/logical_blocks/000000.dat", "w");
+//     FILE *metadata = fopen("/home/utnso/storage/files/initial_file/BASE/metadata.config", "w");
+//     FILE *base_data = fopen("/home/utnso/storage/files/initial_file/BASE/logical_blocks/000000.dat", "w");
 
-    if (metadata == NULL || base_data == NULL)
-    {
-        log_error(logger, "No se pudieron crear los archivos bitmap o hash");
-    }
+//     if (metadata == NULL || base_data == NULL)
+//     {
+//         log_error(logger, "No se pudieron crear los archivos bitmap o hash");
+//     }
 
-    printf("Creada estructuras del primer tag_file\n");
-}
+//     printf("Creada estructuras del primer tag_file\n");
+// }
 
 void borrar_contenido_directorio(char *path)
 {
@@ -292,13 +451,13 @@ void iterator(char* value) {
 }
 */
 
-void prueba_bitmap(char* ptom) {
-    t_bitmap* bm = bitmap_crear(ptom, 32);
-    bitmap_ocupar(bm, 0);
-    printf("Bloque 0 ocupado? %s\n", bitmap_esta_ocupado(bm, 0) ? "SÍ" : "NO");
-    printf("Bloque 1 ocupado? %s\n", bitmap_esta_ocupado(bm, 1) ? "SÍ" : "NO");
-    bitmap_destruir(bm);
-}
+// void prueba_bitmap(char* ptom) {
+//     t_bitmap* bm = bitmap_crear(ptom, 32);
+//     bitmap_ocupar(bm, 0);
+//     printf("Bloque 0 ocupado? %s\n", bitmap_esta_ocupado(bm, 0) ? "SÍ" : "NO");
+//     printf("Bloque 1 ocupado? %s\n", bitmap_esta_ocupado(bm, 1) ? "SÍ" : "NO");
+//     bitmap_destruir(bm);
+// }
 
 //-------
 
