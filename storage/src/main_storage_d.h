@@ -39,7 +39,4 @@ void consulta_fresh();
 void crear_contenido_directorio_nuevo();
 void crear_primer_tag_file();
 
-void inicializar_fs_fresh(const char* punto_montaje);
-void crear_initial_file(const char* punto_montaje, int block_size);
-
 #endif
