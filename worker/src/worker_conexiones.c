@@ -31,39 +31,33 @@ int worker_conectar_storage(ConfigWorker* cfg, const char* worker_id, t_log* log
 
     log_info(logger, "Conectado al Storage en %s:%d (fd=%d)", cfg->ip_storage, cfg->puerto_storage, fd);
 
-    const char* modulo = "WORKER";
-    int len_modulo = strlen(modulo) + 1;
-    int len_id = strlen(worker_id) + 1;
-
-    t_paquete* paquete = crear_paquete(HANDSHAKE);
-    agregar_a_paquete(paquete, &len_modulo, sizeof(int));
-    agregar_a_paquete(paquete, (void*)modulo, len_modulo);
-    agregar_a_paquete(paquete, &len_id, sizeof(int));
-    agregar_a_paquete(paquete, (void*)worker_id, len_id);
+    t_paquete* paquete = crear_paquete_handshake("WORKER", worker_id);
     enviar_paquete(paquete, fd);
     destruir_paquete(paquete);
 
     t_paquete* resp = recibir_paquete(fd);
-    if (!resp || resp->buffer->size < (int)(sizeof(int) * 2)) {
-        log_error(logger, "No se recibió handshake válido desde Storage.");
+    if (!resp) {
+        log_error(logger, "Storage no respondió al handshake.");
+        return -1;
+    }
+
+    if (resp->buffer->size < sizeof(int)) {
+        log_error(logger, "Respuesta inválida del Storage (tamaño insuficiente).");
         destruir_paquete(resp);
         return -1;
     }
 
-    int offset = 0;
     int block_size = 0;
-    int result_ok = -1;
+    int result_ok = 0;
+    int offset = 0;
 
     memcpy(&block_size, resp->buffer->stream + offset, sizeof(int));
     offset += sizeof(int);
-    memcpy(&result_ok, resp->buffer->stream + offset, sizeof(int));
+
+    if (resp->buffer->size >= offset + sizeof(int))
+        memcpy(&result_ok, resp->buffer->stream + offset, sizeof(int));
 
     destruir_paquete(resp);
-
-    if (result_ok != 0) {
-        log_error(logger, "Storage rechazó el handshake con código de error %d.", result_ok);
-        return -1;
-    }
 
     if (block_size <= 0) {
         log_error(logger, "Storage envió un BLOCK_SIZE inválido (%d).", block_size);
@@ -71,8 +65,8 @@ int worker_conectar_storage(ConfigWorker* cfg, const char* worker_id, t_log* log
     }
 
     if (out_block_size) *out_block_size = block_size;
-    log_info(logger, "Handshake con Storage exitoso. BLOCK_SIZE = %d", block_size);
 
+    log_info(logger, "Handshake exitoso con Storage. Worker=%s | BLOCK_SIZE=%d", worker_id, block_size);
     return fd;
 }
 
@@ -82,6 +76,7 @@ void* worker_escuchar_master(void* arg) {
 
     while (1) {
         t_paquete* paquete = recibir_paquete(w->fd_master);
+        log_info(w->logger, "Llego un paquete con codigo: %d", paquete->codigo_operacion);
         if (!paquete) {
             log_error(w->logger, "Conexión con el Master perdida. Cerrando hilo de escucha.");
             break;
@@ -89,33 +84,50 @@ void* worker_escuchar_master(void* arg) {
 
         switch (paquete->codigo_operacion) {
             case OP_EXEC_QUERY: {
-                char* script_path = NULL;
+                log_info(w->logger, "Recibiendo Query...");
+                char* nombre_query = NULL; //Variable para el NOMBRE del archivo
+                char* path_query_construido = NULL; //Variable para la ruta construida
                 int start_pc = 0;
 
                 void* stream = paquete->buffer->stream;
-                int path_len = 0;
-                memcpy(&path_len, stream, sizeof(int));
+                int nombre_len = 0; //Variable para el tamaño del NOMBRE
+                memcpy(&nombre_len, stream, sizeof(int)); //Recibe tamaño del NOMBRE
                 stream += sizeof(int);
 
-                script_path = malloc(path_len + 1);
-                memcpy(script_path, stream, path_len);
-                script_path[path_len] = '\0';
-                stream += path_len;
+                // Deserializar NOMBRE
+                nombre_query = malloc(nombre_len + 1); //Asigna memoria para NOMBRE
+                memcpy(nombre_query, stream, nombre_len); //Copia NOMBRE
+                nombre_query[nombre_len] = '\0';
+                stream += nombre_len;
 
+                // Deserializar start_pc
                 memcpy(&start_pc, stream, sizeof(int));
 
                 log_info(w->logger, "Master solicita ejecutar Query: %s desde PC=%d",
-                         script_path, start_pc);
+                nombre_query, start_pc); //Log con NOMBRE
 
-                t_list* instrucciones = worker_instrucciones_cargar(script_path, start_pc, w->logger);
+
+                //Construir ruta completa
+                path_query_construido = string_new();
+
+                string_append(&path_query_construido, w->config->path_scripts); // Agregar path base
+                if (path_query_construido[strlen(path_query_construido) - 1] != '/') { // Asegurar separador '/'
+                    string_append(&path_query_construido, "/");
+                }
+                string_append(&path_query_construido, nombre_query); // Agregar nombre del archivo
+
+                log_info(w->logger, "Ruta construida para Query: %s", path_query_construido);
+
+                t_list* instrucciones = worker_instrucciones_cargar(path_query_construido, start_pc, w->logger); //Pasa RUTA_CONSTRUIDA
                 if (instrucciones) {
                     worker_query_execute_all(w, instrucciones);
                     worker_instrucciones_destroy_list(instrucciones);
                 } else {
-                    log_error(w->logger, "Error al cargar las instrucciones del script: %s", script_path);
+                    log_error(w->logger, "Error al cargar las instrucciones del script: %s", path_query_construido); //Mensaje de error con RUTA_CONSTRUIDA
                 }
 
-                free(script_path);
+                free(nombre_query); //Libera NOMBRE
+                free(path_query_construido); //Libera RUTA_CONSTRUIDA
                 break;
             }
 
