@@ -75,6 +75,7 @@ void atender_mensajes_master(int conexion)
             case FIN_QUERY:
                 char* motivo_fin_query = deserializar_string(paquete->buffer->stream, &desplazamiento);
                 log_info(logger, "## Query Finalizada - %s", motivo_fin_query);
+                exit(EXIT_FAILURE);
                 break;
             default:
                 log_warning(logger, "Codigo de operacion desconocido");

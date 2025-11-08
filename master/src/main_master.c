@@ -141,7 +141,6 @@ void *atender_querys(void *query)
 	t_propQuery *query_de_hilo = (t_propQuery *)query;
 
 	log_info(logger, "Se crea el hilo para la query de nombre: %s", query_de_hilo->nombre_query);
-
 	char buffer[64];
 	int respuesta_desconexion = recv(query_de_hilo->fd_socket, buffer, sizeof(buffer), MSG_WAITALL);
 
@@ -168,6 +167,9 @@ void *atender_querys(void *query)
 		}
 	}
 
+	/*
+	log_info(logger, "Evaluando el tipo de algoritmo y posterior tiempo_aging");
+
 	if (strcmp(config_get_string_value(config, "ALGORITMO_PLANIFICACION"), "PRIORIDADES") == 0)
 	{
 		int tiempo_aging = config_get_int_value(config, "TIEMPO_AGING");
@@ -182,7 +184,7 @@ void *atender_querys(void *query)
 			query_encontrada->prioridad--;
 		}
 	}
-
+*/
 	free(query_de_hilo);
 	return NULL;
 }
@@ -197,7 +199,7 @@ void liberar_worker(int idQ)
 		worker_encontrada->query_en_ejecucion = NULL;
 		contador_workers_libres++;
 
-		pedido_desalojo(worker_encontrada->id_worker, worker_encontrada->socket_cliente);
+		pedido_desalojo(worker_encontrada->socket_cliente);
 	}
 }
 
@@ -215,7 +217,9 @@ void *atender_worker(void *args)
 		{
 			contador_workers--;
 			log_error(logger, "## Se desconecta el Worker %d - Se finaliza la Query %d - Cantidad total de Workers: %d", worker_encontrada->id_worker, worker_encontrada->query_en_ejecucion->id_query, contador_workers);
-			log_info(logger, "## Se desconecta un Query Control. Se finaliza la Query %d con prioridad %d. Nivel multiprocesamiento %d", worker_encontrada->query_en_ejecucion->id_query, worker_encontrada->query_en_ejecucion->prioridad, contador_workers);
+			//log_info(logger, "## Se desconecta un Query Control. Se finaliza la Query %d con prioridad %d. Nivel multiprocesamiento %d", worker_encontrada->query_en_ejecucion->id_query, worker_encontrada->query_en_ejecucion->prioridad, contador_workers);
+
+			list_remove_element(workers_conectados, worker_encontrada);
 
 			t_paquete *paquete = crear_paquete(FIN_QUERY);
 			char *motivo_fin_query = estado_a_string(DESCONEXION);
@@ -226,6 +230,7 @@ void *atender_worker(void *args)
 		else
 		{
 			log_info(logger, "Se desconecta un worker sin query en ejecucion!");
+			list_remove_element(workers_conectados, worker_encontrada);
 		}
 	}
 	// revisar si ponerlo la desconexion en el while(1)

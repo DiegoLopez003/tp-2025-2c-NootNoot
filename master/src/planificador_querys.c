@@ -108,7 +108,7 @@ void algoritmo_prioridades()
         return;
     }
 
-    pedido_desalojo(query_candidato->id_query, worker_encontrada->socket_cliente);
+    pedido_desalojo(worker_encontrada->socket_cliente);
 
     log_info(logger, "Esperando respuesta del MODULO WORKER para el worker_id: %d", worker_encontrada->id_worker);
 
@@ -223,11 +223,13 @@ t_worker_conectada *encontrar_worker_por_id(t_list* lista, int id_worker)
     return NULL;
 }
 
-void pedido_desalojo(int id, int fd_cliente)
+void pedido_desalojo(int fd_cliente)
 {
     t_paquete *paquete = crear_paquete(INTERRUPCION_DESALOJO);
 
-    agregar_a_paquete(paquete, &id, sizeof(int));
+    int valor = 1;
+
+    agregar_a_paquete(paquete, &valor, sizeof(int));
     enviar_paquete(paquete, fd_cliente);
     destruir_paquete(paquete);
 }
