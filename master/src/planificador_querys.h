@@ -61,6 +61,7 @@ void pedido_desalojo(int id, int fd_cliente);
 char* motivo_to_string(t_motivo_desalojo motivo);
 t_worker_conectada *encontrar_worker_con_query(t_list *lista, int id_query);
 bool comparar_prioridad(void *a, void *b);
+t_propQuery *buscar_query_por_id(t_list *lista, int idQ);
 
 void asignar_query_a_worker();
 

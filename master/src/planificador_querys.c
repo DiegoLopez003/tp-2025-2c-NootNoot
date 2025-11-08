@@ -257,6 +257,19 @@ t_propQuery *cambiar_estado_query(t_propQuery *query, t_estado_query nuevo_estad
     return query;
 }
 
+t_propQuery *buscar_query_por_id(t_list *lista, int idQ)
+{
+	for (int i = 0; i < list_size(lista); i++)
+	{
+		t_propQuery *query = list_get(lista, i);
+		if (query->id_query == idQ)
+		{
+			return query;
+		}
+	}
+	return NULL;
+}
+
 t_propQuery *enviar_a_exit(t_propQuery *query)
 {
     cambiar_estado_query(query, EXIT);

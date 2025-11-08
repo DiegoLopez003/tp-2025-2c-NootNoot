@@ -45,7 +45,6 @@ void *iniciar_conexiones(void *socket_server)
 {
 
 	int socketServerDeHilo = *(int *)socket_server;
-	// free(socket_server);
 
 	// int result_ok = 0;
 	int result_error = -1;
@@ -75,7 +74,6 @@ void *iniciar_conexiones(void *socket_server)
 			worker->cerrada = false;
 			worker->socket_cliente = socket_cliente;
 			worker->query_en_ejecucion = NULL;
-			// worker->motivo = NULL;
 
 			// bloqueo para que otros hilos no afecten la lista global
 			pthread_mutex_lock(&mutex_worker);
@@ -137,19 +135,9 @@ void mostrar_lista(t_list *workers_conectados)
 	}
 	pthread_mutex_unlock(&mutex_worker);
 }
-// hilo de cada query
+
 void *atender_querys(void *query)
 {
-
-	// Si quieren probar esto saquen los if's y solo dejen el logger y el close.
-
-	/*
-
-	Si la Query esta en READY -> la paso a EXIT y termino la Query.
-
-	Si la Query esta en EXEC -> Notifico al Worker su desalojo, recibo del worker su contexto y lo paso a EXIT.
-
-	*/
 	t_propQuery *query_de_hilo = (t_propQuery *)query;
 
 	log_info(logger, "Se crea el hilo para la query de nombre: %s", query_de_hilo->nombre_query);
@@ -159,22 +147,24 @@ void *atender_querys(void *query)
 
 	if (respuesta_desconexion == 0)
 	{
-		if (query_de_hilo->estado_actual == READY)
-		{
-			enviar_a_exit(query_de_hilo);
 
-			log_info(logger, "## Se desconecta un Query Control. Se finaliza la Query %d con prioridad %d. Nivel multiprocesamiento %d", query_de_hilo->id_query, query_de_hilo->prioridad, contador_workers);
-			close(query_de_hilo->fd_socket);
-		}
-		else if (query_de_hilo->estado_actual == EXEC)
+		t_propQuery* query_buscada = buscar_query_por_id(cola_querys_ready, query_de_hilo->id_query);
+
+		if(query_buscada) //si la query_buscada fue encontrada en la cola de ready's
 		{
-			t_propQuery* query_ejecutando = buscar_query_por_id(querys_exec, query_de_hilo->id_query);
-			if(query_ejecutando)
-			{
-				liberar_worker(query_ejecutando->id_query);
-				list_remove_element(querys_exec, query_ejecutando);
-				//finalizar_query_master(query_ejecutando); se agregara despues
-			}
+			enviar_a_exit(query_buscada);
+
+			log_info(logger, "## Se desconecta un Query Control. Se finaliza la Query %d con prioridad %d. Nivel multiprocesamiento %d", query_buscada->id_query, query_buscada->prioridad, contador_workers);
+			close(query_buscada->fd_socket);
+		}
+
+		query_buscada = buscar_query_por_id(querys_exec, query_de_hilo->id_query);
+
+		if(query_buscada)
+		{
+			liberar_worker(query_buscada->id_query);
+			list_remove_element(querys_exec, query_buscada);
+			//finalizar_query_master(query_ejecutando); se agregara despues
 		}
 	}
 
@@ -187,26 +177,13 @@ void liberar_worker(int idQ)
 	t_worker_conectada* worker_encontrada = encontrar_worker_con_query(workers_conectados, idQ);
 	if(worker_encontrada)
 	{
-		log_info(logger, "Se encontro el worker a liberar con id: %s", worker_encontrada->id_worker);
+		log_info(logger, "Se encontro el worker a liberar con id: %d", worker_encontrada->id_worker);
 		worker_encontrada->libre = true;
 		worker_encontrada->query_en_ejecucion = NULL;
 		contador_workers_libres++;
 
 		pedido_desalojo(worker_encontrada->id_worker, worker_encontrada->socket_cliente);
 	}
-}
-
-t_propQuery *buscar_query_por_id(t_list *lista, int idQ)
-{
-	for (int i = 0; i < list_size(lista); i++)
-	{
-		t_propQuery *query = list_get(lista, i);
-		if (query->id_query == idQ)
-		{
-			return query;
-		}
-	}
-	return NULL;
 }
 
 void *atender_worker(void *args)
@@ -237,36 +214,3 @@ void *atender_worker(void *args)
 	*/
 	return NULL;
 }
-
-/*
-void *atender_worker(void *socket_server)
-{
-	int socket_server_deHilo = *(int *)socket_server;
-	free(socket_server);
-	while (1)
-	{
-		int cod_op = recibir_operacion(socket_server_deHilo);
-		switch (cod_op)
-		{
-		case MENSAJE:
-			recibir_mensaje(socket_server_deHilo);
-		case ID_WORKER:
-			t_worker_conectada *worker_conectada = malloc(sizeof(t_worker_conectada));
-			// worker_conectada->id_cpu = recibir_id_worker(socket_server_deHilo);
-			worker_conectada->libre = true;
-			contador_workers++;
-			log_info(logger, "## Se conecta el Worker %d - Cantidad total de Workers: %d", worker_conectada->id_cpu, contador_worker);
-			list_add(workers_conectados, worker_conectada);
-			break;
-		case -1:
-			log_error(logger, "el cliente se desconecto. Terminando servidor");
-			return EXIT_FAILURE;
-		default:
-			log_warning(logger, "Operacion desconocida. No quieras meter la pata");
-			break;
-		}
-	}
-	return NULL;
-}
-
-*/
