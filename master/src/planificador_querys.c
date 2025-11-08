@@ -237,7 +237,6 @@ bool comparar_prioridad(void *a, void *b)
     t_propQuery *q1 = (t_propQuery *)a;
     t_propQuery *q2 = (t_propQuery *)b;
 
-    // Menor número = mayor prioridad -> debe ir antes
     return q1->prioridad < q2->prioridad;
 }
 
@@ -246,7 +245,7 @@ void ordernar_segun_prioridad()
     list_sort(cola_querys_ready, comparar_prioridad);
 }
 
-void ejecutar_en_worker(t_propQuery *query, t_worker_conectada *worker_libre) // cambiar esta estructura
+void ejecutar_en_worker(t_propQuery *query, t_worker_conectada *worker_libre)
 {
 
     // Envio paquete para avisar que hay un query en ejecucion

@@ -72,7 +72,7 @@ void *iniciar_conexiones(void *socket_server)
 			worker->id_worker = atoi(paquete_handshake_worker->id_worker);
 			worker->libre = true;
 			worker->cerrada = false;
-			worker->socket_cliente= socket_cliente;
+			worker->socket_cliente = socket_cliente;
 			worker->query_en_ejecucion = NULL;
 
 			// bloqueo para que otros hilos no afecten la lista global
@@ -148,9 +148,9 @@ void *atender_querys(void *query)
 	if (respuesta_desconexion == 0)
 	{
 
-		t_propQuery* query_buscada = buscar_query_por_id(cola_querys_ready, query_de_hilo->id_query);
+		t_propQuery *query_buscada = buscar_query_por_id(cola_querys_ready, query_de_hilo->id_query);
 
-		if(query_buscada) //si la query_buscada fue encontrada en la cola de ready's
+		if (query_buscada) // si la query_buscada fue encontrada en la cola de ready's
 		{
 			enviar_a_exit(query_buscada);
 
@@ -160,11 +160,26 @@ void *atender_querys(void *query)
 
 		query_buscada = buscar_query_por_id(querys_exec, query_de_hilo->id_query);
 
-		if(query_buscada)
+		if (query_buscada)
 		{
 			liberar_worker(query_buscada->id_query);
 			list_remove_element(querys_exec, query_buscada);
-			//finalizar_query_master(query_ejecutando); se agregara despues
+			// finalizar_query_master(query_ejecutando); se agregara despues
+		}
+	}
+
+	if (strcmp(config_get_string_value(config, "ALGORITMO_PLANIFICACION"), "PRIORIDADES") == 0)
+	{
+		int tiempo_aging = config_get_int_value(config, "TIEMPO_AGING");
+
+		usleep(tiempo_aging * 1000);
+
+		t_propQuery *query_encontrada = buscar_query_por_id(cola_querys_ready, query_de_hilo->id_query);
+
+		if (query_encontrada != NULL)
+		{
+			log_info(logger, "La query %d sigue esperando en READY, aumentando prioridad...", query_de_hilo->id_query);
+			query_encontrada->prioridad--;
 		}
 	}
 
@@ -174,8 +189,8 @@ void *atender_querys(void *query)
 
 void liberar_worker(int idQ)
 {
-	t_worker_conectada* worker_encontrada = encontrar_worker_con_query(workers_conectados, idQ);
-	if(worker_encontrada)
+	t_worker_conectada *worker_encontrada = encontrar_worker_con_query(workers_conectados, idQ);
+	if (worker_encontrada)
 	{
 		log_info(logger, "Se encontro el worker a liberar con id: %d", worker_encontrada->id_worker);
 		worker_encontrada->libre = true;
@@ -190,32 +205,30 @@ void *atender_worker(void *args)
 {
 	t_worker_conectada *worker = (t_worker_conectada *)args;
 
-	//int fd_cliente = worker->socket_cliente;
-
-	//log_info(logger, "Hilo WORKERS que todavia no hace nada...");
 	char buffer[64];
 	int respuesta_desconexion = recv(worker->socket_cliente, buffer, sizeof(buffer), MSG_WAITALL);
 
-	if(respuesta_desconexion == 0)
+	if (respuesta_desconexion == 0)
 	{
-		t_worker_conectada* worker_encontrada = encontrar_worker_por_id(workers_conectados, worker->id_worker);
-		if(worker_encontrada->query_en_ejecucion)
+		t_worker_conectada *worker_encontrada = encontrar_worker_por_id(workers_conectados, worker->id_worker);
+		if (worker_encontrada->query_en_ejecucion)
 		{
 			contador_workers--;
 			log_error(logger, "## Se desconecta el Worker %d - Se finaliza la Query %d - Cantidad total de Workers: %d", worker_encontrada->id_worker, worker_encontrada->query_en_ejecucion->id_query, contador_workers);
 			log_info(logger, "## Se desconecta un Query Control. Se finaliza la Query %d con prioridad %d. Nivel multiprocesamiento %d", worker_encontrada->query_en_ejecucion->id_query, worker_encontrada->query_en_ejecucion->prioridad, contador_workers);
 
-			t_paquete* paquete = crear_paquete(FIN_QUERY);
-			char* motivo_fin_query = estado_a_string(DESCONEXION);
+			t_paquete *paquete = crear_paquete(FIN_QUERY);
+			char *motivo_fin_query = estado_a_string(DESCONEXION);
 			int len_motivo_fin_query = strlen(motivo_fin_query);
 
 			agregar_a_paquete(paquete, &motivo_fin_query, len_motivo_fin_query);
 		}
-		else{
+		else
+		{
 			log_info(logger, "Se desconecta un worker sin query en ejecucion!");
 		}
 	}
-
+	// revisar si ponerlo la desconexion en el while(1)
 	/*
 	while (1)
 	{
