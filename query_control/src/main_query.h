@@ -20,6 +20,6 @@ t_log* iniciar_logger(void);
 void atender_mensajes_master(int conexion);
 void terminar_programa(int conexion, t_log* logger, t_config* config);
 t_paquete *crear_paquete_handshake_query(t_datosHandshake* datos_enviar);
-
+char* deserializar_string(void* stream, int* desplazamiento);
 
 #endif

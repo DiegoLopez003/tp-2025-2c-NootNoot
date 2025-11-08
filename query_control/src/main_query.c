@@ -62,6 +62,7 @@ t_paquete* crear_paquete_handshake_query(t_datosHandshake* datos_enviar)
 //Falta crear la deserealizacion de cada codigo de operacion.
 void atender_mensajes_master(int conexion)
 {
+    int desplazamiento = 0;
     while (1)
     {
         t_paquete* paquete = recibir_paquete(conexion);
@@ -72,13 +73,26 @@ void atender_mensajes_master(int conexion)
                 log_info(logger, "# Lectura realizada: File <File:Tag>, contenido: <CONTENIDO>");
                 break;
             case FIN_QUERY:
-                log_info(logger, "## Query Finalizada - <MOTIVO>");
+                char* motivo_fin_query = deserializar_string(paquete->buffer->stream, &desplazamiento);
+                log_info(logger, "## Query Finalizada - %s", motivo_fin_query);
                 break;
             default:
                 log_warning(logger, "Codigo de operacion desconocido");
                 break;
         }
     }
+}
+
+char* deserializar_string(void* stream, int* desplazamiento) {
+    int tamanio;
+    memcpy(&tamanio, stream + *desplazamiento, sizeof(int));
+    *desplazamiento += sizeof(int);
+
+    char* str = malloc(tamanio);  // ya viene con \0 porque lo mandaste con strlen + 1
+    memcpy(str, stream + *desplazamiento, tamanio);
+    *desplazamiento += tamanio;
+
+    return str;
 }
 
 t_config *iniciar_config(char *path_config)

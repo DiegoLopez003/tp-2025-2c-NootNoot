@@ -72,7 +72,7 @@ void *iniciar_conexiones(void *socket_server)
 			worker->id_worker = atoi(paquete_handshake_worker->id_worker);
 			worker->libre = true;
 			worker->cerrada = false;
-			worker->socket_cliente = socket_cliente;
+			worker->socket_cliente= socket_cliente;
 			worker->query_en_ejecucion = NULL;
 
 			// bloqueo para que otros hilos no afecten la lista global
@@ -190,9 +190,32 @@ void *atender_worker(void *args)
 {
 	t_worker_conectada *worker = (t_worker_conectada *)args;
 
-	int fd_cliente = worker->socket_cliente;
+	//int fd_cliente = worker->socket_cliente;
 
-	log_info(logger, "Hilo WORKERS que todavia no hace nada...");
+	//log_info(logger, "Hilo WORKERS que todavia no hace nada...");
+	char buffer[64];
+	int respuesta_desconexion = recv(worker->socket_cliente, buffer, sizeof(buffer), MSG_WAITALL);
+
+	if(respuesta_desconexion == 0)
+	{
+		t_worker_conectada* worker_encontrada = encontrar_worker_por_id(workers_conectados, worker->id_worker);
+		if(worker_encontrada->query_en_ejecucion)
+		{
+			contador_workers--;
+			log_error(logger, "## Se desconecta el Worker %d - Se finaliza la Query %d - Cantidad total de Workers: %d", worker_encontrada->id_worker, worker_encontrada->query_en_ejecucion->id_query, contador_workers);
+			log_info(logger, "## Se desconecta un Query Control. Se finaliza la Query %d con prioridad %d. Nivel multiprocesamiento %d", worker_encontrada->query_en_ejecucion->id_query, worker_encontrada->query_en_ejecucion->prioridad, contador_workers);
+
+			t_paquete* paquete = crear_paquete(FIN_QUERY);
+			char* motivo_fin_query = estado_a_string(DESCONEXION);
+			int len_motivo_fin_query = strlen(motivo_fin_query);
+
+			agregar_a_paquete(paquete, &motivo_fin_query, len_motivo_fin_query);
+		}
+		else{
+			log_info(logger, "Se desconecta un worker sin query en ejecucion!");
+		}
+	}
+
 	/*
 	while (1)
 	{

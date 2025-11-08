@@ -15,7 +15,8 @@
 extern int contador_workers_libres;
 
 void *atender_querys(void* query);
-void *atender_worker(void *socket_server);
+void *atender_worker(void *args);
+//void *atender_worker_interrupt(void *args);
 void* iniciar_conexiones(void* socket_server);
 void mostrar_lista(t_list* workers_conectados);
 void liberar_worker(int idQ);

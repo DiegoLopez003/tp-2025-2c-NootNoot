@@ -211,6 +211,18 @@ t_worker_conectada *encontrar_worker_con_query(t_list *lista, int id_query)
     return NULL;
 }
 
+t_worker_conectada *encontrar_worker_por_id(t_list* lista, int id_worker)
+{
+    for(int i = 0; i< list_size(lista); i++)
+    {
+        t_worker_conectada *worker = list_get(lista, i);
+        if(worker != NULL && worker->id_worker == id_worker){
+            return worker;
+        }
+    }
+    return NULL;
+}
+
 void pedido_desalojo(int id, int fd_cliente)
 {
     t_paquete *paquete = crear_paquete(INTERRUPCION_DESALOJO);
