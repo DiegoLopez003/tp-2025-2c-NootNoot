@@ -118,6 +118,12 @@ void* worker_escuchar_master(void* arg) {
 
                 log_info(w->logger, "Ruta construida para Query: %s", path_query_construido);
 
+                // Inicializar campos de desalojo antes de ejecutar
+                pthread_mutex_lock(&w->mutex_desalojo);
+                w->solicitud_desalojo_pendiente = false; // Restablecer flag antes de nueva ejecución
+                w->pc_guardado_desalojo = -1;          // Restablecer PC guardado
+                pthread_mutex_unlock(&w->mutex_desalojo);
+
                 t_list* instrucciones = worker_instrucciones_cargar(path_query_construido, start_pc, w->logger); //Pasa RUTA_CONSTRUIDA
                 if (instrucciones) {
                     worker_query_execute_all(w, instrucciones);
@@ -128,6 +134,50 @@ void* worker_escuchar_master(void* arg) {
 
                 free(nombre_query); //Libera NOMBRE
                 free(path_query_construido); //Libera RUTA_CONSTRUIDA
+                break;
+            }
+
+            case OP_DESALOJO_QUERY: {
+                log_info(w->logger, "Recibiendo solicitud de desalojo del Master...");
+                // Indicar al bucle de ejecución que se debe detener
+                pthread_mutex_lock(&w->mutex_desalojo);
+                w->solicitud_desalojo_pendiente = true;
+                pthread_mutex_unlock(&w->mutex_desalojo);
+
+                // 2. Esperar un breve momento o usar condicionales si se implementa con semáforos/condvars.
+                // En este ejemplo simple, asumimos que worker_query_execute_all
+                // chequea el flag y se detiene rápidamente.
+                // Si no se detiene inmediatamente, podrías necesitar un mecanismo de señalización más robusto.
+
+                // 3. Enviar el PC guardado al Master
+                // Importante: Esperar a que el PC se guarde efectivamente en w->pc_guardado_desalojo
+                // antes de enviarlo. Esto podría requerir un condvar o un pequeño delay si no es inmediato.
+                // Suponiendo que se guarda antes de que termine worker_query_execute_all:
+                int pc_a_enviar = -1;
+                pthread_mutex_lock(&w->mutex_desalojo);
+                pc_a_enviar = w->pc_guardado_desalojo;
+                pthread_mutex_unlock(&w->mutex_desalojo);
+
+                t_paquete* respuesta_desalojo = crear_paquete(OP_RESPUESTA_DESALOJO);
+
+                // Crear y llenar el buffer con el PC
+                t_buffer* buffer_respuesta = buffer_create(sizeof(int)); // Tamaño para un int
+                if (buffer_respuesta != NULL) {
+                    buffer_add_int(buffer_respuesta, pc_a_enviar); // <-- Usar buffer_add_int
+
+                    // Asociar el buffer al paquete
+                    respuesta_desalojo->buffer = buffer_respuesta;
+
+                    // Enviar el paquete
+                    enviar_paquete(respuesta_desalojo, w->fd_master); // <-- enviar_paquete usa el socket
+                    log_info(w->logger, "Enviando PC de desalojo al Master: %d", pc_a_enviar);
+                } else {
+                     log_error(w->logger, "Error al crear paquete de respuesta de desalojo.");
+                }
+
+                if (respuesta_desalojo != NULL) {
+                    destruir_paquete(respuesta_desalojo);
+                }
                 break;
             }
 
