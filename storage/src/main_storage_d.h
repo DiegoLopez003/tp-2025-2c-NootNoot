@@ -1,6 +1,8 @@
 #ifndef MAINSTORAGED_H_
 #define MAINSTORAGED_H_
 
+#include<commons/bitarray.h>
+#include <commons/string.h>
 #include<commons/log.h>
 #include<commons/config.h>
 #include<conexiones_servidor.h>
@@ -10,6 +12,8 @@
 #include<pthread.h>
 //#include <deserializar_storage.h>
 #include "operaciones.h"
+#include "bitmap.h"
+
 
 typedef struct
 {
