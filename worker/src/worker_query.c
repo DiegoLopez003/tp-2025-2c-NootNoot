@@ -4,6 +4,7 @@
 #include <errno.h>
 #include <stdlib.h>
 #include <stdio.h>
+#include <pthread.h>
 
 #define MIN(a,b) ((a) < (b) ? (a) : (b))
 
@@ -236,8 +237,27 @@ int worker_query_execute_instruction(t_worker* worker, t_instruccion* instr) {
 int worker_query_execute_all(t_worker* worker, t_list* instrucciones) {
     if (!worker || !instrucciones) return -1;
 
+    int pc_actual = -1; // almaceno PC actual
+    int pc_final = -1;  // almacena PC final (END o desalojo)
+
     for (int i = 0; i < list_size(instrucciones); i++) {
         t_instruccion* instr = list_get(instrucciones, i);
+        pc_actual = instr->pc;
+
+        // verifico si hay solicitud de desalojo pendiente
+        pthread_mutex_lock(&worker->mutex_desalojo);
+        bool solicitud_desalojo = worker->solicitud_desalojo_pendiente;
+        pthread_mutex_unlock(&worker->mutex_desalojo);
+
+        if (solicitud_desalojo) {
+            // guardar PC actual y salir del bucle
+            pc_final = pc_actual;
+            pthread_mutex_lock(&worker->mutex_desalojo);
+            worker->pc_guardado_desalojo = pc_final; // Almacenar PC en estructura del worker
+            pthread_mutex_unlock(&worker->mutex_desalojo);
+            log_info(worker->logger, "Ejecución interrumpida por desalojo en PC: %d", pc_final);
+            break;
+        }
 
         log_info(worker->logger, "FETCH - PC=%d - %s",
                  instr->pc, worker_instruccion_nombre_sin_param(instr));
@@ -246,7 +266,10 @@ int worker_query_execute_all(t_worker* worker, t_list* instrucciones) {
         if (rc != 0)
             log_warning(worker->logger, "Error en PC=%d, continuando...", instr->pc);
 
-        if (instr->tipo == INSTR_END) break;
+        if (instr->tipo == INSTR_END) {
+             pc_final = instr->pc; // Guardar PC de END
+             break;
+        }
     }
     return 0;
 }

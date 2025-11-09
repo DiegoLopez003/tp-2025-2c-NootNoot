@@ -24,6 +24,9 @@ typedef struct t_worker {
     t_memoria_worker* memoria;
     t_list* archivos;
     pthread_mutex_t archivos_mutex;
+    volatile bool solicitud_desalojo_pendiente; //Flag desalojo (volatile p seguridad en concurrencia)
+    int pc_guardado_desalojo;
+    pthread_mutex_t mutex_desalojo;
 } t_worker;
 
 t_worker* worker_create(const char* path_cfg, const char* id);
