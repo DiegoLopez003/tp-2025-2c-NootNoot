@@ -1,6 +1,9 @@
 #include <main_storage_d.h>
 #include <errno.h>
 
+// main_storage_d.c (arriba, con otras globales)
+t_dictionary* blocks_hash_index = NULL;
+char* punto_montaje_global = NULL;
 
 t_log *logger;
 t_config *config;
@@ -278,6 +281,8 @@ void atender_worker_individual(t_worker worker_r)
 
 void consulta_fresh() {
     char* punto_montaje = config_get_string_value(config, "PUNTO_MONTAJE");
+    punto_montaje_global = strdup(punto_montaje); // guardamos para uso global
+
     char* fresh_start = config_get_string_value(config, "FRESH_START");
 
     switch (evaluar_valor(fresh_start)) {
@@ -286,18 +291,17 @@ void consulta_fresh() {
             borrar_contenido_directorio(punto_montaje);
 
             // --- Crear estructura base ---
-            char* ruta_files = string_from_format("%s/files", punto_montaje);
-            char* ruta_physical = string_from_format("%s/physical_blocks", punto_montaje);
-            mkdir(ruta_files, 0755);
-            mkdir(ruta_physical, 0755);
-            free(ruta_files);
-            free(ruta_physical);
+            mkdir(string_from_format("%s/files", punto_montaje), 0755);
+            mkdir(string_from_format("%s/physical_blocks", punto_montaje), 0755);
 
             // --- Crear blocks_hash_index.config (vacío) ---
             char* ruta_hash = string_from_format("%s/blocks_hash_index.config", punto_montaje);
             FILE* f_hash = fopen(ruta_hash, "w");
             if (f_hash) fclose(f_hash);
             free(ruta_hash);
+
+            // --- Inicializar índice en memoria (vacío) ---
+            blocks_hash_index = dictionary_create();
 
             // --- Leer superblock ---
             char* ruta_superblock = string_from_format("%s/superblock.config", punto_montaje);
@@ -353,6 +357,10 @@ void consulta_fresh() {
         }
         case 2:
             log_info(logger, "FRESH_START=FALSE, manteniendo filesystem existente");
+
+            // Cargar índice desde archivo
+            blocks_hash_index = cargar_blocks_hash_index(punto_montaje);
+
             break;
         default:
             log_warning(logger, "FRESH_START inválido. Use TRUE o FALSE.");

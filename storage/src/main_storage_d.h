@@ -14,6 +14,11 @@
 #include "operaciones.h"
 #include "bitmap.h"
 
+// main_storage_d.h
+#include "blocks_hash_index.h" // <-- añadir esta línea
+
+extern t_dictionary* blocks_hash_index; // <-- índice en memoria
+extern char* punto_montaje_global;      // <-- para acceso global
 
 typedef struct
 {
