@@ -1,5 +1,15 @@
 #include "operaciones.h"
 
+/*
+Retardo por cada bloque accedido (RETARDO_ACCESO_BLOQUE)
+
+Lugar: en las funciones que realmente acceden a bloques físicos. En tu código esas operaciones están en operaciones.c (o donde vayas a implementar op_escribir_bloque, op_leer_bloque, op_truncar cuando asignen/liberen/leen bloques).
+Qué hacer: justo antes o después de cada acceso físico a un bloque, llamar:
+
+sint retardo_bloque = config_get_int_value(config, "RETARDO_ACCESO_BLOQUE");
+usleep(retardo_bloque * 1000);
+*/
+
 void op_crear_file(char *file, char *tag)
 {
     char path_file[100];
