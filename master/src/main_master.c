@@ -191,54 +191,97 @@ void *atender_querys(void *query)
 
 void liberar_worker(int idQ)
 {
-	t_worker_conectada *worker_encontrada = encontrar_worker_con_query(workers_conectados, idQ);
-	if (worker_encontrada)
-	{
-		log_info(logger, "Se encontro el worker a liberar con id: %d", worker_encontrada->id_worker);
-		worker_encontrada->libre = true;
-		worker_encontrada->query_en_ejecucion = NULL;
-		contador_workers_libres++;
-
-		pedido_desalojo(worker_encontrada->socket_cliente);
-	}
+    pthread_mutex_lock(&mutex_worker);
+    t_worker_conectada *worker_encontrada = encontrar_worker_con_query(workers_conectados, idQ);
+    if (worker_encontrada)
+    {
+        log_info(logger, "Se encontro el worker a liberar con id: %d", worker_encontrada->id_worker);
+        worker_encontrada->libre = true;
+        worker_encontrada->query_en_ejecucion = NULL;
+        contador_workers_libres++;
+        // NOTA: pedido_desalojo debería enviar al socket del worker para que libere recursos,
+        // pero la notificación al módulo query se debe hacer al socket de la query (si aplica).
+        pedido_desalojo(worker_encontrada->socket_cliente);
+    }
+    pthread_mutex_unlock(&mutex_worker);
 }
 
 void *atender_worker(void *args)
 {
 	t_worker_conectada *worker = (t_worker_conectada *)args;
 
-	char buffer[64];
-	int respuesta_desconexion = recv(worker->socket_cliente, buffer, sizeof(buffer), MSG_WAITALL);
-
-	if (respuesta_desconexion == 0)
-	{
-		t_worker_conectada *worker_encontrada = encontrar_worker_por_id(workers_conectados, worker->id_worker);
-		if (worker_encontrada->query_en_ejecucion)
-		{
-			contador_workers--;
-			log_error(logger, "## Se desconecta el Worker %d - Se finaliza la Query %d - Cantidad total de Workers: %d", worker_encontrada->id_worker, worker_encontrada->query_en_ejecucion->id_query, contador_workers);
-			//log_info(logger, "## Se desconecta un Query Control. Se finaliza la Query %d con prioridad %d. Nivel multiprocesamiento %d", worker_encontrada->query_en_ejecucion->id_query, worker_encontrada->query_en_ejecucion->prioridad, contador_workers);
-
-			list_remove_element(workers_conectados, worker_encontrada);
-
-			t_paquete *paquete = crear_paquete(FIN_QUERY);
-			char *motivo_fin_query = estado_a_string(DESCONEXION);
-			int len_motivo_fin_query = strlen(motivo_fin_query);
-
-			agregar_a_paquete(paquete, &motivo_fin_query, len_motivo_fin_query);
-		}
-		else
-		{
-			log_info(logger, "Se desconecta un worker sin query en ejecucion!");
-			list_remove_element(workers_conectados, worker_encontrada);
-		}
-	}
-	// revisar si ponerlo la desconexion en el while(1)
-	/*
 	while (1)
 	{
-		t_paquete *paquete = recibir_paquete(fd_cliente);
+		t_paquete *paquete = recibir_paquete_completo(worker->socket_cliente);
 
+		if (!paquete)
+		{
+			// Buscamos el worker tomando mutex para evitar condiciones de carrera
+			pthread_mutex_lock(&mutex_worker);
+			t_worker_conectada *worker_encontrada = encontrar_worker_por_id(workers_conectados, worker->id_worker);
+
+			if (!worker_encontrada)
+			{
+				// Puede que ya se haya eliminado por otro hilo; solo logueamos y salimos.
+				log_warning(logger, "Worker %d ya no se encuentra en la lista (posible race). Finalizando hilo.", worker->id_worker);
+				pthread_mutex_unlock(&mutex_worker);
+				close(worker->socket_cliente);
+				break;
+			}
+
+			// Si tenía una query en ejecución, notificamos a la query control con FIN_QUERY
+			if (worker_encontrada->query_en_ejecucion)
+			{
+				// Protegemos contador y lista
+				contador_workers--;
+				log_error(logger, "## Se desconecta el Worker %d - Se finaliza la Query %d - Cantidad total de Workers: %d",
+						  worker_encontrada->id_worker, worker_encontrada->query_en_ejecucion->id_query, contador_workers);
+
+				// Removemos el worker de la lista
+				list_remove_element(workers_conectados, worker_encontrada);
+
+				// Construimos paquete FIN_QUERY y lo enviamos al socket de la query (no al del worker)
+				t_paquete *paquete_fin = crear_paquete(FIN_QUERY);
+				char *motivo_fin_query = motivo_to_string(DESCONEXION);
+				uint32_t len_motivo_fin_query = strlen(motivo_fin_query);
+
+				agregar_a_paquete(paquete_fin, &len_motivo_fin_query, sizeof(uint32_t));
+				agregar_a_paquete(paquete_fin, (void *)motivo_fin_query, len_motivo_fin_query);
+
+				// Obtenemos el socket del módulo query desde la estructura de la query
+				int socket_query = worker_encontrada->query_en_ejecucion->fd_socket;
+
+				enviar_paquete(paquete_fin, socket_query);
+				eliminar_paquete(paquete_fin);
+
+				// Liberar referencias en la estructura
+				worker_encontrada->query_en_ejecucion = NULL;
+				contador_workers_libres++; // *opcional,* si corresponde
+			}
+			else
+			{
+				log_info(logger, "Se desconecta un worker sin query en ejecucion! ID: %d", worker_encontrada->id_worker);
+				list_remove_element(workers_conectados, worker_encontrada);
+			}
+
+			pthread_mutex_unlock(&mutex_worker);
+
+			// Cerrar socket y terminar hilo (no seguir en el while)
+			close(worker->socket_cliente);
+
+			// Si allocaste memory para el worker en iniciar_conexiones, liberarlo aquí si corresponde:
+			// free(worker_encontrada);   <-- sólo si esa memoria no se usa en otro lugar y si fue malloc'd.
+			break;
+		}
+
+		// Si recibiste paquete válido: procesarlo (switch/cases). No olvides eliminarlo al terminar.
+		// ...
+		eliminar_paquete(paquete);
+	}
+
+	return NULL;
+}
+/*
 		switch (paquete->codigo_operacion)
 		{
 		case INSTR_READ:
@@ -251,7 +294,4 @@ void *atender_worker(void *args)
 			break;
 		}
 		eliminar_paquete(paquete);
-	}
-	*/
-	return NULL;
-}
+		*/
