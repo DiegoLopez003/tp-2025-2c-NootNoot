@@ -114,7 +114,7 @@ void algoritmo_prioridades()
 
     t_paquete *paquete_recibido = recibir_paquete_completo(worker_encontrada->socket_cliente);
 
-    if (paquete_recibido->codigo_operacion != RESPUESTA_POR_DESALOJO)
+    if (paquete_recibido->codigo_operacion != OP_RESPUESTA_DESALOJO)
     {
         log_info(logger, "Hubo un error en el codigo de operacion recibido.");
     }
@@ -225,7 +225,7 @@ t_worker_conectada *encontrar_worker_por_id(t_list* lista, int id_worker)
 
 void pedido_desalojo(int fd_cliente)
 {
-    t_paquete *paquete = crear_paquete(INTERRUPCION_DESALOJO);
+    t_paquete *paquete = crear_paquete(OP_DESALOJO_QUERY);
 
     int valor = 1;
 
