@@ -252,7 +252,9 @@ void *atender_worker_storage(void *args)
 {
     t_workerStorage* worker = (t_workerStorage*)args;
     int socket = worker = worker->socket_cliente;
-    
+
+    //falta tener la cantidad de workers en este log
+    log_info(logger, "##%d- Se conecta el Worker %s", worker->query_id, worker->id_worker);
     // atender_worker_individual(worker);
     // int retardo_op = config_get_int_value(config, "RETARDO_OPERACION");
     // usleep(retardo_op * 1000); // ms -> us
