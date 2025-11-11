@@ -26,6 +26,7 @@ typedef struct
     int len_id;
     char* modulo;
     int len_modulo;
+    int query_id;
     int socket_cliente;
 }t_workerStorage;
 
