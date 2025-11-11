@@ -252,10 +252,10 @@ void *atender_worker_storage(void *args)
 {
     // t_workerStorage* worker = (t_workerStorage*)args;
     // atender_worker_individual(worker);
-    int retardo_op = config_get_int_value(config, "RETARDO_OPERACION");
-    usleep(retardo_op * 1000); // ms -> us
+    // int retardo_op = config_get_int_value(config, "RETARDO_OPERACION");
+    // usleep(retardo_op * 1000); // ms -> us
     
-    return NULL;
+    // return NULL;
 }
 /*
 void atender_worker_individual(t_worker worker_r)
