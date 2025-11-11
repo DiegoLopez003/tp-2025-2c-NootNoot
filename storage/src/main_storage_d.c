@@ -263,6 +263,15 @@ void *atender_worker_storage(void *args)
             log_info(logger, "##Se desconecta el Worker %s", worker->id_worker)
             break;
         }
+
+        switch(paquete->codigo_operacion){
+            case CREATE:
+                log_info(logger, "##%d- File Creado (No implementado)", worker->query_id);
+                break
+            default:
+                break;
+        }
+
         break;
     }
     
