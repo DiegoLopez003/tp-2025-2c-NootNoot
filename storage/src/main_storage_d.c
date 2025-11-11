@@ -267,8 +267,27 @@ void *atender_worker_storage(void *args)
         switch(paquete->codigo_operacion){
             case CREATE:
                 log_info(logger, "##%d- File Creado (No implementado)", worker->query_id);
-                break
+                break;
+            case TRUNCATE:
+                log_info(logger, "##%d- File Truncado (No implementado)", worker->query_id);
+                break;
+            case WRITE:
+                log_info(logger, "##%d- Bloque Lógico Escrito (No implementado)", worker->query_id);
+                break;
+            case READ:
+                log_info(logger, "##%d- Bloque Lógico Leído (No implementado)", worker->query_id);
+                break;
+            case TAG:
+                log_info(logger, "##%d- Tag Creado (No implementado)", worker->query_id);
+                break;
+            case COMMIT:
+                log_info(logger, "##%d- Commit de File:Tag (No implementado)", worker->query_id);
+                break;
+            case DELETE:
+                log_info(logger, "##%d- Tag Eliminado (No implementado)", worker->query_id);
+                break;
             default:
+                log_warning(logger, "##%d- Operación Desconocida: %d: ", worker->query_id, paquete->codigo_operacion);
                 break;
         }
 
