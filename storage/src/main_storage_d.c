@@ -291,8 +291,16 @@ void *atender_worker_storage(void *args)
                 break;
         }
 
-        break;
+        //mock inicial de respuesta
+        int respuesta = 0;
+        send(socket, &respuesta, sizeof(int), 0);
+
+        eliminar_paquete(paquete);
     }
+
+    free(worker->id_worker);
+    free(worker);
+    return NULL;
     
     // atender_worker_individual(worker);
     // int retardo_op = config_get_int_value(config, "RETARDO_OPERACION");
