@@ -250,7 +250,9 @@ t_workerStorage *paquete_deserializar_s(t_buffer *buffer)
 
 void *atender_worker_storage(void *args)
 {
-    // t_workerStorage* worker = (t_workerStorage*)args;
+    t_workerStorage* worker = (t_workerStorage*)args;
+    int socket = worker = worker->socket_cliente;
+    
     // atender_worker_individual(worker);
     // int retardo_op = config_get_int_value(config, "RETARDO_OPERACION");
     // usleep(retardo_op * 1000); // ms -> us
