@@ -254,11 +254,13 @@ void *atender_worker_storage(void *args)
     int socket = worker = worker->socket_cliente;
 
     //falta tener la cantidad de workers en este log
-    log_info(logger, "##%d- Se conecta el Worker %s", worker->query_id, worker->id_worker);
+    log_info(logger, "##Se conecta el Worker %s", worker->id_worker);
     
     while (1) {
         t_paquete* paquete = recibir_paquete(socket);
         if (paquete == NULL){
+            //falta tener la cantidad de workers en este log
+            log_info(logger, "##Se desconecta el Worker %s", worker->id_worker)
             break;
         }
         break;
