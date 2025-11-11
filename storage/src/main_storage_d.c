@@ -224,12 +224,12 @@ t_workerStorage *paquete_deserializar_s(t_buffer *buffer)
 
     void *stream = buffer->stream;
 
-    memcpy(&(worker->len_modulo), stream, sizeof(int));
-    stream += sizeof(int);
+    // memcpy(&(worker->len_modulo), stream, sizeof(int));
+    // stream += sizeof(int);
 
-    worker->modulo = malloc(worker->len_modulo);
-    memcpy(worker->modulo, stream, worker->len_modulo);
-    stream += worker->len_modulo;
+    // worker->modulo = malloc(worker->len_modulo);
+    // memcpy(worker->modulo, stream, worker->len_modulo);
+    // stream += worker->len_modulo;
 
     // Deserializamos los campos que tenemos en el buffer
     memcpy(&(worker->len_id), stream, sizeof(int));
