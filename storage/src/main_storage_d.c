@@ -237,6 +237,13 @@ t_workerStorage *paquete_deserializar_s(t_buffer *buffer)
     
     worker->id_worker = malloc(worker->len_id);
     memcpy(worker->id_worker, stream, worker->len_id);
+    stream += worker->len_id;
+
+    // 3. QUERY_ID (int)
+    memcpy(&(worker->query_id), stream, sizeof(int));
+
+    worker->modulo = NULL; // lo comentado de arriba, despues veo de borrarlo
+    worker->len_modulo = 0;
 
     return worker;
 }
