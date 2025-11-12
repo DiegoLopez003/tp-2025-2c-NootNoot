@@ -277,6 +277,13 @@ void *atender_worker_storage(void *args)
                 char* file = malloc(len_file);
                 memcpy(file, stream, len_file);
                 stream += len_file;
+
+                int len_tag;
+                memcpy(&len_tag, stream, sizeof(int));
+                stream += sizeof(int);
+
+                char* tag = malloc(len_tag);
+                memcpy(tag, stream, len_tag);
                 
                 log_info(logger, "##%d- File Creado (No implementado)", worker->query_id);
                 break;
