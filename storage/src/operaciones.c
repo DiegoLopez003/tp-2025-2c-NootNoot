@@ -13,6 +13,11 @@ int op_crear_file_tag(const char* file, const char* tag, int query_id){
     char* ruta_tag = string_from_format("%s/%s",ruta_file, tag);
     char* ruta_logical = string_from_format("%s/logical_blocks", ruta_tag);
     char* ruta_meta = string_from_format("%s/metadata.config",ruta_tag);
+
+    if(mkdir(ruta_file, 0755) == -1 && errno != EEXIST){
+        log_error(logger, "##%d - CREATE: No se pudo crear el directorio File", query_id);
+        return -1;
+    }
     return 0;
 }
 
