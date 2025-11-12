@@ -263,6 +263,8 @@ void *atender_worker_storage(void *args)
     // falta tener la cantidad de workers en este log
     log_info(logger, "##Se conecta el Worker %s", worker->id_worker);
 
+    int respuesta = 0;
+
     while (1)
     {
         t_paquete *paquete = recibir_paquete(socket);
@@ -295,9 +297,9 @@ void *atender_worker_storage(void *args)
             char *tag = malloc(len_tag);
             memcpy(tag, stream, len_tag);
 
-            int resultado = op_crear_file_tag(file, tag, query_id);
+            respuesta = op_crear_file_tag(file, tag, query_id);
 
-            send(socket, &resultado, sizeof(int), 0);
+            send(socket, &respuesta, sizeof(int), 0);
 
             log_info(logger, "##%d- File Creado %s", query_id, file);
 
@@ -307,43 +309,36 @@ void *atender_worker_storage(void *args)
         case TRUNCATE:
             log_info(logger, "##%d- File Truncado (No implementado)", query_id);
             // mock inicial de respuesta
-            int respuesta = 0;
             send(socket, &respuesta, sizeof(int), 0);
             break;
         case WRITE:
             log_info(logger, "##%d- Bloque Lógico Escrito (No implementado)", query_id);
             // mock inicial de respuesta
-            int respuesta = 0;
             send(socket, &respuesta, sizeof(int), 0);
             break;
         case READ:
             log_info(logger, "##%d- Bloque Lógico Leído (No implementado)", query_id);
             // mock inicial de respuesta
-            int respuesta = 0;
             send(socket, &respuesta, sizeof(int), 0);
             break;
         case TAG:
             log_info(logger, "##%d- Tag Creado (No implementado)", query_id);
             // mock inicial de respuesta
-            int respuesta = 0;
             send(socket, &respuesta, sizeof(int), 0);
             break;
         case COMMIT:
             log_info(logger, "##%d- Commit de File:Tag (No implementado)", query_id);
             // mock inicial de respuesta
-            int respuesta = 0;
             send(socket, &respuesta, sizeof(int), 0);
             break;
         case DELETE:
             log_info(logger, "##%d- Tag Eliminado (No implementado)", query_id);
             // mock inicial de respuesta
-            int respuesta = 0;
             send(socket, &respuesta, sizeof(int), 0);
             break;
         default:
             log_warning(logger, "##%d- Operación Desconocida: %d: ", query_id, paquete->codigo_operacion);
             // mock inicial de respuesta
-            int respuesta = 0;
             send(socket, &respuesta, sizeof(int), 0);
             break;
         }
