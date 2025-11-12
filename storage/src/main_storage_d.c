@@ -252,6 +252,7 @@ void *atender_worker_storage(void *args)
 {
     t_workerStorage* worker = (t_workerStorage*)args;
     int socket = worker->socket_cliente;
+    int query_id = worker->query_id;
 
     //falta tener la cantidad de workers en este log
     log_info(logger, "##Se conecta el Worker %s", worker->id_worker);
@@ -284,29 +285,31 @@ void *atender_worker_storage(void *args)
 
                 char* tag = malloc(len_tag);
                 memcpy(tag, stream, len_tag);
-                
-                log_info(logger, "##%d- File Creado (No implementado)", worker->query_id);
+
+                int resultado = op_crear_file_tag(file, tag, query_id);
+
+                log_info(logger, "##%d- File Creado (No implementado)", query_id);
                 break;
             case TRUNCATE:
-                log_info(logger, "##%d- File Truncado (No implementado)", worker->query_id);
+                log_info(logger, "##%d- File Truncado (No implementado)", query_id);
                 break;
             case WRITE:
-                log_info(logger, "##%d- Bloque Lógico Escrito (No implementado)", worker->query_id);
+                log_info(logger, "##%d- Bloque Lógico Escrito (No implementado)", query_id);
                 break;
             case READ:
-                log_info(logger, "##%d- Bloque Lógico Leído (No implementado)", worker->query_id);
+                log_info(logger, "##%d- Bloque Lógico Leído (No implementado)", query_id);
                 break;
             case TAG:
-                log_info(logger, "##%d- Tag Creado (No implementado)", worker->query_id);
+                log_info(logger, "##%d- Tag Creado (No implementado)", query_id);
                 break;
             case COMMIT:
-                log_info(logger, "##%d- Commit de File:Tag (No implementado)", worker->query_id);
+                log_info(logger, "##%d- Commit de File:Tag (No implementado)", query_id);
                 break;
             case DELETE:
-                log_info(logger, "##%d- Tag Eliminado (No implementado)", worker->query_id);
+                log_info(logger, "##%d- Tag Eliminado (No implementado)", query_id);
                 break;
             default:
-                log_warning(logger, "##%d- Operación Desconocida: %d: ", worker->query_id, paquete->codigo_operacion);
+                log_warning(logger, "##%d- Operación Desconocida: %d: ", query_id, paquete->codigo_operacion);
                 break;
         }
 
