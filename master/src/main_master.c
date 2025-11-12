@@ -67,6 +67,8 @@ void *iniciar_conexiones(void *socket_server)
 		case HANDSHAKE_WORKER:
 			t_handshakeWorker *paquete_handshake_worker = recibir_paquete_handshake_worker(paquete_handshake);
 			log_info(logger, "El tipo de cliente recibido es: %s", paquete_handshake_worker->modulo);
+			printf("Se recibio al cliente worker\n");
+
 
 			t_worker_conectada *worker = malloc(sizeof(t_worker_conectada));
 			worker->id_worker = atoi(paquete_handshake_worker->id_worker);
@@ -164,6 +166,7 @@ void *atender_querys(void *query)
 			liberar_worker(query_buscada->id_query);
 			list_remove_element(querys_exec, query_buscada);
 			// finalizar_query_master(query_ejecutando); se agregara despues
+			log_info(logger, "## Se desconecta un Query Control. Se finaliza la Query %d con prioridad %d. Nivel multiprocesamiento %d", query_buscada->id_query, query_buscada->prioridad, contador_workers);
 		}
 	}
 
@@ -191,19 +194,20 @@ void *atender_querys(void *query)
 
 void liberar_worker(int idQ)
 {
-    pthread_mutex_lock(&mutex_worker);
-    t_worker_conectada *worker_encontrada = encontrar_worker_con_query(workers_conectados, idQ);
-    if (worker_encontrada)
-    {
-        log_info(logger, "Se encontro el worker a liberar con id: %d", worker_encontrada->id_worker);
-        worker_encontrada->libre = true;
-        worker_encontrada->query_en_ejecucion = NULL;
-        contador_workers_libres++;
-        // NOTA: pedido_desalojo debería enviar al socket del worker para que libere recursos,
-        // pero la notificación al módulo query se debe hacer al socket de la query (si aplica).
-        pedido_desalojo(worker_encontrada->socket_cliente);
-    }
-    pthread_mutex_unlock(&mutex_worker);
+
+	pthread_mutex_lock(&mutex_worker);
+	t_worker_conectada *worker_encontrada = encontrar_worker_con_query(workers_conectados, idQ);
+	if (worker_encontrada)
+	{
+		log_info(logger, "Se encontro el worker a liberar con id: %d", worker_encontrada->id_worker);
+		worker_encontrada->libre = true;
+		worker_encontrada->query_en_ejecucion = NULL;
+		contador_workers_libres++;
+		// NOTA: pedido_desalojo debería enviar al socket del worker para que libere recursos,
+		// pero la notificación al módulo query se debe hacer al socket de la query (si aplica).
+		pedido_desalojo(worker_encontrada->socket_cliente);
+	}
+	pthread_mutex_unlock(&mutex_worker);
 }
 
 void *atender_worker(void *args)
@@ -267,20 +271,35 @@ void *atender_worker(void *args)
 			pthread_mutex_unlock(&mutex_worker);
 
 			// Cerrar socket y terminar hilo (no seguir en el while)
-			close(worker->socket_cliente);
 
 			// Si allocaste memory para el worker en iniciar_conexiones, liberarlo aquí si corresponde:
 			// free(worker_encontrada);   <-- sólo si esa memoria no se usa en otro lugar y si fue malloc'd.
 			break;
 		}
 
-		// Si recibiste paquete válido: procesarlo (switch/cases). No olvides eliminarlo al terminar.
-		// ...
+		switch (paquete->codigo_operacion)
+		{
+		case OP_RESPUESTA_DESALOJO:
+			log_info(logger, "DEBAJO DE OP_RESPUESTA");
+			int desplazamiento = 0;
+			log_info(logger, "ARRIBA DEL DESEREALIZAR");
+			int valor_pc = deserializar_int(paquete->buffer->stream, &desplazamiento); //recibir_paquete_pc(paquete);
+			log_info(logger, "DEBAJO DEL DESEREALIZAR");
+
+			worker->query_en_ejecucion->program_counter = valor_pc;
+			log_info(logger, "Se recibio el contexto con pc: %d", worker->query_en_ejecucion->program_counter);
+			break;
+		default:
+			log_warning(logger, "Código de operación desconocido para dispatch: %d", paquete->codigo_operacion);
+			break;
+		}
 		eliminar_paquete(paquete);
 	}
-
+	log_info(logger, "Finalizando hilo atender_worker para worker ID %d. Cerrando socket %d", worker->id_worker, worker->socket_cliente);
+	close(worker->socket_cliente);
 	return NULL;
 }
+
 /*
 		switch (paquete->codigo_operacion)
 		{

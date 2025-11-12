@@ -131,6 +131,14 @@ t_handshakeQuery *recibir_paquete_handshake_query(t_paquete *paquete)
 
     return paquete_query;
 }
+int recibir_paquete_pc(t_paquete* paquete)
+{
+    int pc;
+
+    memcpy(&pc, paquete->buffer->stream, sizeof(int));
+
+    return pc;
+}
 
 char *deserializar_string(void *stream, int *desplazamiento)
 {
@@ -144,6 +152,7 @@ char *deserializar_string(void *stream, int *desplazamiento)
 
     return str;
 }
+
 
 int deserializar_int(void *stream, int *desplazamiento)
 {

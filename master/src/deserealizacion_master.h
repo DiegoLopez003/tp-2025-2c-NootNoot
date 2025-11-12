@@ -28,6 +28,8 @@ void crear_paquete_y_enviar_worker(int socket_cliente, t_buffer *buffer);
 int recibir_id_worker(int socket_worker);
 char* deserializar_string(void* stream, int* desplazamiento);
 int deserializar_int(void* stream, int* desplazamiento);
+int recibir_paquete_pc(t_paquete* paquete);
+
 
 t_paquete* recibir_paquete_completo(int socket_fd);
 t_handshakeWorker *recibir_paquete_handshake_worker(t_paquete* paquete);
