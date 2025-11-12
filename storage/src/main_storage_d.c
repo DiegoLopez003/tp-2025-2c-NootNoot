@@ -264,6 +264,9 @@ void *atender_worker_storage(void *args)
             break;
         }
 
+        int retardo_op = config_get_int_value(config, "RETARDO_OPERACION");
+        usleep(retardo_op);
+
         switch(paquete->codigo_operacion){
             case CREATE:
                 log_info(logger, "##%d- File Creado (No implementado)", worker->query_id);
