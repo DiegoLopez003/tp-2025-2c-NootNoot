@@ -1,5 +1,9 @@
 #include "operaciones.h"
 
+int op_crear_file_tag(const char* file, const char* tag, int query_id){
+    return 0;
+}
+
 /*
 Retardo por cada bloque accedido (RETARDO_ACCESO_BLOQUE)
 
