@@ -239,7 +239,7 @@ t_workerStorage *paquete_deserializar_s(t_buffer *buffer)
     memcpy(worker->id_worker, stream, worker->len_id);
     stream += worker->len_id;
 
-    // 3. QUERY_ID (int)
+    
     memcpy(&(worker->query_id), stream, sizeof(int));
 
     worker->modulo = NULL; // lo comentado de arriba, despues veo de borrarlo
@@ -251,7 +251,7 @@ t_workerStorage *paquete_deserializar_s(t_buffer *buffer)
 void *atender_worker_storage(void *args)
 {
     t_workerStorage* worker = (t_workerStorage*)args;
-    int socket = worker = worker->socket_cliente;
+    int socket = worker->socket_cliente;
 
     //falta tener la cantidad de workers en este log
     log_info(logger, "##Se conecta el Worker %s", worker->id_worker);
@@ -260,7 +260,7 @@ void *atender_worker_storage(void *args)
         t_paquete* paquete = recibir_paquete(socket);
         if (paquete == NULL){
             //falta tener la cantidad de workers en este log
-            log_info(logger, "##Se desconecta el Worker %s", worker->id_worker)
+            log_info(logger, "##Se desconecta el Worker %s", worker->id_worker);
             break;
         }
 
@@ -419,7 +419,7 @@ void consulta_fresh() {
             log_info(logger, "FRESH_START=FALSE, manteniendo filesystem existente");
 
             // Cargar índice desde archivo
-            blocks_hash_index = cargar_blocks_hash_index(punto_montaje);
+            //blocks_hash_index = cargar_blocks_hash_index(punto_montaje);
 
             break;
         default:
@@ -528,4 +528,10 @@ void iterator(char* value) {
 // }
 
 //-------
+
+void bitmap_destruir(t_bitmap* bm){
+    return;
+}
+
+
 

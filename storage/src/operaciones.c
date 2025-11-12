@@ -10,88 +10,84 @@ sint retardo_bloque = config_get_int_value(config, "RETARDO_ACCESO_BLOQUE");
 usleep(retardo_bloque * 1000);
 */
 
-void op_crear_file(char *file, char *tag)
-{
-    char path_file[100];
-    sprintf(path_file, "/home/utnso/storage/files/%s", file);
-    mkdir(path_file, 0755);
+// void op_crear_file(char *file, char *tag)
+// {
+//     char path_file[100];
+//     sprintf(path_file, "/home/utnso/storage/files/%s", file);
+//     mkdir(path_file, 0755);
 
-    char path_tag[150];
-    sprintf(path_tag, "/home/utnso/storage/files/%s/%s", file, tag);
-    mkdir(path_tag, 0755);
+//     char path_tag[150];
+//     sprintf(path_tag, "/home/utnso/storage/files/%s/%s", file, tag);
+//     mkdir(path_tag, 0755);
 
-    char path_con_tag[200];
-    sprintf(path_con_tag, "/home/utnso/storage/files/%s/%s/metadata.config", file, tag);
+//     char path_con_tag[200];
+//     sprintf(path_con_tag, "/home/utnso/storage/files/%s/%s/metadata.config", file, tag);
 
-    FILE *f_metadata = fopen(path_con_tag, "w");
-    if (f_metadata == NULL) {
-        log_error(logger, "Error al crear metadata.config");
-        return;
-    }
+//     FILE *f_metadata = fopen(path_con_tag, "w");
+//     if (f_metadata == NULL) {
+//         log_error(logger, "Error al crear metadata.config");
+//         return;
+//     }
 
-    fprintf(f_metadata, "TAMANIO = 0\n");
-    fprintf(f_metadata, "BLOQUES = []\n");
-    fprintf(f_metadata, "ESTADO = WORK_IN_PROGRESS\n");
+//     fprintf(f_metadata, "TAMANIO = 0\n");
+//     fprintf(f_metadata, "BLOQUES = []\n");
+//     fprintf(f_metadata, "ESTADO = WORK_IN_PROGRESS\n");
 
-    fclose(f_metadata);
-}
+//     fclose(f_metadata);
+// }
 
 // Suponemos que esta función se llama desde tu dispatcher de mensajes
-void manejar_write_bloque(char* file, char* tag, int bloque_logico, void* contenido, int query_id) {
+//void manejar_write_bloque(char* file, char* tag, int bloque_logico, void* contenido, int query_id) {
     // 1. Calcular hash
-    char* hash = hash_de_bloque(contenido, config_block_size); // config_block_size lo obtenés del superblock
+    //char* hash = hash_de_bloque(contenido, config_block_size); // config_block_size lo obtenés del superblock
 
     // 2. Buscar en el índice
-    char* bloque_fisico_existente = bloque_fisico_por_hash(blocks_hash_index, hash);
+    //char* bloque_fisico_existente = bloque_fisico_por_hash(blocks_hash_index, hash);
 
-    int num_bloque_fisico;
-    if (bloque_fisico_existente) {
+    //int num_bloque_fisico;
+    //if (bloque_fisico_existente) {
         // Reutilizar (deduplicación)
-        sscanf(bloque_fisico_existente, "block%d", &num_bloque_fisico);
-        log_info(logger, "##%d-<%s:%s> Bloque Lógico %d se reasigna de nuevo a %s",
-                 query_id, file, tag, bloque_logico, bloque_fisico_existente);
-    } else {
+        //sscanf(bloque_fisico_existente, "block%d", &num_bloque_fisico);
+        //log_info(logger, "##%d-<%s:%s> Bloque Lógico %d se reasigna de nuevo a %s", query_id, file, tag, bloque_logico, bloque_fisico_existente);
+   // } else {
         // Reservar nuevo bloque físico
-        num_bloque_fisico = bitmap_buscar_libre(bitmap); // asumo que tenés esta función
-        bitmap_ocupar(bitmap, num_bloque_fisico);
+        //num_bloque_fisico = bitmap_buscar_libre(bitmap); // asumo que tenés esta función
+        //bitmap_ocupar(bitmap, num_bloque_fisico);
 
         // Escribir en physical_blocks/blockXXXX.dat
-        char* ruta_bloque = string_from_format("%s/physical_blocks/block%04d.dat", punto_montaje_global, num_bloque_fisico);
-        FILE* f = fopen(ruta_bloque, "wb");
-        fwrite(contenido, 1, config_block_size, f);
-        fclose(f);
-        free(ruta_bloque);
+        //char* ruta_bloque = string_from_format("%s/physical_blocks/block%04d.dat", punto_montaje_global, num_bloque_fisico);
+        //FILE* f = fopen(ruta_bloque, "wb");
+        //fwrite(contenido, 1, config_block_size, f);
+        //fclose(f);
+        //free(ruta_bloque);
 
         // Registrar en índice
-        char* nombre_bloque = string_from_format("block%04d", num_bloque_fisico);
-        agregar_bloque_hash(blocks_hash_index, hash, nombre_bloque);
-        guardar_blocks_hash_index(punto_montaje_global, blocks_hash_index);
+        //char* nombre_bloque = string_from_format("block%04d", num_bloque_fisico);
+        //agregar_bloque_hash(blocks_hash_index, hash, nombre_bloque);
+        //guardar_blocks_hash_index(punto_montaje_global, blocks_hash_index);
 
-        log_info(logger, "##%d- Bloque Físico Reservado - Número de Bloque: %d", query_id, num_bloque_fisico);
-        free(nombre_bloque);
-    }
+        //log_info(logger, "##%d- Bloque Físico Reservado - Número de Bloque: %d", query_id, num_bloque_fisico);
+        //free(nombre_bloque);
+    //}
 
     // 5. Crear hard link en logical_blocks/NNNNNN.dat → physical_blocks/blockXXXX.dat
-    char* ruta_logical = string_from_format("%s/files/%s/%s/logical_blocks/%06d.dat",
-                                            punto_montaje_global, file, tag, bloque_logico);
-    char* ruta_fisica = string_from_format("%s/physical_blocks/block%04d.dat",
-                                           punto_montaje_global, num_bloque_fisico);
+    //char* ruta_logical = string_from_format("%s/files/%s/%s/logical_blocks/%06d.dat", punto_montaje_global, file, tag, bloque_logico);
+    //char* ruta_fisica = string_from_format("%s/physical_blocks/block%04d.dat", punto_montaje_global, num_bloque_fisico);
 
     // Asegurar el directorio logical_blocks exista
-    char* dir_logical = string_from_format("%s/files/%s/%s/logical_blocks",
-                                           punto_montaje_global, file, tag);
-    mkdir(dir_logical, 0755);
-    free(dir_logical);
+    //    char* dir_logical = string_from_format("%s/files/%s/%s/logical_blocks",punto_montaje_global, file, tag);
+    //mkdir(dir_logical, 0755);
+    //free(dir_logical);
 
     // Crear hard link
-    if (link(ruta_fisica, ruta_logical) == 0) {
-        log_info(logger, "##%d-<%s:%s> Se agregó el hard link del bloque lógico %d al bloque físico %d",
-                 query_id, file, tag, bloque_logico, num_bloque_fisico);
-    } else {
-        log_error(logger, "Error creando hard link: %s", strerror(errno));
-    }
+    // if (link(ruta_fisica, ruta_logical) == 0) {
+    //     log_info(logger, "##%d-<%s:%s> Se agregó el hard link del bloque lógico %d al bloque físico %d",
+    //              query_id, file, tag, bloque_logico, num_bloque_fisico);
+    // } else {
+    //     log_error(logger, "Error creando hard link: %s", strerror(errno));
+    // }
 
-    free(ruta_logical);
-    free(ruta_fisica);
-    free(hash);
-}
+    //free(ruta_logical);
+    //free(ruta_fisica);
+    //free(hash);
+//}

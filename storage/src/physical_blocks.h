@@ -2,6 +2,7 @@
 #define PHYSICAL_BLOCKS_H_
 
 #include <stdint.h>
+#include <stdlib.h>
 
 /**
  * @brief Crea todos los bloques físicos (block0000.dat a blockXXXX.dat)
