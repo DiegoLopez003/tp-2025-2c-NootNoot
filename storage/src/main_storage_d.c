@@ -288,7 +288,12 @@ void *atender_worker_storage(void *args)
 
                 int resultado = op_crear_file_tag(file, tag, query_id);
 
-                log_info(logger, "##%d- File Creado (No implementado)", query_id);
+                send(socket, &resultado, sizeof(int),0);
+
+                log_info(logger, "##%d- File Creado %s", query_id, file);
+
+                free(file);
+                free(tag);
                 break;
             case TRUNCATE:
                 log_info(logger, "##%d- File Truncado (No implementado)", query_id);
