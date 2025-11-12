@@ -1,10 +1,18 @@
 #include "operaciones.h"
 
+extern t_log* logger;
+extern char* punto_montaje_global;
+
 int op_crear_file_tag(const char* file, const char* tag, int query_id){
     if(!file || !tag || query_id < 0){
         log_error(loger, "##%d - CREATE: Parámetros inválidos", query_id);
         return -1;
     }
+
+    char* ruta_file = string_from_format("%s/files/%s", punto_montaje_global, file);
+    char* ruta_tag = string_from_format("%s/%s",ruta_file, tag);
+    char* ruta_logical = string_from_format("%s/logical_blocks", ruta_tag);
+    char* ruta_meta = string_from_format("%s/metadata.config",ruta_tag);
     return 0;
 }
 
