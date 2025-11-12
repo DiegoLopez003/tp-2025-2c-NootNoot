@@ -29,7 +29,16 @@ int op_crear_file_tag(const char* file, const char* tag, int query_id){
         return -1;
     }
 
-    
+    FILE* meta = fopen(ruta_meta, "w");
+    if(!meta){
+        log_error(logger, "##%d - CREATE: No se pudo crear el archivo metadata", query_id);
+        return -1;
+    }
+
+    fprintf(meta, "TAMAÑO=0\nBLOCKS=[]\nESTADO=WORK_IN_PROGRESS\n");
+    fclose(meta);
+
+    log_info(logger, "##%d - File Creado %s:%s", query_id, file, tag);
     return 0;
 }
 
