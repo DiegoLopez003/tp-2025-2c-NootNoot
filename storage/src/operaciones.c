@@ -5,7 +5,7 @@ extern char* punto_montaje_global;
 
 int op_crear_file_tag(const char* file, const char* tag, int query_id){
     if(!file || !tag || query_id < 0){
-        log_error(loger, "##%d - CREATE: Parámetros inválidos", query_id);
+        log_error(logger, "##%d - CREATE: Parámetros inválidos", query_id);
         return -1;
     }
 
