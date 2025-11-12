@@ -16,22 +16,38 @@ int op_crear_file_tag(const char* file, const char* tag, int query_id){
 
     if(mkdir(ruta_file, 0755) == -1 && errno != EEXIST){
         log_error(logger, "##%d - CREATE: No se pudo crear el directorio File", query_id);
+        free(ruta_file);
+        free(ruta_tag);
+        free(ruta_logical);
+        free(ruta_meta);
         return -1;
     }
 
     if(mkdir(ruta_tag,0755) == -1 && errno != EEXIST){
         log_error(logger, "##%d - CREATE: No se pudo crear el directorio Tag", query_id);
+        free(ruta_file);
+        free(ruta_tag);
+        free(ruta_logical);
+        free(ruta_meta);
         return -1;
     }
 
     if(mkdir(ruta_logical,0755) == -1 && errno != EEXIST){
         log_error(logger, "##%d - CREATE: No se pudo crear el directorio logical_blocks", query_id);
+        free(ruta_file);
+        free(ruta_tag);
+        free(ruta_logical);
+        free(ruta_meta);
         return -1;
     }
 
     FILE* meta = fopen(ruta_meta, "w");
     if(!meta){
         log_error(logger, "##%d - CREATE: No se pudo crear el archivo metadata", query_id);
+        free(ruta_file);
+        free(ruta_tag);
+        free(ruta_logical);
+        free(ruta_meta);
         return -1;
     }
 
