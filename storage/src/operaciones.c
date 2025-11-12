@@ -23,6 +23,13 @@ int op_crear_file_tag(const char* file, const char* tag, int query_id){
         log_error(logger, "##%d - CREATE: No se pudo crear el directorio Tag", query_id);
         return -1;
     }
+
+    if(mkdir(ruta_logical,0755) == -1 && errno != EEXIST){
+        log_error(logger, "##%d - CREATE: No se pudo crear el directorio logical_blocks", query_id);
+        return -1;
+    }
+
+    
     return 0;
 }
 
