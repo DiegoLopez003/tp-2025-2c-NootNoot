@@ -39,6 +39,11 @@ int op_crear_file_tag(const char* file, const char* tag, int query_id){
     fclose(meta);
 
     log_info(logger, "##%d - File Creado %s:%s", query_id, file, tag);
+
+    free(ruta_file);
+    free(ruta_tag);
+    free(ruta_logical);
+    free(ruta_meta);
     return 0;
 }
 
