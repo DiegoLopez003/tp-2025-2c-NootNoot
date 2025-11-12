@@ -269,6 +269,11 @@ void *atender_worker_storage(void *args)
 
         switch(paquete->codigo_operacion){
             case CREATE:
+                void* stream = paquete->buffer->stream;
+                int len_file;
+                memcpy(&len_file, stream, sizeof(int));
+                stream += sizeof(int);
+                
                 log_info(logger, "##%d- File Creado (No implementado)", worker->query_id);
                 break;
             case TRUNCATE:
