@@ -207,7 +207,7 @@ t_workerStorage *recibir_paquete_id(int socket_worker)
         send(socket_worker, &result_error, sizeof(int), 0);
         return NULL;
     }
-    if (paquete->codigo_operacion != HANDSHAKE)
+    if (paquete->codigo_operacion != HANDSHAKE_WORKER)
     {
         log_error(logger, "Código de operación desconocido para recibir el identificador de CPU");
         send(socket_worker, &result_error, sizeof(int), 0);
