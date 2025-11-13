@@ -280,7 +280,7 @@ void *atender_worker_storage(void *args)
 
         switch (paquete->codigo_operacion)
         {
-        case CREATE:
+        case OP_CREATE:
             void *stream = paquete->buffer->stream;
             int len_file;
             memcpy(&len_file, stream, sizeof(int));
@@ -306,32 +306,32 @@ void *atender_worker_storage(void *args)
             free(file);
             free(tag);
             break;
-        case TRUNCATE:
+        case OP_TRUNCATE:
             log_info(logger, "##%d- File Truncado (No implementado)", query_id);
             // mock inicial de respuesta
             send(socket, &respuesta, sizeof(int), 0);
             break;
-        case WRITE:
+        case OP_STORAGE_WRITE:
             log_info(logger, "##%d- Bloque Lógico Escrito (No implementado)", query_id);
             // mock inicial de respuesta
             send(socket, &respuesta, sizeof(int), 0);
             break;
-        case READ:
+        case OP_STORAGE_READ:
             log_info(logger, "##%d- Bloque Lógico Leído (No implementado)", query_id);
             // mock inicial de respuesta
             send(socket, &respuesta, sizeof(int), 0);
             break;
-        case TAG:
+        case OP_STORAGE_TAG:
             log_info(logger, "##%d- Tag Creado (No implementado)", query_id);
             // mock inicial de respuesta
             send(socket, &respuesta, sizeof(int), 0);
             break;
-        case COMMIT:
+        case OP_STORAGE_COMMIT:
             log_info(logger, "##%d- Commit de File:Tag (No implementado)", query_id);
             // mock inicial de respuesta
             send(socket, &respuesta, sizeof(int), 0);
             break;
-        case DELETE:
+        case OP_STORAGE_DELETE:
             log_info(logger, "##%d- Tag Eliminado (No implementado)", query_id);
             // mock inicial de respuesta
             send(socket, &respuesta, sizeof(int), 0);
