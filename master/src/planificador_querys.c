@@ -1,9 +1,8 @@
 #include <planificador_querys.h>
-// t_list *cola_querys_ready;
 
 static int siguiente_id = 0;
 
-t_propQuery *crear_query_para_ready(char *nombre, uint8_t prioridad) // se podria dejar en otro archivo o en main_master
+t_propQuery *crear_query_para_ready(char *nombre, uint8_t prioridad, int fd_conexion) // se podria dejar en otro archivo o en main_master
 {
     t_propQuery *query = malloc(sizeof(t_propQuery));
     query->nombre_query = nombre;
@@ -12,6 +11,8 @@ t_propQuery *crear_query_para_ready(char *nombre, uint8_t prioridad) // se podri
     query->id_query = siguiente_id++;
     query->estado_actual = READY;
     query->prioridad = prioridad;
+    query->fd_socket = fd_conexion;
+    query->temporizador = NULL;
 
     return query;
 }
@@ -28,7 +29,8 @@ void *ciclo_planificador_corto_plazo()
 {
 
     log_info(logger, "Inicia el planificador corto plazo!");
-    while(1){
+    while (1)
+    {
 
         // Espera hasta que haya queries y workers disponibles
         sem_wait(&sem_hay_querys);
@@ -54,7 +56,7 @@ void *ciclo_planificador_corto_plazo()
         case 2:
             log_info(logger, "Aca va el algoritmo por prioridades con aging");
 
-            ordernar_segun_prioridad(cola_querys_ready);
+            algoritmo_prioridades();
 
             break;
         default:
@@ -76,7 +78,72 @@ int algoritmo_a_int(char *desdeLaConfig)
 
 void algoritmo_fifo()
 {
+    asignar_query_a_worker();
+}
 
+void algoritmo_prioridades()
+{
+
+    ordernar_segun_prioridad();
+    asignar_query_a_worker();
+
+    t_propQuery *query_candidato = list_get(cola_querys_ready, 0);
+
+    list_sort(querys_exec, comparar_prioridad);
+
+    t_propQuery *query_en_exec = list_get(querys_exec, 0);
+
+    t_worker_conectada *worker_encontrada = encontrar_worker_con_query(workers_conectados, query_en_exec->id_query);
+
+    if (worker_encontrada == NULL)
+    {
+        log_info(logger, "Se encontro un worker que ejecutar la query %d", query_en_exec->id_query);
+    }
+    else
+    {
+        log_info(logger, "No se encontro worker con la query %d", query_en_exec->id_query);
+
+        list_add(cola_querys_ready, query_candidato);
+
+        return;
+    }
+
+    pedido_desalojo(worker_encontrada->socket_cliente);
+
+    log_info(logger, "Esperando respuesta del MODULO WORKER para el worker_id: %d", worker_encontrada->id_worker);
+
+    t_paquete *paquete_recibido = recibir_paquete_completo(worker_encontrada->socket_cliente);
+
+    if (paquete_recibido->codigo_operacion != OP_RESPUESTA_DESALOJO)
+    {
+        log_info(logger, "Hubo un error en el codigo de operacion recibido.");
+    }
+
+    int desplazamiento = 0;
+
+    int pc_encontrado = deserializar_int(paquete_recibido->buffer->stream, &desplazamiento);
+    // aca termina el proceso de recibir la respuesta del worker
+
+    worker_encontrada->query_en_ejecucion->program_counter = pc_encontrado;
+    cambiar_estado_query(query_candidato, EXEC);
+
+    list_add(querys_exec, query_candidato);
+
+    // cambio el estado del proceso que ESTABA EN EXEC
+
+    cambiar_estado_query(query_en_exec, READY);
+
+    list_add(cola_querys_ready, query_en_exec);
+
+    log_info(logger, "## Se desaloja la Query %d (%d) del Worker %d - Motivo: %s", query_en_exec->id_query, query_en_exec->prioridad, worker_encontrada->id_worker, motivo_to_string(PRIORIDAD));
+
+    worker_encontrada->query_en_ejecucion = query_candidato;
+
+    ejecutar_en_worker(query_candidato, worker_encontrada);
+}
+
+void asignar_query_a_worker()
+{
     bool disponible = false;
     t_worker_conectada *worker = NULL;
 
@@ -108,48 +175,63 @@ void algoritmo_fifo()
             list_add(querys_exec, query_ejecutar);
 
             ejecutar_en_worker(query_ejecutar, worker);
+            worker->query_en_ejecucion = query_ejecutar;
             log_info(logger, "## Se envía la Query %d (%d) al Worker %d", query_ejecutar->id_query, query_ejecutar->prioridad, worker->id_worker);
         }
     }
 }
-/*
-void algoritmo_prioridades()
+
+char *motivo_to_string(t_motivo_desalojo motivo)
 {
-    char *aging = config_get_string_value(config, "TIEMPO_AGING");
-    int tiempo_aging = atoi(aging);
-
-    ordernar_segun_prioridad();
-
-    if (list_is_empty(workers_conectados))
+    switch (motivo)
     {
-        log_info(logger, "La lista de workers conectados se encuentra vacia");
-    }
-
-    t_worker_conectada *worker_libre = list_find(workers_conectados, esta_libre);
-
-    if (worker_libre == NULL && tiempo_aging == 0)
-    {
-        log_info(logger, "No hay workers libre, y el tiempo del aging es cero");
-
-        pedido_desalojo();
-    }
-    else if (worker_libre == NULL && tiempo_aging != 0)
-    {
-        log_info(logger, "No hay workers libre, pero el tiempo del aging no es cero");
-    }
-
-    if (tiempo_aging == 0)
-    {
-        t_propQuery *query_ejecutar = list_get(cola_querys_ready, 0);
-        ejecutar_en_worker(query_ejecutar, worker_libre);
+    case DESCONEXION:
+        return "DESCONEXION";
+    case PRIORIDAD:
+        return "PRIORIDAD";
+    default:
+        return "DESCONOCIDO";
     }
 }
 
-*/
-
-void pedido_desalojo()
+t_worker_conectada *encontrar_worker_con_query(t_list *lista, int id_query)
 {
-    log_info(logger, "pedido de desalojo");
+    for (int i = 0; i < list_size(lista); i++)
+    {
+        t_worker_conectada *worker = list_get(lista, i);
+
+        if (worker != NULL && worker->query_en_ejecucion != NULL)
+        {
+            if (worker->query_en_ejecucion->id_query == id_query)
+            {
+                return worker;
+            }
+        }
+    }
+    return NULL;
+}
+
+t_worker_conectada *encontrar_worker_por_id(t_list* lista, int id_worker)
+{
+    for(int i = 0; i< list_size(lista); i++)
+    {
+        t_worker_conectada *worker = list_get(lista, i);
+        if(worker != NULL && worker->id_worker == id_worker){
+            return worker;
+        }
+    }
+    return NULL;
+}
+
+void pedido_desalojo(int fd_cliente)
+{
+    t_paquete *paquete = crear_paquete(OP_DESALOJO_QUERY);
+
+    int valor = 1;
+
+    agregar_a_paquete(paquete, &valor, sizeof(int));
+    enviar_paquete(paquete, fd_cliente);
+    destruir_paquete(paquete);
 }
 
 bool comparar_prioridad(void *a, void *b)
@@ -157,17 +239,15 @@ bool comparar_prioridad(void *a, void *b)
     t_propQuery *q1 = (t_propQuery *)a;
     t_propQuery *q2 = (t_propQuery *)b;
 
-    // Menor número = mayor prioridad -> debe ir antes
     return q1->prioridad < q2->prioridad;
 }
 
-t_list *ordernar_segun_prioridad()
+void ordernar_segun_prioridad()
 {
     list_sort(cola_querys_ready, comparar_prioridad);
-    return cola_querys_ready;
 }
 
-void ejecutar_en_worker(t_propQuery *query, t_worker_conectada *worker_libre) // cambiar esta estructura
+void ejecutar_en_worker(t_propQuery *query, t_worker_conectada *worker_libre)
 {
 
     // Envio paquete para avisar que hay un query en ejecucion
@@ -183,9 +263,45 @@ void ejecutar_en_worker(t_propQuery *query, t_worker_conectada *worker_libre) //
     eliminar_paquete(paquete);
 }
 
-void cambiar_estado_query(t_propQuery *query, t_estado_query nuevo_estado)
+t_propQuery *cambiar_estado_query(t_propQuery *query, t_estado_query nuevo_estado)
 {
-    // aca obtengo su tiempo en exec
     query->estado_actual = nuevo_estado;
-    // tengo que agregar el tiempo como parte del struct de la query
+
+    return query;
+}
+
+t_propQuery *buscar_query_por_id(t_list *lista, int idQ)
+{
+	for (int i = 0; i < list_size(lista); i++)
+	{
+		t_propQuery *query = list_get(lista, i);
+		if (query->id_query == idQ)
+		{
+			return query;
+		}
+	}
+	return NULL;
+}
+
+t_propQuery *enviar_a_exit(t_propQuery *query)
+{
+    cambiar_estado_query(query, EXIT);
+    list_add(querys_exit, query);
+
+    return query;
+}
+
+char *estado_a_string(t_estado_query estado)
+{
+    switch (estado)
+    {
+    case READY:
+        return "READY";
+    case EXEC:
+        return "EXEC";
+    case EXIT:
+        return "EXIT";
+    default:
+        return "DESCONOCIDO";
+    }
 }

@@ -156,11 +156,11 @@ t_instruccion* worker_instruccion_parsear_linea(const char* linea_orig, t_log* l
     return instr;
 }
 
-t_list* worker_instrucciones_cargar(const char* filepath, int start_pc, t_log* logger) {
-    if (!filepath) return NULL;
-    FILE* f = fopen(filepath, "r");
+t_list* worker_instrucciones_cargar(const char* path_query_construido, int start_pc, t_log* logger) {
+    if (!path_query_construido) return NULL;
+    FILE* f = fopen(path_query_construido, "r");
     if (!f) {
-        log_error(logger, "No se pudo abrir script: %s", filepath);
+        log_error(logger, "No se pudo abrir script: %s", path_query_construido);
         return NULL;
     }
 
@@ -209,4 +209,117 @@ void worker_instrucciones_destroy_list(t_list* instrucciones) {
         worker_instruccion_destroy(instr);
     }
     list_destroy(instrucciones);
+}
+
+
+int worker_storage_send_create(t_worker* worker, const char* file, const char* tag) {
+    t_paquete* paquete = crear_paquete(OP_CREATE);
+
+    int len_file = strlen(file);
+    int len_tag = strlen(tag);
+
+    agregar_a_paquete(paquete, &len_file, sizeof(int));
+    agregar_a_paquete(paquete, file, len_file);
+    agregar_a_paquete(paquete, &len_tag, sizeof(int));
+    agregar_a_paquete(paquete, tag, len_tag);
+
+    enviar_paquete(paquete, worker->fd_storage);
+
+
+    destruir_paquete(paquete);
+
+    // Esperar respuesta del Storage
+    int respuesta = 0;
+    recv(worker->fd_storage, &respuesta, sizeof(int), MSG_WAITALL);
+    return respuesta;
+}
+
+
+int worker_storage_truncate(t_worker* worker, const char* file, const char* tag, uint32_t new_size) {
+    if (!worker || worker->fd_storage <= 0) return -1;
+
+    // Crear paquete para enviar al Storage
+    t_paquete* paquete = crear_paquete(OP_TRUNCATE);
+
+    // Serializamos: <len_file><file><len_tag><tag><new_size>
+    int len_file = strlen(file);
+    int len_tag = strlen(tag);
+
+    agregar_a_paquete(paquete, &len_file, sizeof(int));
+    agregar_a_paquete(paquete, file, len_file);
+    agregar_a_paquete(paquete, &len_tag, sizeof(int));
+    agregar_a_paquete(paquete, tag, len_tag);
+    agregar_a_paquete(paquete, &new_size, sizeof(uint32_t));
+
+    enviar_paquete(paquete, worker->fd_storage);
+    destruir_paquete(paquete);
+
+    // Esperar respuesta del Storage (OK o ERROR)
+    int result = -1;
+    recv(worker->fd_storage, &result, sizeof(int), 0);
+
+    return result;
+}
+
+int storage_send_tag(int fd_storage, const char* file_src, const char* tag_src,
+                     const char* file_dst, const char* tag_dst) {
+    t_paquete* p = crear_paquete(OP_STORAGE_TAG);
+    agregar_a_paquete(p, (void*)file_src, strlen(file_src) + 1);
+    agregar_a_paquete(p, (void*)tag_src, strlen(tag_src) + 1);
+    agregar_a_paquete(p, (void*)file_dst, strlen(file_dst) + 1);
+    agregar_a_paquete(p, (void*)tag_dst, strlen(tag_dst) + 1);
+
+    enviar_paquete(p, fd_storage);
+    destruir_paquete(p);
+
+    int res;
+    if (recv(fd_storage, &res, sizeof(int), MSG_WAITALL) <= 0)
+        return -1;
+    return res;
+}
+
+int storage_send_commit(int fd_storage, const char* file, const char* tag) {
+    t_paquete* p = crear_paquete(OP_STORAGE_COMMIT);
+    agregar_a_paquete(p, (void*)file, strlen(file) + 1);
+    agregar_a_paquete(p, (void*)tag, strlen(tag) + 1);
+
+    enviar_paquete(p, fd_storage);
+    destruir_paquete(p);
+
+    int res;
+    if (recv(fd_storage, &res, sizeof(int), MSG_WAITALL) <= 0)
+        return -1;
+    return res;
+}
+
+int worker_storage_flush(t_worker* worker, const char* file, const char* tag) {
+    t_paquete* paquete = crear_paquete(OP_STORAGE_FLUSH);
+
+    agregar_a_paquete(paquete, file, strlen(file) + 1);
+    agregar_a_paquete(paquete, tag, strlen(tag) + 1);
+
+    enviar_paquete(paquete, worker->fd_storage);
+    destruir_paquete(paquete);
+
+    int res;
+    if (recv(worker->fd_storage, &res, sizeof(int), MSG_WAITALL) <= 0)
+        return -1;
+
+    return res;
+}
+
+int worker_storage_delete(t_worker* worker, const char* file, const char* tag) {
+    if (!worker || worker->fd_storage <= 0) return -1;
+
+    t_paquete* paquete = crear_paquete(OP_STORAGE_DELETE);
+    agregar_a_paquete(paquete, file, strlen(file) + 1);
+    agregar_a_paquete(paquete, tag, strlen(tag) + 1);
+    enviar_paquete(paquete, worker->fd_storage);
+    destruir_paquete(paquete);
+
+    int res = -1;
+    if (recv(worker->fd_storage, &res, sizeof(int), MSG_WAITALL) <= 0)
+        return -1;
+
+    return res;
 }

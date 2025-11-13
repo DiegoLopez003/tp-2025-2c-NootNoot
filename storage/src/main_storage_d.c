@@ -159,7 +159,7 @@ t_workerStorage *recibir_id_worker(int fd_cliente)
 
     int tam_super_block = atoi(super_block);
 
-    t_paquete *paquete = crear_paquete(HANDSHAKE);
+    t_paquete *paquete = crear_paquete(HANDSHAKE_WORKER);
 
     agregar_a_paquete(paquete, &tam_super_block, sizeof(int));
     agregar_a_paquete(paquete, &result_ok, sizeof(int));

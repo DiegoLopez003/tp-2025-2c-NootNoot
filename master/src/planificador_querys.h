@@ -7,6 +7,7 @@
 #include"conexiones_servidor.h"
 #include<deserealizacion_master.h>
 #include"main_master.h"
+#include<commons/temporal.h>
 
 extern t_config *config;
 
@@ -22,8 +23,9 @@ typedef struct{
     int id_query;
     int program_counter;
     t_estado_query estado_actual;
-    //t_list* querys;
     uint8_t prioridad;
+    int fd_socket;
+    t_temporal* temporizador;
 }t_propQuery;
 
 typedef struct{
@@ -31,19 +33,39 @@ typedef struct{
     bool libre;
     bool cerrada;
     int socket_cliente;
+    t_propQuery* query_en_ejecucion;
+    //t_motivo_desalojo *motivo;
 }t_worker_conectada;
+
+typedef enum{
+    DESCONEXION,
+    PRIORIDAD
+}t_motivo_desalojo;
+
+
+
 
 void *ciclo_planificador_corto_plazo();
 void iniciar_planificador_corto_plazo();
 void algoritmo_fifo();
 void algoritmo_prioridades();
-void pedido_desalojo();
 void ejecutar_en_worker(t_propQuery *query, t_worker_conectada* worker_libre);
-void cambiar_estado_query(t_propQuery *query, t_estado_query nuevo_estado);
+void ordernar_segun_prioridad();
+void pedido_desalojo(int fd_cliente);
+void asignar_query_a_worker();
+t_propQuery* cambiar_estado_query(t_propQuery *query, t_estado_query nuevo_estado);
+t_propQuery* enviar_a_exit(t_propQuery* query);
+t_propQuery *crear_query_para_ready(char *nombre, uint8_t prioridad, int fd_conexion);
+t_propQuery *buscar_query_por_id(t_list *lista, int idQ);
+t_worker_conectada *encontrar_worker_con_query(t_list *lista, int id_query);
+t_worker_conectada *encontrar_worker_por_id(t_list* lista, int id_worker);
 int algoritmo_a_int(char *desdeLaConfig);
-t_propQuery *crear_query_para_ready(char *nombre, uint8_t prioridad);
-bool esta_libre(void* elem);
-t_list *ordernar_segun_prioridad();
+bool comparar_prioridad(void *a, void *b);
+char* motivo_to_string(t_motivo_desalojo motivo);
+char* estado_a_string(t_estado_query estado);
+
+
+
 
 
 

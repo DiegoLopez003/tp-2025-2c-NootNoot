@@ -42,7 +42,7 @@ typedef struct {
 } t_instruccion;
 
 // carga instrucciones desde filepath, empezando desde start_pc (pc indicado por master)
-t_list* worker_instrucciones_cargar(const char* filepath, int start_pc, t_log* logger);
+t_list* worker_instrucciones_cargar(const char* path_query_construido, int start_pc, t_log* logger);
 
 // parsea una sola linea
 t_instruccion* worker_instruccion_parsear_linea(const char* linea, t_log* logger, int pc);
@@ -52,5 +52,13 @@ const char* worker_instruccion_nombre_sin_param(const t_instruccion* instr);
 
 void worker_instruccion_destroy(t_instruccion* instr);
 void worker_instrucciones_destroy_list(t_list* instrucciones);
+
+int worker_storage_send_create(t_worker* worker, const char* file, const char* tag);
+int worker_storage_truncate(t_worker* worker, const char* file, const char* tag, uint32_t new_size); 
+int storage_send_tag(int fd_storage, const char* file_src, const char* tag_src,
+                     const char* file_dst, const char* tag_dst);
+int storage_send_commit(int fd_storage, const char* file, const char* tag);
+int worker_storage_flush(t_worker* worker, const char* file, const char* tag); 
+int worker_storage_delete(t_worker* worker, const char* file, const char* tag);
 
 #endif

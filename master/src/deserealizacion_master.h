@@ -25,10 +25,9 @@ typedef struct{
 
 
 void crear_paquete_y_enviar_worker(int socket_cliente, t_buffer *buffer);
-//t_buffer *llenar_buffer_para_worker(t_paths *path);
-//int recibir_cod_op(int socket_query, int cod);
 int recibir_id_worker(int socket_worker);
-//int paquete_deserealizar_int(t_buffer* buffer);
+char* deserializar_string(void* stream, int* desplazamiento);
+int deserializar_int(void* stream, int* desplazamiento);
 
 t_paquete* recibir_paquete_completo(int socket_fd);
 t_handshakeWorker *recibir_paquete_handshake_worker(t_paquete* paquete);

@@ -35,6 +35,12 @@ t_worker* worker_create(const char* path_cfg, const char* id) {
              w->id, cfg->tam_memoria, w->block_size, cfg->retardo_memoria,
              cfg->algoritmo_reemplazo, cfg->path_scripts);
 
+    w->archivos = list_create();
+    pthread_mutex_init(&w->archivos_mutex, NULL);
+    w->solicitud_desalojo_pendiente = false;
+    w->pc_guardado_desalojo = -1;           // inicia PC (PC inválido)
+    pthread_mutex_init(&w->mutex_desalojo, NULL); // Inicia mutex
+
     return w;
 }
 
@@ -43,6 +49,7 @@ void worker_destroy(t_worker* w) {
     if (w->archivos) {
         list_destroy_and_destroy_elements(w->archivos, archivo_worker_destroy);
         pthread_mutex_destroy(&w->archivos_mutex);
+        pthread_mutex_destroy(&w->mutex_desalojo);
     }
     if (w->fd_master > 0) close(w->fd_master);
     if (w->fd_storage > 0) close(w->fd_storage);

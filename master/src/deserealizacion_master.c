@@ -1,21 +1,23 @@
 #include <deserealizacion_master.h>
 
-
-t_paquete* recibir_paquete_completo(int socket_fd)
+t_paquete *recibir_paquete_completo(int socket_fd)
 {
-    t_paquete* paquete = malloc(sizeof(t_paquete));
+    t_paquete *paquete = malloc(sizeof(t_paquete));
 
-    if (!paquete) return NULL;
+    if (!paquete)
+        return NULL;
 
     paquete->buffer = malloc(sizeof(t_buffer));
-    if (!paquete->buffer) {
+    if (!paquete->buffer)
+    {
         free(paquete);
         return NULL;
     }
-	
+
     // Código de la operación
     int bytes_recv = recv(socket_fd, &(paquete->codigo_operacion), sizeof(op_code), MSG_WAITALL);
-    if (bytes_recv <= 0) {
+    if (bytes_recv <= 0)
+    {
         free(paquete->buffer);
         free(paquete);
         return NULL;
@@ -23,29 +25,35 @@ t_paquete* recibir_paquete_completo(int socket_fd)
 
     // Tamaño del buffer
     bytes_recv = recv(socket_fd, &(paquete->buffer->size), sizeof(int), MSG_WAITALL);
-    if (bytes_recv <= 0) {
+    if (bytes_recv <= 0)
+    {
         free(paquete->buffer);
         free(paquete);
         return NULL;
     }
 
     // Contenido del buffer
-	if (paquete->buffer->size > 0) {
-		paquete->buffer->stream = malloc(paquete->buffer->size);
-		if (!paquete->buffer->stream) {
-			free(paquete->buffer);
-			free(paquete);
-			return NULL;
-		}
-		bytes_recv = recv(socket_fd, paquete->buffer->stream, paquete->buffer->size, MSG_WAITALL);
-		if (bytes_recv <= 0) {
-			eliminar_paquete(paquete);
-			return NULL;
-		}
-	} else {
-		paquete->buffer->stream = NULL;
-	}
-    
+    if (paquete->buffer->size > 0)
+    {
+        paquete->buffer->stream = malloc(paquete->buffer->size);
+        if (!paquete->buffer->stream)
+        {
+            free(paquete->buffer);
+            free(paquete);
+            return NULL;
+        }
+        bytes_recv = recv(socket_fd, paquete->buffer->stream, paquete->buffer->size, MSG_WAITALL);
+        if (bytes_recv <= 0)
+        {
+            eliminar_paquete(paquete);
+            return NULL;
+        }
+    }
+    else
+    {
+        paquete->buffer->stream = NULL;
+    }
+
     return paquete;
 }
 
@@ -77,7 +85,7 @@ void crear_paquete_y_enviar_worker(int socket_cliente, t_buffer *buffer) // se s
     free(paquete);
 }
 
-t_handshakeWorker *recibir_paquete_handshake_worker(t_paquete* paquete)
+t_handshakeWorker *recibir_paquete_handshake_worker(t_paquete *paquete)
 {
 
     t_handshakeWorker *paquete_worker = malloc(sizeof(t_handshakeWorker));
@@ -98,17 +106,17 @@ t_handshakeWorker *recibir_paquete_handshake_worker(t_paquete* paquete)
     return paquete_worker;
 }
 
-t_handshakeQuery *recibir_paquete_handshake_query(t_paquete* paquete)
+t_handshakeQuery *recibir_paquete_handshake_query(t_paquete *paquete)
 {
     t_handshakeQuery *paquete_query = malloc(sizeof(t_handshakeQuery));
 
     // Recibo la longitud y el texto del módulo
     memcpy(&(paquete_query->length_modulo), paquete->buffer->stream, sizeof(uint32_t));
     paquete->buffer->stream += sizeof(uint32_t);
-    
+
     paquete_query->modulo = malloc(paquete_query->length_modulo);
     memcpy(paquete_query->modulo, paquete->buffer->stream, paquete_query->length_modulo);
-    paquete->buffer->stream += paquete_query->length_modulo;  // CORREGIDO
+    paquete->buffer->stream += paquete_query->length_modulo; // CORREGIDO
 
     // Recibo el nombre del archivo Query
     memcpy(&(paquete_query->length_nombre_query), paquete->buffer->stream, sizeof(uint32_t));
@@ -116,10 +124,36 @@ t_handshakeQuery *recibir_paquete_handshake_query(t_paquete* paquete)
 
     paquete_query->nombre_query = malloc(paquete_query->length_nombre_query);
     memcpy(paquete_query->nombre_query, paquete->buffer->stream, paquete_query->length_nombre_query);
-    paquete->buffer->stream += paquete_query->length_nombre_query;  // CORREGIDO
+    paquete->buffer->stream += paquete_query->length_nombre_query; // CORREGIDO
 
     // Recibo la prioridad
     memcpy(&(paquete_query->prioridad), paquete->buffer->stream, sizeof(uint8_t));
 
     return paquete_query;
+}
+
+char *deserializar_string(void *stream, int *desplazamiento)
+{
+    int tamanio;
+    memcpy(&tamanio, stream + *desplazamiento, sizeof(int));
+    *desplazamiento += sizeof(int);
+
+    char *str = malloc(tamanio); // ya viene con \0 porque lo mandaste con strlen + 1
+    memcpy(str, stream + *desplazamiento, tamanio);
+    *desplazamiento += tamanio;
+
+    return str;
+}
+
+int deserializar_int(void *stream, int *desplazamiento)
+{
+    int tamanio;
+    memcpy(&tamanio, stream + *desplazamiento, sizeof(int));
+    *desplazamiento += sizeof(int);
+
+    int valor;
+    memcpy(&valor, stream + *desplazamiento, tamanio);
+    *desplazamiento += tamanio;
+
+    return valor;
 }
