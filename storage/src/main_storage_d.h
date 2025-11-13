@@ -30,15 +30,16 @@ typedef struct
     int socket_cliente;
 }t_workerStorage;
 
-typedef enum {
-    CREATE,
-    TRUNCATE,
-    WRITE,
-    READ,
-    TAG,
-    COMMIT,
-    DELETE,
-} t_tipo_operacion;
+//creo que no se usa
+// typedef enum {
+//     CREATE,
+//     TRUNCATE,
+//     WRITE,
+//     READ,
+//     TAG,
+//     COMMIT,
+//     DELETE,
+// } t_tipo_operacion;
 
 //void iterator(char* value)
 
