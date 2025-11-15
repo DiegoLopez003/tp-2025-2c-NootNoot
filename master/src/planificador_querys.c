@@ -95,51 +95,48 @@ void algoritmo_prioridades()
 
     t_worker_conectada *worker_encontrada = encontrar_worker_con_query(workers_conectados, query_en_exec->id_query);
 
-    if (worker_encontrada == NULL)
+    if (worker_encontrada)
     {
-        log_info(logger, "Se encontro un worker que ejecutar la query %d", query_en_exec->id_query);
+        log_info(logger, "Se encontro un worker que ejecuta la query %d", query_en_exec->id_query);
+        list_add(cola_querys_ready, query_candidato);
+
+        pedido_desalojo(worker_encontrada->socket_cliente);
+
+        log_info(logger, "Esperando respuesta del MODULO WORKER para el worker_id: %d", worker_encontrada->id_worker);
+
+        t_paquete *paquete_recibido = recibir_paquete_completo(worker_encontrada->socket_cliente);
+
+        if (paquete_recibido->codigo_operacion != OP_RESPUESTA_DESALOJO)
+        {
+            log_info(logger, "Hubo un error en el codigo de operacion recibido.");
+        }
+
+        int desplazamiento = 0;
+
+        int pc_encontrado = deserializar_int(paquete_recibido->buffer->stream, &desplazamiento);
+        // aca termina el proceso de recibir la respuesta del worker
+
+        worker_encontrada->query_en_ejecucion->program_counter = pc_encontrado;
+        cambiar_estado_query(query_candidato, EXEC);
+
+        list_add(querys_exec, query_candidato);
+
+        // cambio el estado del proceso que ESTABA EN EXEC
+
+        cambiar_estado_query(query_en_exec, READY);
+
+        list_add(cola_querys_ready, query_en_exec);
+
+        log_info(logger, "## Se desaloja la Query %d (%d) del Worker %d - Motivo: %s", query_en_exec->id_query, query_en_exec->prioridad, worker_encontrada->id_worker, motivo_to_string(PRIORIDAD));
+
+        worker_encontrada->query_en_ejecucion = query_candidato;
+
+        ejecutar_en_worker(query_candidato, worker_encontrada);
     }
     else
     {
-        log_info(logger, "No se encontro worker con la query %d", query_en_exec->id_query);
-
-        list_add(cola_querys_ready, query_candidato);
-
-        return;
+        log_warning(logger, "NO se encontro ningun worker con la query.");
     }
-
-    pedido_desalojo(worker_encontrada->socket_cliente);
-
-    log_info(logger, "Esperando respuesta del MODULO WORKER para el worker_id: %d", worker_encontrada->id_worker);
-
-    t_paquete *paquete_recibido = recibir_paquete_completo(worker_encontrada->socket_cliente);
-
-    if (paquete_recibido->codigo_operacion != OP_RESPUESTA_DESALOJO)
-    {
-        log_info(logger, "Hubo un error en el codigo de operacion recibido.");
-    }
-
-    int desplazamiento = 0;
-
-    int pc_encontrado = deserializar_int(paquete_recibido->buffer->stream, &desplazamiento);
-    // aca termina el proceso de recibir la respuesta del worker
-
-    worker_encontrada->query_en_ejecucion->program_counter = pc_encontrado;
-    cambiar_estado_query(query_candidato, EXEC);
-
-    list_add(querys_exec, query_candidato);
-
-    // cambio el estado del proceso que ESTABA EN EXEC
-
-    cambiar_estado_query(query_en_exec, READY);
-
-    list_add(cola_querys_ready, query_en_exec);
-
-    log_info(logger, "## Se desaloja la Query %d (%d) del Worker %d - Motivo: %s", query_en_exec->id_query, query_en_exec->prioridad, worker_encontrada->id_worker, motivo_to_string(PRIORIDAD));
-
-    worker_encontrada->query_en_ejecucion = query_candidato;
-
-    ejecutar_en_worker(query_candidato, worker_encontrada);
 }
 
 void asignar_query_a_worker()
@@ -147,13 +144,13 @@ void asignar_query_a_worker()
     bool disponible = false;
     t_worker_conectada *worker = NULL;
 
-    if (!list_is_empty(cola_querys_ready))
+    if (!list_is_empty(cola_querys_ready)) // si la cola de querys no esta vacia
     {
         pthread_mutex_lock(&mutex_worker);
         for (int i = 0; i < list_size(workers_conectados); i++)
         {
             worker = list_get(workers_conectados, i);
-            if (worker->libre)
+            if (worker->libre) // si el worker esta libre
             {
                 worker->libre = false;
                 disponible = true;
@@ -164,7 +161,7 @@ void asignar_query_a_worker()
         }
         pthread_mutex_unlock(&mutex_worker);
 
-        if (disponible)
+        if (disponible) // si el worker anterior esta disponible(si lo esta ya que se puso en true)
         {
             pthread_mutex_lock(&mutex_query);
             t_propQuery *query_ejecutar = list_get(cola_querys_ready, 0);
@@ -211,12 +208,13 @@ t_worker_conectada *encontrar_worker_con_query(t_list *lista, int id_query)
     return NULL;
 }
 
-t_worker_conectada *encontrar_worker_por_id(t_list* lista, int id_worker)
+t_worker_conectada *encontrar_worker_por_id(t_list *lista, int id_worker)
 {
-    for(int i = 0; i< list_size(lista); i++)
+    for (int i = 0; i < list_size(lista); i++)
     {
         t_worker_conectada *worker = list_get(lista, i);
-        if(worker != NULL && worker->id_worker == id_worker){
+        if (worker != NULL && worker->id_worker == id_worker)
+        {
             return worker;
         }
     }
@@ -272,15 +270,15 @@ t_propQuery *cambiar_estado_query(t_propQuery *query, t_estado_query nuevo_estad
 
 t_propQuery *buscar_query_por_id(t_list *lista, int idQ)
 {
-	for (int i = 0; i < list_size(lista); i++)
-	{
-		t_propQuery *query = list_get(lista, i);
-		if (query->id_query == idQ)
-		{
-			return query;
-		}
-	}
-	return NULL;
+    for (int i = 0; i < list_size(lista); i++)
+    {
+        t_propQuery *query = list_get(lista, i);
+        if (query->id_query == idQ)
+        {
+            return query;
+        }
+    }
+    return NULL;
 }
 
 t_propQuery *enviar_a_exit(t_propQuery *query)

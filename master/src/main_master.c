@@ -35,6 +35,7 @@ int main(int argc, char *argv[])
 	log_info(logger, "[MAIN_MASTER] Iniciando estructuras necesarias...");
 	iniciar_planificador_corto_plazo();
 
+	
 	sem_post(&sem_inicio_planificacion);
 	sem_wait(&avanzar);
 
@@ -45,6 +46,8 @@ void *iniciar_conexiones(void *socket_server)
 {
 
 	int socketServerDeHilo = *(int *)socket_server;
+	//log_info(logger, "Se inicio un cronometro de prueba en la funcion iniciar_conexiones()");
+	//t_temporal* tiempo_inicio_modulo = temporal_create();
 
 	// int result_ok = 0;
 	int result_error = -1;
@@ -67,8 +70,6 @@ void *iniciar_conexiones(void *socket_server)
 		case HANDSHAKE_WORKER:
 			t_handshakeWorker *paquete_handshake_worker = recibir_paquete_handshake_worker(paquete_handshake);
 			log_info(logger, "El tipo de cliente recibido es: %s", paquete_handshake_worker->modulo);
-			printf("Se recibio al cliente worker\n");
-
 
 			t_worker_conectada *worker = malloc(sizeof(t_worker_conectada));
 			worker->id_worker = atoi(paquete_handshake_worker->id_worker);
@@ -76,6 +77,10 @@ void *iniciar_conexiones(void *socket_server)
 			worker->cerrada = false;
 			worker->socket_cliente = socket_cliente;
 			worker->query_en_ejecucion = NULL;
+
+			//int tiempo_transcurrido = temporal_gettime(tiempo_inicio_modulo);
+			//log_info(logger, "El tiempo transcurrido hasta la creacion del worker es: %d", tiempo_transcurrido);
+
 
 			// bloqueo para que otros hilos no afecten la lista global
 			pthread_mutex_lock(&mutex_worker);
@@ -87,9 +92,9 @@ void *iniciar_conexiones(void *socket_server)
 			// Despierta al planificador (nuevo recurso disponible)
 			sem_post(&sem_hay_workers);
 
-			mostrar_lista(workers_conectados);
+			mostrar_lista_workers(workers_conectados);
 
-			log_info(logger, "## Se conecta el Worker %d - Cantidad total de Workers: %d", worker->id_worker, contador_workers);
+			log_info(logger, "## Se conecta el Worker %d - Cantidad total de Workers: %d, socket: [%d]", worker->id_worker, contador_workers, worker->socket_cliente);
 
 			pthread_create(&hilo_cliente, NULL, atender_worker, worker);
 			pthread_detach(hilo_cliente);
@@ -126,29 +131,16 @@ void *iniciar_conexiones(void *socket_server)
 	return NULL;
 }
 
-void mostrar_lista(t_list *workers_conectados)
-{
-	pthread_mutex_lock(&mutex_worker);
-	for (int i = 0; i < list_size(workers_conectados); i++)
-	{
-		t_worker_conectada *worker = list_get(workers_conectados, i);
-		log_info(logger, "Worker[%d] -> ID: %d | Libre: %d | Cerrada: %d | Socket: %d",
-				 i, worker->id_worker, worker->libre, worker->cerrada, worker->socket_cliente);
-	}
-	pthread_mutex_unlock(&mutex_worker);
-}
-
 void *atender_querys(void *query)
 {
 	t_propQuery *query_de_hilo = (t_propQuery *)query;
 
 	log_info(logger, "Se crea el hilo para la query de nombre: %s", query_de_hilo->nombre_query);
 	char buffer[64];
-	int respuesta_desconexion = recv(query_de_hilo->fd_socket, buffer, sizeof(buffer), MSG_WAITALL);
+	int respuesta_desconexion = recv(query_de_hilo->fd_socket, buffer, sizeof(buffer), 0);
 
 	if (respuesta_desconexion == 0)
 	{
-
 		t_propQuery *query_buscada = buscar_query_por_id(cola_querys_ready, query_de_hilo->id_query);
 
 		if (query_buscada) // si la query_buscada fue encontrada en la cola de ready's
@@ -164,62 +156,36 @@ void *atender_querys(void *query)
 		if (query_buscada)
 		{
 			liberar_worker(query_buscada->id_query);
+			printf("Estoy en el segundo if de query bucada, muestro la lista querys_exec antes de remover la query\n");
+			mostrar_lista_querys(querys_exec);
 			list_remove_element(querys_exec, query_buscada);
 			// finalizar_query_master(query_ejecutando); se agregara despues
+
 			log_info(logger, "## Se desconecta un Query Control. Se finaliza la Query %d con prioridad %d. Nivel multiprocesamiento %d", query_buscada->id_query, query_buscada->prioridad, contador_workers);
 		}
 	}
-
-	/*
-	log_info(logger, "Evaluando el tipo de algoritmo y posterior tiempo_aging");
-
-	if (strcmp(config_get_string_value(config, "ALGORITMO_PLANIFICACION"), "PRIORIDADES") == 0)
-	{
-		int tiempo_aging = config_get_int_value(config, "TIEMPO_AGING");
-
-		usleep(tiempo_aging * 1000);
-
-		t_propQuery *query_encontrada = buscar_query_por_id(cola_querys_ready, query_de_hilo->id_query);
-
-		if (query_encontrada != NULL)
-		{
-			log_info(logger, "La query %d sigue esperando en READY, aumentando prioridad...", query_de_hilo->id_query);
-			query_encontrada->prioridad--;
-		}
-	}
-*/
 	free(query_de_hilo);
 	return NULL;
-}
-
-void liberar_worker(int idQ)
-{
-
-	pthread_mutex_lock(&mutex_worker);
-	t_worker_conectada *worker_encontrada = encontrar_worker_con_query(workers_conectados, idQ);
-	if (worker_encontrada)
-	{
-		log_info(logger, "Se encontro el worker a liberar con id: %d", worker_encontrada->id_worker);
-		worker_encontrada->libre = true;
-		worker_encontrada->query_en_ejecucion = NULL;
-		contador_workers_libres++;
-		// NOTA: pedido_desalojo debería enviar al socket del worker para que libere recursos,
-		// pero la notificación al módulo query se debe hacer al socket de la query (si aplica).
-		pedido_desalojo(worker_encontrada->socket_cliente);
-	}
-	pthread_mutex_unlock(&mutex_worker);
 }
 
 void *atender_worker(void *args)
 {
 	t_worker_conectada *worker = (t_worker_conectada *)args;
-
+	printf("Estoy dentro de la funcion atender_workers!!!, ahora te imprimo por log el socket\n"); // llega bien
+	log_info(logger, "El socket mediante el cual se comunica el worker es: [%d]", worker->socket_cliente);
 	while (1)
 	{
+		printf("Estoy dentro del while(1) de anteder_workers, bucle bloqueado hasta esperar paquete\n"); // llega hasta aca el atender...
 		t_paquete *paquete = recibir_paquete_completo(worker->socket_cliente);
+
+		if (paquete != NULL)
+		{
+			log_info(logger, "No hubo error al recibir el paquete, se recibio algo"); // ni siquiera llega aca
+		}
 
 		if (!paquete)
 		{
+			printf("Estoy dentro del if en caso de que no se reciba el paquete\n");
 			// Buscamos el worker tomando mutex para evitar condiciones de carrera
 			pthread_mutex_lock(&mutex_worker);
 			t_worker_conectada *worker_encontrada = encontrar_worker_por_id(workers_conectados, worker->id_worker);
@@ -276,6 +242,7 @@ void *atender_worker(void *args)
 			// free(worker_encontrada);   <-- sólo si esa memoria no se usa en otro lugar y si fue malloc'd.
 			break;
 		}
+		printf("Voy a recibir el codigo de operacion de la respuesta desalojo\n");
 
 		switch (paquete->codigo_operacion)
 		{
@@ -283,7 +250,7 @@ void *atender_worker(void *args)
 			log_info(logger, "DEBAJO DE OP_RESPUESTA");
 			int desplazamiento = 0;
 			log_info(logger, "ARRIBA DEL DESEREALIZAR");
-			int valor_pc = deserializar_int(paquete->buffer->stream, &desplazamiento); //recibir_paquete_pc(paquete);
+			int valor_pc = deserializar_int(paquete->buffer->stream, &desplazamiento); // recibir_paquete_pc(paquete);
 			log_info(logger, "DEBAJO DEL DESEREALIZAR");
 
 			worker->query_en_ejecucion->program_counter = valor_pc;
@@ -300,17 +267,46 @@ void *atender_worker(void *args)
 	return NULL;
 }
 
-/*
-		switch (paquete->codigo_operacion)
-		{
-		case INSTR_READ:
-			log_info(logger, "Se recibio algo de lecturas del worker...");
-			//como almaceno las lecturas...???
+void mostrar_lista_workers(t_list *lista)
+{
+	pthread_mutex_lock(&mutex_worker);
+	for (int i = 0; i < list_size(lista); i++)
+	{
+		t_worker_conectada *worker = list_get(lista, i);
+		log_info(logger, "Worker[%d] -> ID: %d | Libre: %d | Cerrada: %d | Socket: %d",
+				 i, worker->id_worker, worker->libre, worker->cerrada, worker->socket_cliente);
+	}
+	pthread_mutex_unlock(&mutex_worker);
+}
 
-			break;
-		default:
-			log_warning(logger, "Código de operación desconocido para dispatch: %d", paquete->codigo_operacion);
-			break;
-		}
-		eliminar_paquete(paquete);
-		*/
+void mostrar_lista_querys(t_list *lista)
+{
+	pthread_mutex_lock(&mutex_query);
+	for (int i = 0; i < list_size(lista); i++)
+	{
+		t_propQuery *query = list_get(lista, i);
+		log_info(logger, "Query[%d] -> ID: %d | nombre_query: %s | Prioridad: %d | Socket: %d", i, query->id_query, query->nombre_query,
+				 query->prioridad, query->fd_socket);
+	}
+	pthread_mutex_unlock(&mutex_query);
+}
+
+void liberar_worker(int idQ)
+{
+	pthread_mutex_lock(&mutex_worker);
+	t_worker_conectada *worker_encontrada = encontrar_worker_con_query(workers_conectados, idQ);
+	if (worker_encontrada)
+	{
+		log_info(logger, "Se encontro el worker a liberar con id: %d", worker_encontrada->id_worker);
+
+		worker_encontrada->libre = true;
+		worker_encontrada->query_en_ejecucion = NULL;
+		contador_workers_libres++;
+		log_info(logger, "Master -> enviando pedido_desalojo al worker socket=%d (worker id=%d)", worker_encontrada->socket_cliente, worker_encontrada->id_worker);
+		pedido_desalojo(worker_encontrada->socket_cliente);
+		log_info(logger, "Master -> pedido_desalojo enviado (retorno).");
+		// NOTA: pedido_desalojo debería enviar al socket del worker para que libere recursos,
+		// pero la notificación al módulo query se debe hacer al socket de la query (si aplica).
+	}
+	pthread_mutex_unlock(&mutex_worker);
+}
