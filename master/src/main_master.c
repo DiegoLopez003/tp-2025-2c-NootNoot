@@ -5,6 +5,7 @@ t_config *config;
 
 int contador_workers_libres = 0;
 int contador_workers = 0;
+int tiempo_aging;
 
 int main(int argc, char *argv[])
 {
@@ -17,6 +18,13 @@ int main(int argc, char *argv[])
 	config = config_create(ruta_config);
 
 	char *puerto = config_get_string_value(config, "PUERTO_ESCUCHA");
+
+	tiempo_aging = config_get_int_value(config, "TIEMPO_AGING");
+
+	if (tiempo_aging == 0)
+	{
+		log_info(logger, "Planificador sin Aging (TIEMPO_AGING=0)");
+	}
 
 	int socket_server = iniciar_servidor(puerto);
 	int *socketParaHilo = malloc(sizeof(int));
@@ -35,7 +43,6 @@ int main(int argc, char *argv[])
 	log_info(logger, "[MAIN_MASTER] Iniciando estructuras necesarias...");
 	iniciar_planificador_corto_plazo();
 
-	
 	sem_post(&sem_inicio_planificacion);
 	sem_wait(&avanzar);
 
@@ -46,8 +53,8 @@ void *iniciar_conexiones(void *socket_server)
 {
 
 	int socketServerDeHilo = *(int *)socket_server;
-	//log_info(logger, "Se inicio un cronometro de prueba en la funcion iniciar_conexiones()");
-	//t_temporal* tiempo_inicio_modulo = temporal_create();
+	// log_info(logger, "Se inicio un cronometro de prueba en la funcion iniciar_conexiones()");
+	// t_temporal* tiempo_inicio_modulo = temporal_create();
 
 	// int result_ok = 0;
 	int result_error = -1;
@@ -78,9 +85,8 @@ void *iniciar_conexiones(void *socket_server)
 			worker->socket_cliente = socket_cliente;
 			worker->query_en_ejecucion = NULL;
 
-			//int tiempo_transcurrido = temporal_gettime(tiempo_inicio_modulo);
-			//log_info(logger, "El tiempo transcurrido hasta la creacion del worker es: %d", tiempo_transcurrido);
-
+			// int tiempo_transcurrido = temporal_gettime(tiempo_inicio_modulo);
+			// log_info(logger, "El tiempo transcurrido hasta la creacion del worker es: %d", tiempo_transcurrido);
 
 			// bloqueo para que otros hilos no afecten la lista global
 			pthread_mutex_lock(&mutex_worker);
@@ -145,6 +151,11 @@ void *atender_querys(void *query)
 
 		if (query_buscada) // si la query_buscada fue encontrada en la cola de ready's
 		{
+			if (query_buscada->temporizador != NULL)
+			{
+				temporal_destroy(query_buscada->temporizador);
+				query_buscada->temporizador = NULL;
+			}
 			enviar_a_exit(query_buscada);
 
 			log_info(logger, "## Se desconecta un Query Control. Se finaliza la Query %d con prioridad %d. Nivel multiprocesamiento %d", query_buscada->id_query, query_buscada->prioridad, contador_workers);

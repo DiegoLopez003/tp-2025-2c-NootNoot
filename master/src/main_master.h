@@ -13,6 +13,7 @@
 
 
 extern int contador_workers_libres;
+extern int tiempo_aging;
 
 void *atender_querys(void* query);
 void *atender_worker(void *args);

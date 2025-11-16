@@ -12,7 +12,7 @@ t_propQuery *crear_query_para_ready(char *nombre, uint8_t prioridad, int fd_cone
     query->estado_actual = READY;
     query->prioridad = prioridad;
     query->fd_socket = fd_conexion;
-    query->temporizador = NULL;
+    query->temporizador = temporal_create(); // inicia el cronometro
 
     return query;
 }
@@ -84,6 +84,7 @@ void algoritmo_fifo()
 void algoritmo_prioridades()
 {
 
+    aplicar_aging_a_cola_ready();
     ordernar_segun_prioridad();
     asignar_query_a_worker();
 
@@ -116,7 +117,8 @@ void algoritmo_prioridades()
         int pc_encontrado = deserializar_int(paquete_recibido->buffer->stream, &desplazamiento);
         // aca termina el proceso de recibir la respuesta del worker
 
-        worker_encontrada->query_en_ejecucion->program_counter = pc_encontrado;
+        // worker_encontrada->query_en_ejecucion->program_counter = pc_encontrado;
+        query_en_exec->program_counter = pc_encontrado;
         cambiar_estado_query(query_candidato, EXEC);
 
         list_add(querys_exec, query_candidato);
@@ -126,6 +128,8 @@ void algoritmo_prioridades()
         cambiar_estado_query(query_en_exec, READY);
 
         list_add(cola_querys_ready, query_en_exec);
+
+        query_en_exec->temporizador = temporal_create(); // Vuelve a empezar su tiempo en READY
 
         log_info(logger, "## Se desaloja la Query %d (%d) del Worker %d - Motivo: %s", query_en_exec->id_query, query_en_exec->prioridad, worker_encontrada->id_worker, motivo_to_string(PRIORIDAD));
 
@@ -167,6 +171,12 @@ void asignar_query_a_worker()
             t_propQuery *query_ejecutar = list_get(cola_querys_ready, 0);
             list_remove(cola_querys_ready, 0);
             pthread_mutex_unlock(&mutex_query);
+
+            if (query_ejecutar->temporizador != NULL)
+            {
+                temporal_destroy(query_ejecutar->temporizador);
+                query_ejecutar->temporizador = NULL;
+            }
 
             cambiar_estado_query(query_ejecutar, EXEC);
             list_add(querys_exec, query_ejecutar);
@@ -259,6 +269,48 @@ void ejecutar_en_worker(t_propQuery *query, t_worker_conectada *worker_libre)
     enviar_paquete(paquete, worker_libre->socket_cliente);
 
     eliminar_paquete(paquete);
+}
+
+void aplicar_aging_a_cola_ready()
+{
+    // No hacer nada si el Aging está deshabilitado
+    if (tiempo_aging == 0)
+    {
+        return;
+    }
+
+    // Proteger la lista y aplicar la función
+    pthread_mutex_lock(&mutex_query);
+    list_iterate(cola_querys_ready, aplicar_aging);
+    pthread_mutex_unlock(&mutex_query);
+}
+
+void aplicar_aging(void *elemento)
+{
+    t_propQuery *query = (t_propQuery *)elemento;
+
+    // Comprobar si el timer existe (buena práctica)
+    if (query->temporizador == NULL)
+        return;
+
+    // Obtener tiempo transcurrido
+    int tiempo_en_ready_ms = temporal_gettime(query->temporizador);
+
+    if (tiempo_en_ready_ms > tiempo_aging)
+    {
+        // Solo reducir la prioridad si es mayor que 0 (la más alta)
+        if (query->prioridad > 0)
+        {
+            uint8_t prioridad_anterior = query->prioridad;
+            query->prioridad--; // Se reduce el número, aumenta la prioridad
+
+            log_info(logger, "## %d Cambio de prioridad: %d -> %d",
+                     query->id_query, prioridad_anterior, query->prioridad);
+        }
+
+        // ¡Importante! Reiniciar el timer para el próximo ciclo de aging
+        temporal_resume(query->temporizador); //revisar esto ya que no se si reanuda el timer en cero o desde donde dejo.
+    }
 }
 
 t_propQuery *cambiar_estado_query(t_propQuery *query, t_estado_query nuevo_estado)

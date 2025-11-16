@@ -53,6 +53,8 @@ void ejecutar_en_worker(t_propQuery *query, t_worker_conectada* worker_libre);
 void ordernar_segun_prioridad();
 void pedido_desalojo(int fd_cliente);
 void asignar_query_a_worker();
+void aplicar_aging_a_cola_ready();
+void aplicar_aging(void *elemento);
 t_propQuery* cambiar_estado_query(t_propQuery *query, t_estado_query nuevo_estado);
 t_propQuery* enviar_a_exit(t_propQuery* query);
 t_propQuery *crear_query_para_ready(char *nombre, uint8_t prioridad, int fd_conexion);
