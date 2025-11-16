@@ -53,8 +53,8 @@ void *iniciar_conexiones(void *socket_server)
 {
 
 	int socketServerDeHilo = *(int *)socket_server;
-	// log_info(logger, "Se inicio un cronometro de prueba en la funcion iniciar_conexiones()");
-	// t_temporal* tiempo_inicio_modulo = temporal_create();
+	log_info(logger, "Se inicio un cronometro de prueba en la funcion iniciar_conexiones()");
+	t_temporal* tiempo_inicio_modulo = temporal_create();
 
 	// int result_ok = 0;
 	int result_error = -1;
@@ -85,8 +85,14 @@ void *iniciar_conexiones(void *socket_server)
 			worker->socket_cliente = socket_cliente;
 			worker->query_en_ejecucion = NULL;
 
-			// int tiempo_transcurrido = temporal_gettime(tiempo_inicio_modulo);
-			// log_info(logger, "El tiempo transcurrido hasta la creacion del worker es: %d", tiempo_transcurrido);
+			int tiempo_transcurrido = temporal_gettime(tiempo_inicio_modulo);
+			log_info(logger, "El tiempo transcurrido hasta la creacion del worker es: %d", tiempo_transcurrido);
+			printf("Ahora reanudo el timer");
+			temporal_resume(tiempo_inicio_modulo);
+			tiempo_transcurrido = temporal_gettime(tiempo_inicio_modulo);
+			log_info(logger, "Ahora el tiempo transcurrido es: %d", tiempo_transcurrido);
+
+
 
 			// bloqueo para que otros hilos no afecten la lista global
 			pthread_mutex_lock(&mutex_worker);

@@ -289,7 +289,7 @@ void aplicar_aging(void *elemento)
 {
     t_propQuery *query = (t_propQuery *)elemento;
 
-    // Comprobar si el timer existe (buena práctica)
+    // Comprobar si el timer existe
     if (query->temporizador == NULL)
         return;
 
@@ -298,7 +298,6 @@ void aplicar_aging(void *elemento)
 
     if (tiempo_en_ready_ms > tiempo_aging)
     {
-        // Solo reducir la prioridad si es mayor que 0 (la más alta)
         if (query->prioridad > 0)
         {
             uint8_t prioridad_anterior = query->prioridad;
@@ -307,9 +306,9 @@ void aplicar_aging(void *elemento)
             log_info(logger, "## %d Cambio de prioridad: %d -> %d",
                      query->id_query, prioridad_anterior, query->prioridad);
         }
-
-        // ¡Importante! Reiniciar el timer para el próximo ciclo de aging
-        temporal_resume(query->temporizador); //revisar esto ya que no se si reanuda el timer en cero o desde donde dejo.
+        log_info(logger, "Vuelvo a crear el temporizador para la query con id: %d", query->id_query);
+        temporal_destroy(query->temporizador);
+        query->temporizador = temporal_create();
     }
 }
 
