@@ -318,9 +318,33 @@ void *atender_worker_storage(void *args)
             free(tag);
             break;
         case OP_TRUNCATE:
-            log_info(logger, "##%d- File Truncado (No implementado)", query_id);
-            // mock inicial de respuesta
+            void* stream = paquete->buffer->stream;
+            int len_file;
+            memcpy(&len_file, stream, sizeof(int));
+            stream += sizeof(int);
+
+            char* file = malloc(len_file);
+            memcpy(file, stream, len_file);
+            stream += len_file;
+
+            int len_tag;
+            memcpy(&len_tag, stream, sizeof(int));
+            stream += sizeof(int);
+
+            char* tag = malloc(len_tag);
+            memcpy(tag, stream, len_tag);
+            stream += len_tag;
+
+            uint32_t nuevo_tamanio;
+            memcpy(&nuevo_tamanio, stream, sizeof(uint32_t));
+
+            respuesta = op_truncar(file, tag, nuevo_tamanio, query_id);
+
             send(socket, &respuesta, sizeof(int), 0);
+
+            free(file);
+            free(tag);
+            log_info(logger, "##%d- File Truncado (No implementado)", query_id);
             break;
         case OP_STORAGE_WRITE:
             log_info(logger, "##%d- Bloque Lógico Escrito (No implementado)", query_id);
