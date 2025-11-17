@@ -253,7 +253,14 @@ int op_truncar_file_tag(cont char* file, cont char* tag, uint32_t nuevo_tam, int
                 }
             }
 
-            
+            if(resultado == 0){
+                t_list* bloques_actualizados = list_create();
+                for(int i=0; i<bloques_nuevos_necesarios; i++){
+                    if(i<list_size(bloques_fisicos_actuales)){
+                        list_add(bloques_actualizados, list_get(bloques_fisicos_actuales,i));
+                    }
+                }
+            }
 
 
     return 0;
