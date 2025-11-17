@@ -81,6 +81,13 @@ bool bloque_fisico_tiene_otras_refs(const char* bloque_fisico_nombre, const char
 
         char* nombre_file = entry_file->d_name;
         if (strcmp(nombre_file, file_actual) == 0) continue;
+
+        char* ruta_file = string_from_format("%s/%s", ruta_files, nombre_file);
+        DIR* dir_tags = opendir(ruta_file);
+        if(!dir_tags){
+            free(ruta_file);
+            continue;
+        }
     }
     return false;
 }
