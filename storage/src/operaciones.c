@@ -1,7 +1,10 @@
 #include "operaciones.h"
+#include "bitmap.h"
 
 extern t_log* logger;
 extern char* punto_montaje_global;
+extern t_bitmap* bitmap_global;
+extern int block_size_global;
 
 bool bloque_fisico_tiene_otras_refs(const char* bloque_fisico_nombre, const char* file_actual, const char* tag_actual);
 
@@ -185,7 +188,9 @@ int op_truncar_file_tag(cont char* file, cont char* tag, uint32_t nuevo_tam, int
             free(bloques_copia);
         }
     }
-    
+    uint32_t bloques_actuales_necesarios = (tam_actual + block_size_global - 1) / block_size_global;
+    uint32_t bloques_nuevos_necesarios = (nuevo_tam + block_size_global - 1) / block_size_global;
+
     return 0;
 }
 
