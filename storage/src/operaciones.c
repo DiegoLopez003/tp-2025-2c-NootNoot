@@ -95,6 +95,18 @@ bool bloque_fisico_tiene_otras_refs(const char* bloque_fisico_nombre, const char
         
             char* ruta_tag = string_from_format("%s/%s", ruta_file, entry_tag->d_name);
             char* ruta_logical_blocks = string_from_format("%s/logical_blocks", ruta_tag);
+
+            DIR* dir_log_blocks = opendir(ruta_logical_blocks);
+            if(dir_log_blocks){
+                struct dirent* entry_log_block;
+                while((entry_log_block = readdir(dir_log_blocks)) != NULL && !encontrado_otro){
+                    if(strcmp(entry_log_block->d_name, ".") == 0 || strcmp(entry_log_block->d_name, "..") == 0) continue;
+                }
+
+                closedir(dir_log_blocks);
+            }
+            free(ruta_tag);
+            free(ruta_logical_blocks);
         }
 
         closedir(dir_tags);
