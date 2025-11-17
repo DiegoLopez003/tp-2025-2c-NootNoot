@@ -3,6 +3,8 @@
 extern t_log* logger;
 extern char* punto_montaje_global;
 
+bool bloque_fisico_tiene_otras_refs(const char* bloque_fisico_nombre, const char* file_actual, const char* tag_actual);
+
 int op_crear_file_tag(const char* file, const char* tag, int query_id){
     if(!file || !tag || query_id < 0){
         log_error(logger, "##%d - CREATE: Parámetros inválidos", query_id);
@@ -61,6 +63,10 @@ int op_crear_file_tag(const char* file, const char* tag, int query_id){
     free(ruta_logical);
     free(ruta_meta);
     return 0;
+}
+
+bool bloque_fisico_tiene_otras_refs(const char* bloque_fisico_nombre, const char* file_actual, const char* tag_actual){
+    return false;
 }
 
 /*
