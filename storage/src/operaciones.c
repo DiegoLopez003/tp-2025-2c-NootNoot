@@ -166,6 +166,11 @@ int op_truncar_file_tag(cont char* file, cont char* tag, uint32_t nuevo_tam, int
         free(ruta_meta);
         return -1;
     }
+
+    uint32_t tam_actual = config_get_int_value(metadata, "TAMAÑO");
+    char* bloques_str = config_get_string_value(metadata, "BLOCKS");
+
+    
     return 0;
 }
 
