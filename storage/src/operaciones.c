@@ -218,8 +218,28 @@ int op_truncar_file_tag(cont char* file, cont char* tag, uint32_t nuevo_tam, int
                free(ruta_bloque_logico);
                free(ruta_bloque_fisico_0);
         }
+        
     }
+    else if(bloques_nuevos_necesarios < bloques_actuales_necesarios){
+                log_info(logger, "##%d - TRUNCATE: Achicando%s:%s de %u bloques a %u bloques", query_id, file, tag, bloques_actuales_necesarios, bloques_nuevos_necesarios);
+                for(int i = 0; bloques_actuales_necesarios - 1; i>= (int)bloques_nuevos_necesarios; i--){
+                    if(i< list_size(bloques_fisicos_actuales)){
+                        int bloque_fisico_a_liberar = (int)(intptr_t)list_get(bloques_fisicos_actuales,i);
 
+                        char* nombre_bloque_logico = string_from_format("%06d.dat", i);
+                        char* ruta_bloque_logico = string_from_format("%s/%s", ruta_logical_blocks_dir, nombre_bloque_logico);
+
+                        if (unlink(ruta_bloque_logico) == -1){
+                            log_error(logger, "##%d - TRUNCATE: Error eliminando hard link del bloque lógico %d de %s:%s - %s", query_id, i, file, tag, strerror(errno));
+                        }
+                        else {
+                            log_info(logger, "##%d - %s:%s Se eliminóel hard link del bloque lógico %d al bloque físico %d", query_id, file, tag, i, bloque_fisico_a_liberar);
+                        }
+                        free(nombre_bloque_logico);
+                        free(ruta_bloque_logico);
+                    }
+                }
+            }
 
 
     return 0;
