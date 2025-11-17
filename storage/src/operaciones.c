@@ -196,7 +196,16 @@ int op_truncar_file_tag(cont char* file, cont char* tag, uint32_t nuevo_tam, int
 
     if (bloques_nuevos_necesarios > bloques_actuales_necesarios){
         log_info(logger, "##%d - TRUNCATE: Agregando %s:%s de %u bloques a %u bloques", query_id,file, tag, bloques_actuales_necesarios, bloques_nuevos_necesarios);
+        
+        for (int i =0; bloques_actuales_necesarios; i < bloques_nuevos_necesarios; i++){
+               char* nombre_bloque_logico = string_from_format("%06d.dat",i);
+               char* ruta_bloque_logico = string_from_format("%s/%s",ruta_logical_blocks_dir, nombre_bloque_logico);
+               char* ruta_bloque_fisico_0 = string_from_format("$s/physical_blocs/block%04.dat", punto_montaje_global,0);
+               
+        }
     }
+
+
 
     return 0;
 }
