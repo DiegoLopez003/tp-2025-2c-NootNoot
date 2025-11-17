@@ -88,6 +88,14 @@ bool bloque_fisico_tiene_otras_refs(const char* bloque_fisico_nombre, const char
             free(ruta_file);
             continue;
         }
+
+        struct dirent* entry_tag;
+        while((entry_tag = readdir(dir_tags)) != NULL && !encontrado_otro){
+            if(strcmp(entry_tag->d_name, ".") == 0 || strcmp(entry_tag->d_name, "..") == 0) continue;
+        }
+
+        closedir(dir_tags);
+        free(ruta_file);
     }
     free(ruta_files);
     closedir(dir_files);
