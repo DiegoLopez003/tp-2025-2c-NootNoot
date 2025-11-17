@@ -101,6 +101,22 @@ bool bloque_fisico_tiene_otras_refs(const char* bloque_fisico_nombre, const char
                 struct dirent* entry_log_block;
                 while((entry_log_block = readdir(dir_log_blocks)) != NULL && !encontrado_otro){
                     if(strcmp(entry_log_block->d_name, ".") == 0 || strcmp(entry_log_block->d_name, "..") == 0) continue;
+
+                    ruta_hard_link_interno = string_from_format("%s/%s", ruta_logical_blocks, entry_log_block->d_name);
+                    struct stat stat_hard_link;
+                    if(stat(ruta_hard_link_interno, &stat_hard_link) == 0){
+                        char* nombre_bloque_real = basename(ruta_hard_link_interno);
+                        char* nombre_bloque_real_copia = strdup(nombre_bloque_real);
+                        
+                        if(nombre_bloque_real_copia && strcmp(nombre_bloque_real_copia, bloque_fisico_nombre) == 0){
+                            encontrado_otro = true;
+                            log_debug(logger, "Bloque %s encontrado en otro File:Tag: %s:%s", bloque_fisico_nombre, nombre_file, entry_tag->d_name);
+                        }
+
+                        if(nombre_bloque_real_copia) free(nombre_bloque_real_copia);
+
+                    }
+                    free(ruta_hard_link_interno);
                 }
 
                 closedir(dir_log_blocks);
