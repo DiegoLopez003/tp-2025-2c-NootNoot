@@ -55,6 +55,8 @@ void pedido_desalojo(int fd_cliente);
 void asignar_query_a_worker();
 void aplicar_aging_a_cola_ready();
 void aplicar_aging(void *elemento);
+void desconexion_worker(t_worker_conectada* worker);
+void paquete_worker(t_worker_conectada *worker, t_paquete *paquete);
 t_propQuery* cambiar_estado_query(t_propQuery *query, t_estado_query nuevo_estado);
 t_propQuery* enviar_a_exit(t_propQuery* query);
 t_propQuery *crear_query_para_ready(char *nombre, uint8_t prioridad, int fd_conexion);

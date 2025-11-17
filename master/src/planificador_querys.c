@@ -1,7 +1,5 @@
 #include <planificador_querys.h>
 
-
-
 static int siguiente_id = 0;
 
 t_propQuery *crear_query_para_ready(char *nombre, uint8_t prioridad, int fd_conexion) // se podria dejar en otro archivo o en main_master
@@ -23,7 +21,7 @@ t_propQuery *buscar_y_remover_query(int query_id)
 {
     bool _es_la_query(void *elem)
     {
-        t_propQuery* candidato = (t_propQuery*)elem;
+        t_propQuery *candidato = (t_propQuery *)elem;
         return candidato->id_query == query_id;
     };
     t_propQuery *query_encontrada = NULL;
@@ -381,5 +379,93 @@ char *estado_a_string(t_estado_query estado)
         return "EXIT";
     default:
         return "DESCONOCIDO";
+    }
+}
+
+void paquete_worker(t_worker_conectada *worker, t_paquete *paquete)
+{
+    t_propQuery *query_asociada = worker->query_en_ejecucion;
+
+    switch (paquete->codigo_operacion)
+    {
+    case OP_RESPUESTA_DESALOJO:
+        log_info(logger, "Recibiendo respuesta de desalojo del Worker %d...", worker->id_worker);
+        int desplazamiento = 0;
+        int valor_pc = deserializar_int(paquete->buffer->stream, &desplazamiento);
+
+        if (query_asociada)
+        {
+            query_asociada->program_counter = valor_pc;
+            log_info(logger, "Se recibió el contexto del Worker %d. Query %d guardó PC: %d", worker->id_worker, query_asociada->id_query, valor_pc);
+        }
+        break;
+
+    case OP_RESULTADO_LECTURA:
+        if (query_asociada)
+        {
+            log_info(logger, "## Se envía un mensaje de lectura de la Query %d en el Worker %d al Query Control", query_asociada->id_query, worker->id_worker); // [cite: 164]
+
+            t_paquete *paquete_para_qc = crear_paquete(OP_IMPRIMIR_LECTURA);
+
+            agregar_a_paquete(paquete_para_qc, paquete->buffer->stream, paquete->buffer->size);
+
+            enviar_paquete(paquete_para_qc, query_asociada->fd_socket);
+
+            eliminar_paquete(paquete_para_qc);
+        }
+        break;
+
+    default:
+        log_warning(logger, "Código de operación %d desconocido recibido del Worker %d", paquete->codigo_operacion, worker->id_worker);
+        break;
+    }
+}
+
+void desconexion_worker(t_worker_conectada *worker)
+{
+    log_warning(logger, "Iniciando desconexión del Worker %d (Socket %d)", worker->id_worker, worker->socket_cliente);
+
+    pthread_mutex_lock(&mutex_worker);
+
+    // buscamos y removemos de la lista.
+    t_worker_conectada *worker_encontrada = encontrar_worker_por_id(workers_conectados, worker->id_worker);
+
+    if (!worker_encontrada)
+    {
+        log_error(logger, "Error: Worker %d se desconectó, pero no estaba en la lista.", worker->id_worker);
+        pthread_mutex_unlock(&mutex_worker);
+        return;
+    }
+
+    // guardo la query y la sac de la lista
+    t_propQuery *query_afectada = worker_encontrada->query_en_ejecucion;
+    list_remove_element(workers_conectados, worker_encontrada);
+    contador_workers--;
+
+    // decremento porque hay un worker menos
+    //sem_wait(&sem_hay_workers);
+
+    pthread_mutex_unlock(&mutex_worker);
+
+    if (query_afectada)
+    {
+        log_error(logger, "## Se desconecta el Worker %d - Se finaliza la Query %d - Cantidad total de Workers: %d",
+                  worker->id_worker, query_afectada->id_query, contador_workers);
+
+        // Notificamos al Query Control que su query falló (Lógica de tu main_master.c [cite: 188-199])
+        t_paquete *paquete_fin = crear_paquete(FIN_QUERY);
+        char *motivo_fin_query = motivo_to_string(DESCONEXION);
+        uint32_t len_motivo_fin_query = strlen(motivo_fin_query);
+
+        agregar_a_paquete(paquete_fin, &len_motivo_fin_query, sizeof(uint32_t));
+        agregar_a_paquete(paquete_fin, (void *)motivo_fin_query, len_motivo_fin_query);
+
+        enviar_paquete(paquete_fin, query_afectada->fd_socket);
+        eliminar_paquete(paquete_fin);
+    }
+    else
+    {
+        log_info(logger, "Se desconecta el Worker %d (estaba libre) - Cantidad total de Workers: %d",
+                 worker->id_worker, contador_workers);
     }
 }
