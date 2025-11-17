@@ -148,8 +148,24 @@ int op_truncar_file_tag(cont char* file, cont char* tag, uint32_t nuevo_tam, int
         free(ruta_tag_dir);
         return -1;
     }
-
     free(ruta_tag_dir);
+    
+    char *ruta_meta = string_from_format("%s/files/%s/%s/metadata.config", punto_montaje_global, file, tag);
+    t_config* metadata = config_create(ruta_meta);
+    if(!metadata)[
+        log_error(logger, "##%d - TRUNCATE: No se pudo leer metadata.config de %s:%s", query_id, file, tag);
+        free(ruta_meta);
+        return -1;
+    ]
+
+
+    char* estado_str = config_get_string_value(metadata, "ESTADO");
+    if(estado_str && strcmp(estado_str, "COMMITED") == 0){
+        log_error(logger, "##%d - TRUNCATE: File:Tag %s:%s está en estado COMMITED, no se puede truncar", query_id, file, tag);
+        config_destroy(metadata);
+        free(ruta_meta);
+        return -1;
+    }
     return 0;
 }
 
