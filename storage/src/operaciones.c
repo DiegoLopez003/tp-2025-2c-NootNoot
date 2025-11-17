@@ -73,6 +73,15 @@ bool bloque_fisico_tiene_otras_refs(const char* bloque_fisico_nombre, const char
             return false;
         }
     }
+
+    struct dirent* entry_file;
+    bool encontrado_otro = false;
+    while((entry_file = readdir(dir_files)) != NULL && !encontrado_otro){
+        if(strcmp(entry_file->d_name, ".") == 0 || strcmp(entry_file->d_name, "..") == 0) continue;
+
+        char* nombre_file = entry_file->d_name;
+        if (strcmp(nombre_file, file_actual) == 0) continue;
+    }
     return false;
 }
 
