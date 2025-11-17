@@ -210,6 +210,13 @@ int op_truncar_file_tag(cont char* file, cont char* tag, uint32_t nuevo_tam, int
                 free(ruta_bloque_fisico_0);
                 break;
                }
+               else{
+                log_info(logger, "##%d - %s:%s Se agrego el hard link del bloque lógico %d al bloque físico %d", query_id, file, tag, i, 0);
+               }
+               list_add(bloques_fisicos_actuales, (void*)0);
+               free(nombre_bloque_logico);
+               free(ruta_bloque_logico);
+               free(ruta_bloque_fisico_0);
         }
     }
 
