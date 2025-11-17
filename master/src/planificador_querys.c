@@ -1,5 +1,7 @@
 #include <planificador_querys.h>
 
+
+
 static int siguiente_id = 0;
 
 t_propQuery *crear_query_para_ready(char *nombre, uint8_t prioridad, int fd_conexion) // se podria dejar en otro archivo o en main_master
@@ -15,6 +17,33 @@ t_propQuery *crear_query_para_ready(char *nombre, uint8_t prioridad, int fd_cone
     query->temporizador = temporal_create(); // inicia el cronometro
 
     return query;
+}
+
+t_propQuery *buscar_y_remover_query(int query_id)
+{
+    bool _es_la_query(void *elem)
+    {
+        t_propQuery* candidato = (t_propQuery*)elem;
+        return candidato->id_query == query_id;
+    };
+    t_propQuery *query_encontrada = NULL;
+
+    // busco en la cola de querys
+    pthread_mutex_lock(&mutex_query);
+    query_encontrada = (t_propQuery *)list_remove_by_condition(cola_querys_ready, _es_la_query);
+    pthread_mutex_unlock(&mutex_query);
+
+    if (query_encontrada)
+    {
+        return query_encontrada;
+    }
+
+    // Si no esta en la cola de ready, busco en la de exec
+    pthread_mutex_lock(&mutex_exec);
+    query_encontrada = (t_propQuery *)list_remove_by_condition(querys_exec, _es_la_query);
+    pthread_mutex_unlock(&mutex_exec);
+
+    return query_encontrada;
 }
 
 void iniciar_planificador_corto_plazo()

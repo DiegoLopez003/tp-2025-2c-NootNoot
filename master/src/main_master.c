@@ -53,8 +53,6 @@ void *iniciar_conexiones(void *socket_server)
 {
 
 	int socketServerDeHilo = *(int *)socket_server;
-	log_info(logger, "Se inicio un cronometro de prueba en la funcion iniciar_conexiones()");
-	t_temporal* tiempo_inicio_modulo = temporal_create();
 
 	// int result_ok = 0;
 	int result_error = -1;
@@ -84,15 +82,6 @@ void *iniciar_conexiones(void *socket_server)
 			worker->cerrada = false;
 			worker->socket_cliente = socket_cliente;
 			worker->query_en_ejecucion = NULL;
-
-			int tiempo_transcurrido = temporal_gettime(tiempo_inicio_modulo);
-			log_info(logger, "El tiempo transcurrido hasta la creacion del worker es: %d", tiempo_transcurrido);
-			printf("Ahora reanudo el timer");
-			temporal_resume(tiempo_inicio_modulo);
-			tiempo_transcurrido = temporal_gettime(tiempo_inicio_modulo);
-			log_info(logger, "Ahora el tiempo transcurrido es: %d", tiempo_transcurrido);
-
-
 
 			// bloqueo para que otros hilos no afecten la lista global
 			pthread_mutex_lock(&mutex_worker);
@@ -146,6 +135,71 @@ void *iniciar_conexiones(void *socket_server)
 void *atender_querys(void *query)
 {
 	t_propQuery *query_de_hilo = (t_propQuery *)query;
+	int query_id = query_de_hilo->id_query;
+	int query_socket = query_de_hilo->fd_socket;
+
+	free(query_de_hilo);
+
+	log_info(logger, "Se crea el hilo para la query con id: %d", query_id);
+	char buffer[64];
+	int respuesta_desconexion = recv(query_de_hilo->fd_socket, buffer, sizeof(buffer), 0);
+
+	if (respuesta_desconexion == 0)
+	{
+		log_warning(logger, "Query Control (Socket %d) se ha desconectado. Cancelando Query ID %d...", query_socket, query_id);
+
+		t_propQuery *query_cancelada = buscar_y_remover_query(query_id);
+
+		if (query_cancelada)
+		{
+
+			t_estado_query estado_anterior = query_cancelada->estado_actual;
+
+			// La movemos a la cola de EXIT
+			enviar_a_exit(query_cancelada); //
+
+			// Log unificado
+			log_info(logger, "## Se desconecta un Query Control. Se finaliza la Query %d (estaba en %s) con prioridad %d. Nivel multiprocesamiento %d",
+					 query_cancelada->id_query,
+					 estado_a_string(estado_anterior), //
+					 query_cancelada->prioridad,
+					 contador_workers);
+
+			switch (estado_anterior)
+			{
+			case READY:
+				// si estaba en ready destruimos su temporizador.
+				if (query_cancelada->temporizador != NULL)
+				{
+					temporal_destroy(query_cancelada->temporizador);
+					query_cancelada->temporizador = NULL;
+				}
+				break;
+
+			case EXEC:
+				// si estaba en EXEC avisamos al worker que desaloje
+				liberar_worker(query_cancelada->id_query);
+				break;
+			case EXIT:
+				break;
+			}
+			close(query_cancelada->fd_socket);
+		}
+		else
+		{
+			log_warning(logger, "Query ID %d se desconectó, pero no se encontró en READY o EXEC (probablemente ya había finalizado).", query_id);
+			close(query_socket); // Cerramos el socket que estábamos escuchando
+		}
+	}
+	
+	return NULL;
+}
+
+/*
+
+void *atender_querys(void *query)
+{
+	t_propQuery *query_de_hilo = (t_propQuery *)query;
 
 	log_info(logger, "Se crea el hilo para la query de nombre: %s", query_de_hilo->nombre_query);
 	char buffer[64];
@@ -184,6 +238,8 @@ void *atender_querys(void *query)
 	free(query_de_hilo);
 	return NULL;
 }
+
+*/
 
 void *atender_worker(void *args)
 {

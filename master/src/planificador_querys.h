@@ -59,6 +59,7 @@ t_propQuery* cambiar_estado_query(t_propQuery *query, t_estado_query nuevo_estad
 t_propQuery* enviar_a_exit(t_propQuery* query);
 t_propQuery *crear_query_para_ready(char *nombre, uint8_t prioridad, int fd_conexion);
 t_propQuery *buscar_query_por_id(t_list *lista, int idQ);
+t_propQuery *buscar_y_remover_query(int query_id);
 t_worker_conectada *encontrar_worker_con_query(t_list *lista, int id_query);
 t_worker_conectada *encontrar_worker_por_id(t_list* lista, int id_worker);
 int algoritmo_a_int(char *desdeLaConfig);
