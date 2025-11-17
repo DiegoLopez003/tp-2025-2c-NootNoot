@@ -262,6 +262,16 @@ int op_truncar_file_tag(cont char* file, cont char* tag, uint32_t nuevo_tam, int
                 }
             }
 
+            char* bloques_str_nueva = string_new();
+            string_append(&bloques_str_nueva, '[');
+            for(int i = 0; i< list_size(bloques_fisicos_actuales); i++){
+                if(i>0) string_append(&bloques_str_nueva, ',');
+                char* num_str = string_itoa((int)(intptr_t)list_get(bloques_fisicos_actuales,i));
+                string_append(&bloques_str_nueva, num_str);
+                free(num_str);
+            }
+            string_append(&bloques_str_nueva, ']');
+
 
     return 0;
 }
