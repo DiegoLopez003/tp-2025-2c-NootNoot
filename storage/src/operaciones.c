@@ -66,6 +66,13 @@ int op_crear_file_tag(const char* file, const char* tag, int query_id){
 }
 
 bool bloque_fisico_tiene_otras_refs(const char* bloque_fisico_nombre, const char* file_actual, const char* tag_actual){
+    char* ruta_files = string_from_format("%s/files", punto_montaje_global);
+    DIR* dir_files = opendir(ruta_files);
+    if(!dir_files){
+        free(ruta_files){
+            return false;
+        }
+    }
     return false;
 }
 
