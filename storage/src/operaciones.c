@@ -1,5 +1,6 @@
 #include "operaciones.h"
 #include "bitmap.h"
+#include <libgen.h>
 
 extern t_log* logger;
 extern char* punto_montaje_global;
@@ -72,9 +73,8 @@ bool bloque_fisico_tiene_otras_refs(const char* bloque_fisico_nombre, const char
     char* ruta_files = string_from_format("%s/files", punto_montaje_global);
     DIR* dir_files = opendir(ruta_files);
     if(!dir_files){
-        free(ruta_files){
-            return false;
-        }
+        free(ruta_files);
+        return false;
     }
 
     struct dirent* entry_file;
@@ -105,7 +105,7 @@ bool bloque_fisico_tiene_otras_refs(const char* bloque_fisico_nombre, const char
                 while((entry_log_block = readdir(dir_log_blocks)) != NULL && !encontrado_otro){
                     if(strcmp(entry_log_block->d_name, ".") == 0 || strcmp(entry_log_block->d_name, "..") == 0) continue;
 
-                    ruta_hard_link_interno = string_from_format("%s/%s", ruta_logical_blocks, entry_log_block->d_name);
+                    char* ruta_hard_link_interno = string_from_format("%s/%s", ruta_logical_blocks, entry_log_block->d_name);
                     struct stat stat_hard_link;
                     if(stat(ruta_hard_link_interno, &stat_hard_link) == 0){
                         char* nombre_bloque_real = basename(ruta_hard_link_interno);
@@ -136,7 +136,7 @@ bool bloque_fisico_tiene_otras_refs(const char* bloque_fisico_nombre, const char
     return false;
 }
 
-int op_truncar_file_tag(cont char* file, cont char* tag, uint32_t nuevo_tam, int query_id){
+int op_truncar_file_tag(const char* file, const char* tag, uint32_t nuevo_tam, int query_id){
     log_info(logger, "##%d - Iniciando TRUNCATE para %s:%s a tamaño %u", query_id, file,tag, nuevo_tam);
 
     if(!file || !tag || query_id < 0){
@@ -155,11 +155,11 @@ int op_truncar_file_tag(cont char* file, cont char* tag, uint32_t nuevo_tam, int
     
     char *ruta_meta = string_from_format("%s/files/%s/%s/metadata.config", punto_montaje_global, file, tag);
     t_config* metadata = config_create(ruta_meta);
-    if(!metadata)[
+    if(!metadata){
         log_error(logger, "##%d - TRUNCATE: No se pudo leer metadata.config de %s:%s", query_id, file, tag);
         free(ruta_meta);
         return -1;
-    ]
+    }
 
 
     char* estado_str = config_get_string_value(metadata, "ESTADO");
@@ -180,7 +180,7 @@ int op_truncar_file_tag(cont char* file, cont char* tag, uint32_t nuevo_tam, int
             bloques_copia[strlen(bloques_copia) -1] = '0';
             char** bloques_array = string_split(bloques_copia, ",");
             for(int i = 0; bloques_array[i] != NULL; i++){
-                int num_bloque = atoi(string_trim(bloques_array[i]));
+                int num_bloque = atoi(bloques_array[i]);
                 list_add(bloques_fisicos_actuales, (void*)(intptr_t)num_bloque);
             }
             string_iterate_lines(bloques_array, (void*)free);
@@ -197,10 +197,10 @@ int op_truncar_file_tag(cont char* file, cont char* tag, uint32_t nuevo_tam, int
     if (bloques_nuevos_necesarios > bloques_actuales_necesarios){
         log_info(logger, "##%d - TRUNCATE: Agregando %s:%s de %u bloques a %u bloques", query_id,file, tag, bloques_actuales_necesarios, bloques_nuevos_necesarios);
         
-        for (int i =0; bloques_actuales_necesarios; i < bloques_nuevos_necesarios; i++){
+        for (int i = bloques_actuales_necesarios; i < bloques_nuevos_necesarios; i++){
                char* nombre_bloque_logico = string_from_format("%06d.dat",i);
                char* ruta_bloque_logico = string_from_format("%s/%s",ruta_logical_blocks_dir, nombre_bloque_logico);
-               char* ruta_bloque_fisico_0 = string_from_format("$s/physical_blocs/block%04.dat", punto_montaje_global,0);
+               char* ruta_bloque_fisico_0 = string_from_format("%s/physical_blocs/block%04d.dat", punto_montaje_global,0);
 
                if(link(ruta_bloque_fisico_0, ruta_bloque_logico) == -1){
                 log_error(logger, "##%d - TRUNCATE: error creando hard link para el bloque lógico %d de %s:%s - %s", query_id, i, file, tag, strerror(errno));
@@ -222,7 +222,7 @@ int op_truncar_file_tag(cont char* file, cont char* tag, uint32_t nuevo_tam, int
     }
     else if(bloques_nuevos_necesarios < bloques_actuales_necesarios){
                 log_info(logger, "##%d - TRUNCATE: Achicando%s:%s de %u bloques a %u bloques", query_id, file, tag, bloques_actuales_necesarios, bloques_nuevos_necesarios);
-                for(int i = 0; bloques_actuales_necesarios - 1; i>= (int)bloques_nuevos_necesarios; i--){
+                for(int i = bloques_actuales_necesarios - 1; i >= (int)bloques_nuevos_necesarios; i--){
                     if(i< list_size(bloques_fisicos_actuales)){
                         int bloque_fisico_a_liberar = (int)(intptr_t)list_get(bloques_fisicos_actuales,i);
 
@@ -262,14 +262,14 @@ int op_truncar_file_tag(cont char* file, cont char* tag, uint32_t nuevo_tam, int
                 }
 
                 char* bloques_str_nueva = string_new();
-                string_append(&bloques_str_nueva, '[');
+                string_append(&bloques_str_nueva, "[");
                 for(int i = 0; i< list_size(bloques_fisicos_actuales); i++){
-                    if(i>0) string_append(&bloques_str_nueva, ',');
+                    if(i>0) string_append(&bloques_str_nueva, ",");
                     char* num_str = string_itoa((int)(intptr_t)list_get(bloques_fisicos_actuales,i));
                     string_append(&bloques_str_nueva, num_str);
                     free(num_str);
                 }
-                string_append(&bloques_str_nueva, ']');
+                string_append(&bloques_str_nueva, "]");
 
                 config_set_value(metadata, "TAMAÑo", string_itoa(nuevo_tam));
                 config_set_value(metadata, "BLOCKS", bloques_str_nueva);

@@ -12,6 +12,7 @@ t_config *config;
 t_config *config_superblock;
 
 void prueba_bitmap(char *ptom);
+void crear_initial_file(const char *punto_montaje, int block_size);
 
 int main(int argc, char *argv[])
 {
@@ -80,7 +81,7 @@ void inicializar_fs_fresh(const char *punto_montaje)
     //---IMPORTANTE ESTO HAY QUE REFACTORIZARLO---//
     //hago esto solo momentaneamente para que funcione globalmente
     block_size_global = block_size;
-    bitmap_global = *bm
+    bitmap_global = bm;
     //-------------------------------------------//
 
     return;
@@ -318,27 +319,30 @@ void *atender_worker_storage(void *args)
             free(tag);
             break;
         case OP_TRUNCATE:
-            void* stream = paquete->buffer->stream;
-            int len_file;
+            //void* stream = paquete->buffer->stream;
+            stream = paquete->buffer->stream;
+            //int len_file;
             memcpy(&len_file, stream, sizeof(int));
             stream += sizeof(int);
 
-            char* file = malloc(len_file);
+            //char* file = malloc(len_file);
+            file = malloc(len_file);
             memcpy(file, stream, len_file);
             stream += len_file;
 
-            int len_tag;
+            //int len_tag;
             memcpy(&len_tag, stream, sizeof(int));
             stream += sizeof(int);
 
-            char* tag = malloc(len_tag);
+            //char* tag = malloc(len_tag);
+            tag = malloc(len_tag);
             memcpy(tag, stream, len_tag);
             stream += len_tag;
 
             uint32_t nuevo_tamanio;
             memcpy(&nuevo_tamanio, stream, sizeof(uint32_t));
 
-            respuesta = op_truncar(file, tag, nuevo_tamanio, query_id);
+            respuesta = op_truncar_file_tag(file, tag, nuevo_tamanio, query_id);
 
             send(socket, &respuesta, sizeof(int), 0);
 
