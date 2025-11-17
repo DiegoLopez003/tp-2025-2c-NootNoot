@@ -133,6 +133,17 @@ bool bloque_fisico_tiene_otras_refs(const char* bloque_fisico_nombre, const char
     return false;
 }
 
+int op_truncar_file_tag(cont char* file, cont char* tag, uint32_t nuevo_tam, int query_id){
+    log_info(logger, "##%d - Iniciando TRUNCATE para %s:%s a tamaño %u", query_id, file,tag, nuevo_tam);
+
+    if(!file || !tag || query_id < 0){
+        log_error(logger, "##%d - TRUNCATE: Parámetros inválidos", query_id);
+        return -1;
+    }
+
+    return 0;
+}
+
 /*
 Retardo por cada bloque accedido (RETARDO_ACCESO_BLOQUE)
 
