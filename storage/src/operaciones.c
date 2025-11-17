@@ -141,14 +141,15 @@ int op_truncar_file_tag(cont char* file, cont char* tag, uint32_t nuevo_tam, int
         return -1;
     }
 
-    char* ruta_tag_fir = string_from_format("%s/files/%s/%s", punto_montaje_global,file,tag);
+    char* ruta_tag_dir = string_from_format("%s/files/%s/%s", punto_montaje_global,file,tag);
     struct stat st;
-    if(stat(ruta_tag_fir, &st) != 0) {
+    if(stat(ruta_tag_dir, &st) != 0) {
         log_error(logger, "##%d - TRUNCATE: File:Tag %s:%s no existe", query_id, file, tag);
-        free(ruta_tag_fir);
+        free(ruta_tag_dir);
         return -1;
     }
 
+    free(ruta_tag_dir);
     return 0;
 }
 
