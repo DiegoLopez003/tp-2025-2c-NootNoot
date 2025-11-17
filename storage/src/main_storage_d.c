@@ -4,6 +4,8 @@
 // main_storage_d.c (arriba, con otras globales)
 t_dictionary *blocks_hash_index = NULL;
 char *punto_montaje_global = NULL;
+t_bitmap* bitmap_global = NULL;
+int block_size_global = 0;
 
 t_log *logger;
 t_config *config;
@@ -73,6 +75,15 @@ void inicializar_fs_fresh(const char *punto_montaje)
 
     // Crear initial_file:BASE con hard link
     crear_initial_file(punto_montaje, block_size);
+
+
+    //---IMPORTANTE ESTO HAY QUE REFACTORIZARLO---//
+    //hago esto solo momentaneamente para que funcione globalmente
+    block_size_global = block_size;
+    bitmap_global = *bm
+    //-------------------------------------------//
+
+    return;
 }
 
 void crear_initial_file(const char *punto_montaje, int block_size)
