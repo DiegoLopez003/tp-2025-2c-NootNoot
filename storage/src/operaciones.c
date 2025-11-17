@@ -272,6 +272,18 @@ int op_truncar_file_tag(cont char* file, cont char* tag, uint32_t nuevo_tam, int
             }
             string_append(&bloques_str_nueva, ']');
 
+            config_set_value(metadata, "TAMAÑo", string_itoa(nuevo_tam));
+            config_set_value(metadata, "BLOCKS", bloques_str_nueva);
+
+            if(!config_save(metadata)){
+                log_error(logger, "##%d - TRUNCATE: Error al guardar metadata.config de %s:%s", query_id, file, tag);
+                resultado = -1;
+            }
+            else{
+                log_info(logger, "##%d - File Truncado %s:%s - Tamaño: %u", query_id, file, tag, nuevo_tam);
+            }
+            free(bloques_str_nueva);
+
 
     return 0;
 }
