@@ -237,9 +237,23 @@ int op_truncar_file_tag(cont char* file, cont char* tag, uint32_t nuevo_tam, int
                         }
                         free(nombre_bloque_logico);
                         free(ruta_bloque_logico);
+
+                        char* nombre_bloque_fisico = string_from_format("block%04d.dat", bloque_fisico_a_liberar);
+                        if(!bloque_fisico_tiene_otras_refs(nombre_bloque_fisico,file,tag)){
+                            bitmap_liberar(bitmap_global, bloque_fisico_a_liberar);
+                            log_info(logger, "##%d - Bloque Físico Liberado - Número de bloque: %d", query_id, bloque_fisico_a_liberar);
+                        }
+                        else {
+                            log_debug(logger, "##%d - Bloque físico %d no se liberó porque tiene otras refs", query_id, bloque_fisico_a_liberar);
+                        }
+                        free(nombre_bloque_fisico);
+
+                        list_remove(bloques_fisicos_actuales, i);
                     }
                 }
             }
+
+            
 
 
     return 0;
