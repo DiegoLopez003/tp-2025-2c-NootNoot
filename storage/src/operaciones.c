@@ -284,8 +284,12 @@ int op_truncar_file_tag(cont char* file, cont char* tag, uint32_t nuevo_tam, int
                 free(bloques_str_nueva);
             }
 
+            config_destroy(metadata);
+            list_destroy(bloques_fisicos_actuales);
+            free(ruta_meta);
+            free(ruta_logical_blocks_dir);
 
-    return 0;
+    return resultado;
 }
 
 /*
