@@ -260,29 +260,29 @@ int op_truncar_file_tag(cont char* file, cont char* tag, uint32_t nuevo_tam, int
                         list_add(bloques_actualizados, list_get(bloques_fisicos_actuales,i));
                     }
                 }
-            }
 
-            char* bloques_str_nueva = string_new();
-            string_append(&bloques_str_nueva, '[');
-            for(int i = 0; i< list_size(bloques_fisicos_actuales); i++){
-                if(i>0) string_append(&bloques_str_nueva, ',');
-                char* num_str = string_itoa((int)(intptr_t)list_get(bloques_fisicos_actuales,i));
-                string_append(&bloques_str_nueva, num_str);
-                free(num_str);
-            }
-            string_append(&bloques_str_nueva, ']');
+                char* bloques_str_nueva = string_new();
+                string_append(&bloques_str_nueva, '[');
+                for(int i = 0; i< list_size(bloques_fisicos_actuales); i++){
+                    if(i>0) string_append(&bloques_str_nueva, ',');
+                    char* num_str = string_itoa((int)(intptr_t)list_get(bloques_fisicos_actuales,i));
+                    string_append(&bloques_str_nueva, num_str);
+                    free(num_str);
+                }
+                string_append(&bloques_str_nueva, ']');
 
-            config_set_value(metadata, "TAMAÑo", string_itoa(nuevo_tam));
-            config_set_value(metadata, "BLOCKS", bloques_str_nueva);
+                config_set_value(metadata, "TAMAÑo", string_itoa(nuevo_tam));
+                config_set_value(metadata, "BLOCKS", bloques_str_nueva);
 
-            if(!config_save(metadata)){
-                log_error(logger, "##%d - TRUNCATE: Error al guardar metadata.config de %s:%s", query_id, file, tag);
-                resultado = -1;
+                if(!config_save(metadata)){
+                    log_error(logger, "##%d - TRUNCATE: Error al guardar metadata.config de %s:%s", query_id, file, tag);
+                    resultado = -1;
+                }
+                else{
+                    log_info(logger, "##%d - File Truncado %s:%s - Tamaño: %u", query_id, file, tag, nuevo_tam);
+                }
+                free(bloques_str_nueva);
             }
-            else{
-                log_info(logger, "##%d - File Truncado %s:%s - Tamaño: %u", query_id, file, tag, nuevo_tam);
-            }
-            free(bloques_str_nueva);
 
 
     return 0;
