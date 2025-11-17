@@ -191,74 +191,26 @@ void *atender_querys(void *query)
 			close(query_socket); // Cerramos el socket que estábamos escuchando
 		}
 	}
-	
+
 	return NULL;
 }
-
-/*
-
-void *atender_querys(void *query)
-{
-	t_propQuery *query_de_hilo = (t_propQuery *)query;
-
-	log_info(logger, "Se crea el hilo para la query de nombre: %s", query_de_hilo->nombre_query);
-	char buffer[64];
-	int respuesta_desconexion = recv(query_de_hilo->fd_socket, buffer, sizeof(buffer), 0);
-
-	if (respuesta_desconexion == 0)
-	{
-		t_propQuery *query_buscada = buscar_query_por_id(cola_querys_ready, query_de_hilo->id_query);
-
-		if (query_buscada) // si la query_buscada fue encontrada en la cola de ready's
-		{
-			if (query_buscada->temporizador != NULL)
-			{
-				temporal_destroy(query_buscada->temporizador);
-				query_buscada->temporizador = NULL;
-			}
-			enviar_a_exit(query_buscada);
-
-			log_info(logger, "## Se desconecta un Query Control. Se finaliza la Query %d con prioridad %d. Nivel multiprocesamiento %d", query_buscada->id_query, query_buscada->prioridad, contador_workers);
-			close(query_buscada->fd_socket);
-		}
-
-		query_buscada = buscar_query_por_id(querys_exec, query_de_hilo->id_query);
-
-		if (query_buscada)
-		{
-			liberar_worker(query_buscada->id_query);
-			printf("Estoy en el segundo if de query bucada, muestro la lista querys_exec antes de remover la query\n");
-			mostrar_lista_querys(querys_exec);
-			list_remove_element(querys_exec, query_buscada);
-			// finalizar_query_master(query_ejecutando); se agregara despues
-
-			log_info(logger, "## Se desconecta un Query Control. Se finaliza la Query %d con prioridad %d. Nivel multiprocesamiento %d", query_buscada->id_query, query_buscada->prioridad, contador_workers);
-		}
-	}
-	free(query_de_hilo);
-	return NULL;
-}
-
-*/
 
 void *atender_worker(void *args)
 {
 	t_worker_conectada *worker = (t_worker_conectada *)args;
-	printf("Estoy dentro de la funcion atender_workers!!!, ahora te imprimo por log el socket\n"); // llega bien
+
 	log_info(logger, "El socket mediante el cual se comunica el worker es: [%d]", worker->socket_cliente);
 	while (1)
 	{
-		printf("Estoy dentro del while(1) de anteder_workers, bucle bloqueado hasta esperar paquete\n"); // llega hasta aca el atender...
 		t_paquete *paquete = recibir_paquete_completo(worker->socket_cliente);
 
 		if (paquete != NULL)
 		{
-			log_info(logger, "No hubo error al recibir el paquete, se recibio algo"); // ni siquiera llega aca
+			log_info(logger, "No hubo error al recibir el paquete, se recibio algo");
 		}
 
 		if (!paquete)
 		{
-			printf("Estoy dentro del if en caso de que no se reciba el paquete\n");
 			// Buscamos el worker tomando mutex para evitar condiciones de carrera
 			pthread_mutex_lock(&mutex_worker);
 			t_worker_conectada *worker_encontrada = encontrar_worker_por_id(workers_conectados, worker->id_worker);
@@ -299,7 +251,7 @@ void *atender_worker(void *args)
 
 				// Liberar referencias en la estructura
 				worker_encontrada->query_en_ejecucion = NULL;
-				contador_workers_libres++; // *opcional,* si corresponde
+				contador_workers_libres++;
 			}
 			else
 			{
@@ -315,16 +267,12 @@ void *atender_worker(void *args)
 			// free(worker_encontrada);   <-- sólo si esa memoria no se usa en otro lugar y si fue malloc'd.
 			break;
 		}
-		printf("Voy a recibir el codigo de operacion de la respuesta desalojo\n");
 
 		switch (paquete->codigo_operacion)
 		{
 		case OP_RESPUESTA_DESALOJO:
-			log_info(logger, "DEBAJO DE OP_RESPUESTA");
 			int desplazamiento = 0;
-			log_info(logger, "ARRIBA DEL DESEREALIZAR");
-			int valor_pc = deserializar_int(paquete->buffer->stream, &desplazamiento); // recibir_paquete_pc(paquete);
-			log_info(logger, "DEBAJO DEL DESEREALIZAR");
+			int valor_pc = deserializar_int(paquete->buffer->stream, &desplazamiento);
 
 			worker->query_en_ejecucion->program_counter = valor_pc;
 			log_info(logger, "Se recibio el contexto con pc: %d", worker->query_en_ejecucion->program_counter);
