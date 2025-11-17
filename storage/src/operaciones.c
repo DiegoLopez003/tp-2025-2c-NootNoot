@@ -89,6 +89,8 @@ bool bloque_fisico_tiene_otras_refs(const char* bloque_fisico_nombre, const char
             continue;
         }
     }
+    free(ruta_files);
+    closedir(dir_files);
     return false;
 }
 
