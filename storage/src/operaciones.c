@@ -191,6 +191,13 @@ int op_truncar_file_tag(cont char* file, cont char* tag, uint32_t nuevo_tam, int
     uint32_t bloques_actuales_necesarios = (tam_actual + block_size_global - 1) / block_size_global;
     uint32_t bloques_nuevos_necesarios = (nuevo_tam + block_size_global - 1) / block_size_global;
 
+    char* ruta_logical_blocks_dir = string_from_format("%s/files/%s/%s/logical_blocks", punto_montaje_global,file,tag);
+    int resultado = 0;
+
+    if (bloques_nuevos_necesarios > bloques_actuales_necesarios){
+        log_info(logger, "##%d - TRUNCATE: Agregando %s:%s de %u bloques a %u bloques", query_id,file, tag, bloques_actuales_necesarios, bloques_nuevos_necesarios);
+    }
+
     return 0;
 }
 
