@@ -380,7 +380,17 @@ int borrar_directorio_recursivo(const char* dir_path){
     if(dir == NULL){
         return -1;
     }
-    
+
+    struct dirent* entry;
+    int ret = 0;
+    char* filepath;
+
+    while((entry = readdir(dir)) != NULL){
+        if (strcmp(entry->d_name, "." == 0) || strcmp(entry->d_name, "..") == 0){
+            continue;
+        }
+    }
+
     return 0;
 }
 
