@@ -292,6 +292,10 @@ int op_truncar_file_tag(const char* file, const char* tag, uint32_t nuevo_tam, i
     return resultado;
 }
 
+int op_eliminar_tag(const char* file, const char* tag, int query_id){
+    return 0;
+}
+
 /*
 Retardo por cada bloque accedido (RETARDO_ACCESO_BLOQUE)
 
