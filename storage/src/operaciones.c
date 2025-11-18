@@ -375,6 +375,15 @@ int op_eliminar_tag(const char* file, const char* tag, int query_id){
     return 0;
 }
 
+int borrar_directorio_recursivo(const char* dir_path){
+    DIR* dir = opendir(dir_path);
+    if(dir == NULL){
+        return -1;
+    }
+    
+    return 0;
+}
+
 /*
 Retardo por cada bloque accedido (RETARDO_ACCESO_BLOQUE)
 
