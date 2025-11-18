@@ -361,6 +361,13 @@ int op_eliminar_tag(const char* file, const char* tag, int query_id){
         return -1;
     }
 
+    int resultado_eliminacion = borrar_directorio_recursivo(ruta_tag_dir);
+    if(resultado_eliminacion != 0){
+        log_error(logger, "##%d - DELETE: Error al eliminar directorio de %s:%s - %s", query_id, file, tag, strerror(errno));
+        free(ruta_tag_dir);
+        return -1;
+    }
+
     return 0;
 }
 
