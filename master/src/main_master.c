@@ -16,7 +16,7 @@ int main(int argc, char *argv[])
 	// logger = log_create("logger_master.log", "master", 1, LOG_LEVEL_INFO);
 	sprintf(ruta_config, "/home/utnso/tp-2025-2c-NootNoot/master/%s.config", path_config);
 	config = config_create(ruta_config);
-	//prueba de que tengo acceso al repo
+	
 	char *puerto = config_get_string_value(config, "PUERTO_ESCUCHA");
 
 	tiempo_aging = config_get_int_value(config, "TIEMPO_AGING");
