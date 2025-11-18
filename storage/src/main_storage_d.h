@@ -1,6 +1,8 @@
 #ifndef MAINSTORAGED_H_
 #define MAINSTORAGED_H_
 
+#include<commons/bitarray.h>
+#include <commons/string.h>
 #include<commons/log.h>
 #include<commons/config.h>
 #include<conexiones_servidor.h>
@@ -10,6 +12,13 @@
 #include<pthread.h>
 //#include <deserializar_storage.h>
 #include "operaciones.h"
+#include "bitmap.h"
+
+// main_storage_d.h
+//#include "blocks_hash_index.h" // <-- añadir esta línea
+
+extern t_dictionary* blocks_hash_index; // <-- índice en memoria
+extern char* punto_montaje_global;      // <-- para acceso global
 
 typedef struct
 {
@@ -17,8 +26,20 @@ typedef struct
     int len_id;
     char* modulo;
     int len_modulo;
+    int query_id;
     int socket_cliente;
 }t_workerStorage;
+
+//creo que no se usa
+// typedef enum {
+//     CREATE,
+//     TRUNCATE,
+//     WRITE,
+//     READ,
+//     TAG,
+//     COMMIT,
+//     DELETE,
+// } t_tipo_operacion;
 
 //void iterator(char* value)
 

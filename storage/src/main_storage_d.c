@@ -1,8 +1,18 @@
 #include <main_storage_d.h>
+#include <errno.h>
+
+// main_storage_d.c (arriba, con otras globales)
+t_dictionary *blocks_hash_index = NULL;
+char *punto_montaje_global = NULL;
+t_bitmap* bitmap_global = NULL;
+int block_size_global = 0;
 
 t_log *logger;
 t_config *config;
 t_config *config_superblock;
+
+void prueba_bitmap(char *ptom);
+void crear_initial_file(const char *punto_montaje, int block_size);
 
 int main(int argc, char *argv[])
 {
@@ -23,6 +33,89 @@ int main(int argc, char *argv[])
     iniciar_conexiones_worker(server_fd);
 
     return EXIT_SUCCESS;
+}
+
+void inicializar_fs_fresh(const char *punto_montaje)
+{
+    char *ruta_superblock = string_from_format("%s/superblock.config", punto_montaje);
+    t_config *superblock = config_create(ruta_superblock);
+    int fs_size = config_get_int_value(superblock, "FS_SIZE");
+    int block_size = config_get_int_value(superblock, "BLOCK_SIZE");
+    int total_blocks = fs_size / block_size;
+    config_destroy(superblock);
+    free(ruta_superblock);
+
+    // Crear directorios base
+    char *ruta_files = string_from_format("%s/files", punto_montaje);
+    mkdir(ruta_files, 0755);
+    free(ruta_files);
+
+    // Crear blocks_hash_index.config (vacío)
+    char *ruta_hash = string_from_format("%s/blocks_hash_index.config", punto_montaje);
+    FILE *f_hash = fopen(ruta_hash, "w");
+    if (f_hash)
+        fclose(f_hash);
+    free(ruta_hash);
+
+    // Usar tus módulos existentes
+    t_bitmap *bm = bitmap_crear(punto_montaje, total_blocks);
+    if (!bm)
+    {
+        log_error(logger, "Falló la creación del bitmap");
+        return;
+    }
+    bitmap_ocupar(bm, 0); // bloque 0 ocupado por initial_file:BASE
+
+    bitmap_destruir(bm);
+
+    // Crear bloques físicos con tu módulo
+    if (physical_blocks_crear_todos(punto_montaje, fs_size, block_size) != 0)
+    {
+        log_error(logger, "Falló la creación de bloques físicos");
+        return;
+    }
+
+    // Crear initial_file:BASE con hard link
+    crear_initial_file(punto_montaje, block_size);
+
+    return;
+}
+
+void crear_initial_file(const char *punto_montaje, int block_size)
+{
+    char *ruta_file = string_from_format("%s/files/initial_file", punto_montaje);
+    char *ruta_tag = string_from_format("%s/files/initial_file/BASE", punto_montaje);
+    char *ruta_logical = string_from_format("%s/files/initial_file/BASE/logical_blocks", punto_montaje);
+    int errno;
+
+    mkdir(ruta_file, 0755);
+    mkdir(ruta_tag, 0755);
+    mkdir(ruta_logical, 0755);
+
+    // metadata.config
+    char *ruta_meta = string_from_format("%s/files/initial_file/BASE/metadata.config", punto_montaje);
+    FILE *meta = fopen(ruta_meta, "w");
+    if (meta)
+    {
+        fprintf(meta, "TAMAÑO=%d\nBLOCKS=[0]\nESTADO=WORK_IN_PROGRESS\n", block_size);
+        fclose(meta);
+    }
+    free(ruta_meta);
+
+    // HARD LINK (¡esto es clave!)
+    char *ruta_hard = string_from_format("%s/files/initial_file/BASE/logical_blocks/000000.dat", punto_montaje);
+    char *ruta_bloque_fisico = string_from_format("%s/physical_blocks/block0000.dat", punto_montaje);
+
+    if (link(ruta_bloque_fisico, ruta_hard) == -1)
+    {
+        log_error(logger, "Falló hard link: %s", strerror(errno));
+    }
+
+    free(ruta_file);
+    free(ruta_tag);
+    free(ruta_logical);
+    free(ruta_hard);
+    free(ruta_bloque_fisico);
 }
 
 void iniciar_conexiones_worker(int socket_server)
@@ -57,7 +150,6 @@ t_workerStorage *recibir_id_worker(int fd_cliente)
     int result_ok = 0;
     int result_error = -1;
     t_workerStorage *paquete_worker = recibir_paquete_id(fd_cliente);
-    paquete_worker->socket_cliente = fd_cliente;
 
     if (paquete_worker == NULL)
     {
@@ -65,6 +157,9 @@ t_workerStorage *recibir_id_worker(int fd_cliente)
         send(fd_cliente, &result_error, sizeof(int), 0);
         return NULL;
     }
+
+    paquete_worker->socket_cliente = fd_cliente;
+
     config_superblock = config_create("/home/utnso/storage/superblock.config");
     char *super_block = config_get_string_value(config_superblock, "BLOCK_SIZE");
 
@@ -142,29 +237,159 @@ t_workerStorage *paquete_deserializar_s(t_buffer *buffer)
 
     void *stream = buffer->stream;
 
-    memcpy(&(worker->len_modulo), stream, sizeof(int));
-    stream += sizeof(int);
+    // memcpy(&(worker->len_modulo), stream, sizeof(int));
+    // stream += sizeof(int);
 
-    worker->modulo = malloc(worker->len_modulo);
-    memcpy(worker->modulo, stream, worker->len_modulo);
-    stream += worker->len_modulo;
+    // worker->modulo = malloc(worker->len_modulo);
+    // memcpy(worker->modulo, stream, worker->len_modulo);
+    // stream += worker->len_modulo;
 
     // Deserializamos los campos que tenemos en el buffer
     memcpy(&(worker->len_id), stream, sizeof(int));
     stream += sizeof(int);
-    
+
     worker->id_worker = malloc(worker->len_id);
     memcpy(worker->id_worker, stream, worker->len_id);
+    stream += worker->len_id;
+
+    memcpy(&(worker->query_id), stream, sizeof(int));
+
+    worker->modulo = NULL; // lo comentado de arriba, despues veo de borrarlo
+    worker->len_modulo = 0;
 
     return worker;
 }
 
 void *atender_worker_storage(void *args)
 {
-    // t_workerStorage* worker = (t_workerStorage*)args;
-    // atender_worker_individual(worker);
+    t_workerStorage *worker = (t_workerStorage *)args;
+    int socket = worker->socket_cliente;
+    int query_id = worker->query_id;
 
+    // falta tener la cantidad de workers en este log
+    log_info(logger, "##Se conecta el Worker %s", worker->id_worker);
+
+    int respuesta = 0;
+
+    while (1)
+    {
+        t_paquete *paquete = recibir_paquete(socket);
+        if (paquete == NULL)
+        {
+            // falta tener la cantidad de workers en este log
+            log_info(logger, "##Se desconecta el Worker %s", worker->id_worker);
+            break;
+        }
+
+        int retardo_op = config_get_int_value(config, "RETARDO_OPERACION");
+        usleep(retardo_op);
+
+        switch (paquete->codigo_operacion)
+        {
+        case OP_CREATE:
+            void *stream = paquete->buffer->stream;
+            int len_file;
+            memcpy(&len_file, stream, sizeof(int));
+            stream += sizeof(int);
+
+            char *file = malloc(len_file);
+            memcpy(file, stream, len_file);
+            stream += len_file;
+
+            int len_tag;
+            memcpy(&len_tag, stream, sizeof(int));
+            stream += sizeof(int);
+
+            char *tag = malloc(len_tag);
+            memcpy(tag, stream, len_tag);
+
+            respuesta = op_crear_file_tag(file, tag, query_id);
+
+            send(socket, &respuesta, sizeof(int), 0);
+
+            log_info(logger, "##%d- File Creado %s", query_id, file);
+
+            free(file);
+            free(tag);
+            break;
+        case OP_TRUNCATE:
+            //void* stream = paquete->buffer->stream;
+            stream = paquete->buffer->stream;
+            //int len_file;
+            memcpy(&len_file, stream, sizeof(int));
+            stream += sizeof(int);
+
+            //char* file = malloc(len_file);
+            file = malloc(len_file + 1);
+            memcpy(file, stream, len_file);
+            file[len_file] = '\0';
+            stream += len_file;
+
+            //int len_tag;
+            memcpy(&len_tag, stream, sizeof(int));
+            stream += sizeof(int);
+
+            //char* tag = malloc(len_tag);
+            tag = malloc(len_tag +1);
+            memcpy(tag, stream, len_tag);
+            tag[len_tag] = '\0';
+            stream += len_tag;
+
+            uint32_t nuevo_tamanio;
+            memcpy(&nuevo_tamanio, stream, sizeof(uint32_t));
+
+            respuesta = op_truncar_file_tag(file, tag, nuevo_tamanio, query_id);
+
+            send(socket, &respuesta, sizeof(int), 0);
+
+            free(file);
+            free(tag);
+            log_info(logger, "##%d- File Truncado", query_id);
+            break;
+        case OP_STORAGE_WRITE:
+            log_info(logger, "##%d- Bloque Lógico Escrito (No implementado)", query_id);
+            // mock inicial de respuesta
+            send(socket, &respuesta, sizeof(int), 0);
+            break;
+        case OP_STORAGE_READ:
+            log_info(logger, "##%d- Bloque Lógico Leído (No implementado)", query_id);
+            // mock inicial de respuesta
+            send(socket, &respuesta, sizeof(int), 0);
+            break;
+        case OP_STORAGE_TAG:
+            log_info(logger, "##%d- Tag Creado (No implementado)", query_id);
+            // mock inicial de respuesta
+            send(socket, &respuesta, sizeof(int), 0);
+            break;
+        case OP_STORAGE_COMMIT:
+            log_info(logger, "##%d- Commit de File:Tag (No implementado)", query_id);
+            // mock inicial de respuesta
+            send(socket, &respuesta, sizeof(int), 0);
+            break;
+        case OP_STORAGE_DELETE:
+            log_info(logger, "##%d- Tag Eliminado (No implementado)", query_id);
+            // mock inicial de respuesta
+            send(socket, &respuesta, sizeof(int), 0);
+            break;
+        default:
+            log_warning(logger, "##%d- Operación Desconocida: %d: ", query_id, paquete->codigo_operacion);
+            // mock inicial de respuesta
+            send(socket, &respuesta, sizeof(int), 0);
+            break;
+        }
+
+        eliminar_paquete(paquete);
+    }
+
+    free(worker->id_worker);
+    free(worker);
     return NULL;
+
+    // atender_worker_individual(worker);
+    // int retardo_op = config_get_int_value(config, "RETARDO_OPERACION");
+    // usleep(retardo_op * 1000); // ms -> us
+
+    // return NULL;
 }
 /*
 void atender_worker_individual(t_worker worker_r)
@@ -173,24 +398,130 @@ void atender_worker_individual(t_worker worker_r)
 }
 */
 
+// void consulta_fresh()
+// {
+//     char *punto_montaje = config_get_string_value(config, "PUNTO_MONTAJE");
+//     char *fresh_start = config_get_string_value(config, "FRESH_START");
+
+//     switch (evaluar_valor(fresh_start))
+//     {
+//     case 1:
+//         log_info(logger, "FRESH_START = TRUE, eliminando todo excepto el archivo de configuración superblock.config");
+//         borrar_contenido_directorio(punto_montaje);
+//         inicializar_fs_fresh(punto_montaje);
+//         //crear_contenido_directorio_nuevo();
+//         //crear_primer_tag_file();
+//         //op_crear_file("file_1", "prueba_tag");
+//         break;
+//     case 2:
+//         log_info(logger, "FREE_START = FALSE, MANTENGO LOS ARCHIVOS...");
+//         break;
+//     default:
+//         log_warning(logger, "No se pudo evaluar el valor del FRESH_START");
+//         break;
+//     }
+// }
+
 void consulta_fresh()
 {
     char *punto_montaje = config_get_string_value(config, "PUNTO_MONTAJE");
+    punto_montaje_global = strdup(punto_montaje); // guardamos para uso global
+
     char *fresh_start = config_get_string_value(config, "FRESH_START");
 
     switch (evaluar_valor(fresh_start))
     {
     case 1:
-        log_info(logger, "FRESH_START = TRUE, eliminando todo excepto el archivo de configuración superblock.config");
+    {
+        log_info(logger, "FRESH_START=TRUE, inicializando filesystem desde cero");
         borrar_contenido_directorio(punto_montaje);
-        crear_contenido_directorio_nuevo();
-        crear_primer_tag_file();
-        op_crear_file("file_1", "prueba_tag");
+
+        // --- Crear estructura base ---
+        mkdir(string_from_format("%s/files", punto_montaje), 0755);
+        mkdir(string_from_format("%s/physical_blocks", punto_montaje), 0755);
+
+        // --- Crear blocks_hash_index.config (vacío) ---
+        char *ruta_hash = string_from_format("%s/blocks_hash_index.config", punto_montaje);
+        FILE *f_hash = fopen(ruta_hash, "w");
+        if (f_hash)
+            fclose(f_hash);
+        free(ruta_hash);
+
+        // --- Inicializar índice en memoria (vacío) ---
+        blocks_hash_index = dictionary_create();
+
+        // --- Leer superblock ---
+        char *ruta_superblock = string_from_format("%s/superblock.config", punto_montaje);
+        t_config *superblock = config_create(ruta_superblock);
+        int fs_size = config_get_int_value(superblock, "FS_SIZE");
+        int block_size = config_get_int_value(superblock, "BLOCK_SIZE");
+        int total_blocks = fs_size / block_size;
+        config_destroy(superblock);
+        free(ruta_superblock);
+
+        // --- Inicializar submódulos existentes ---
+        t_bitmap *bm = bitmap_crear(punto_montaje, total_blocks);
+        if (!bm)
+        {
+            log_error(logger, "Falló la creación del bitmap");
+            return;
+        }
+        bitmap_ocupar(bm, 0); // bloque 0 ocupado por initial_file:BASE
+
+            //---IMPORTANTE ESTO HAY QUE REFACTORIZARLO---//
+            //hago esto solo momentaneamente para que funcione globalmente
+            block_size_global = block_size;
+            bitmap_global = bm;
+            //-------------------------------------------//
+
+        bitmap_destruir(bm);
+
+        if (physical_blocks_crear_todos(punto_montaje, fs_size, block_size) != 0)
+        {
+            log_error(logger, "Falló la creación de bloques físicos");
+            return;
+        }
+
+        // --- Crear initial_file:BASE con HARD LINK ---
+        char *ruta_file = string_from_format("%s/files/initial_file", punto_montaje);
+        char *ruta_tag = string_from_format("%s/files/initial_file/BASE", punto_montaje);
+        char *ruta_logical = string_from_format("%s/files/initial_file/BASE/logical_blocks", punto_montaje);
+        mkdir(ruta_file, 0755);
+        mkdir(ruta_tag, 0755);
+        mkdir(ruta_logical, 0755);
+
+        char *ruta_meta = string_from_format("%s/files/initial_file/BASE/metadata.config", punto_montaje);
+        FILE *meta = fopen(ruta_meta, "w");
+        if (meta)
+        {
+            fprintf(meta, "TAMAÑO=%d\nBLOCKS=[0]\nESTADO=WORK_IN_PROGRESS\n", block_size);
+            fclose(meta);
+        }
+        free(ruta_meta);
+
+        char *ruta_hard = string_from_format("%s/files/initial_file/BASE/logical_blocks/000000.dat", punto_montaje);
+        char *ruta_bloque_fisico = string_from_format("%s/physical_blocks/block0000.dat", punto_montaje);
+        if (link(ruta_bloque_fisico, ruta_hard) == -1)
+        {
+            log_error(logger, "Falló hard link para initial_file:BASE - %s", strerror(errno));
+        }
+        free(ruta_file);
+        free(ruta_tag);
+        free(ruta_logical);
+        free(ruta_hard);
+        free(ruta_bloque_fisico);
+
         break;
+    }
     case 2:
-        log_info(logger, "FREE_START = FALSE, MANTENGO LOS ARCHIVOS...");
+        log_info(logger, "FRESH_START=FALSE, manteniendo filesystem existente");
+
+        // Cargar índice desde archivo
+        // blocks_hash_index = cargar_blocks_hash_index(punto_montaje);
+
+        break;
     default:
-        log_warning(logger, "No se pudo evaluar el valor del FRESH_START");
+        log_warning(logger, "FRESH_START inválido. Use TRUE o FALSE.");
         break;
     }
 }
@@ -201,7 +532,8 @@ int evaluar_valor(char *valor_string)
         return 1;
     if (strcmp(valor_string, "FALSE") == 0)
         return 2;
-    else {
+    else
+    {
         printf("Ingresar el booleano correctamente TRUE o FALSE");
         return -1;
     }
@@ -225,24 +557,24 @@ void crear_contenido_directorio_nuevo()
     printf("Estructuras creadas por default.\n");
 }
 
-void crear_primer_tag_file()
-{
-    // crear initial_files
-    mkdir("/home/utnso/storage/files/initial_files", 0755);
-    // crear tag BASE
-    mkdir("/home/utnso/storage/files/initial_files/BASE", 0755);
-    mkdir("/home/utnso/storage/files/initial_files/BASE/logical_blocks", 0755);
+// void crear_primer_tag_file()
+// {
+//     // crear initial_file
+//     mkdir("/home/utnso/storage/files/initial_file", 0755);
+//     // crear tag BASE
+//     mkdir("/home/utnso/storage/files/initial_file/BASE", 0755);
+//     mkdir("/home/utnso/storage/files/initial_file/BASE/logical_blocks", 0755);
 
-    FILE *metadata = fopen("/home/utnso/storage/files/initial_files/BASE/metadata.config", "w");
-    FILE *base_data = fopen("/home/utnso/storage/files/initial_files/BASE/logical_blocks/000000.dat", "w");
+//     FILE *metadata = fopen("/home/utnso/storage/files/initial_file/BASE/metadata.config", "w");
+//     FILE *base_data = fopen("/home/utnso/storage/files/initial_file/BASE/logical_blocks/000000.dat", "w");
 
-    if (metadata == NULL || base_data == NULL)
-    {
-        log_error(logger, "No se pudieron crear los archivos bitmap o hash");
-    }
+//     if (metadata == NULL || base_data == NULL)
+//     {
+//         log_error(logger, "No se pudieron crear los archivos bitmap o hash");
+//     }
 
-    printf("Creada estructuras del primer tag_file\n");
-}
+//     printf("Creada estructuras del primer tag_file\n");
+// }
 
 void borrar_contenido_directorio(char *path)
 {
@@ -285,3 +617,18 @@ void iterator(char* value) {
     log_info(logger,"%s", value);
 }
 */
+
+// void prueba_bitmap(char* ptom) {
+//     t_bitmap* bm = bitmap_crear(ptom, 32);
+//     bitmap_ocupar(bm, 0);
+//     printf("Bloque 0 ocupado? %s\n", bitmap_esta_ocupado(bm, 0) ? "SÍ" : "NO");
+//     printf("Bloque 1 ocupado? %s\n", bitmap_esta_ocupado(bm, 1) ? "SÍ" : "NO");
+//     bitmap_destruir(bm);
+// }
+
+//-------
+
+void bitmap_destruir(t_bitmap *bm)
+{
+    return;
+}
