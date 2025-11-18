@@ -414,7 +414,37 @@ void paquete_worker(t_worker_conectada *worker, t_paquete *paquete)
             eliminar_paquete(paquete_para_qc);
         }
         break;
+    case OP_QUERY_END:
 
+        log_info(logger, "## Se terminó la Query %d en el Worker %d", query_asociada->id_query, worker->id_worker);
+
+        pthread_mutex_lock(&mutex_exec);
+        list_remove_element(querys_exec, query_asociada);
+        pthread_mutex_unlock(&mutex_exec);
+
+        enviar_a_exit(query_asociada);
+
+        t_paquete *paquete_fin = crear_paquete(FIN_QUERY);
+        char *motivo = "EXITO";                   // O "SUCCESS"
+        uint32_t len_motivo = strlen(motivo) + 1; // +1 para el \0
+
+        agregar_a_paquete(paquete_fin, &len_motivo, sizeof(uint32_t));
+        agregar_a_paquete(paquete_fin, motivo, len_motivo);
+
+        enviar_paquete(paquete_fin, query_asociada->fd_socket);
+        eliminar_paquete(paquete_fin);
+
+        close(query_asociada->fd_socket);
+
+        pthread_mutex_lock(&mutex_worker);
+        worker->query_en_ejecucion = NULL;
+        worker->libre = true;
+
+        contador_workers_libres++;
+        pthread_mutex_unlock(&mutex_worker);
+
+        sem_post(&sem_hay_workers);
+        break;
     default:
         log_warning(logger, "Código de operación %d desconocido recibido del Worker %d", paquete->codigo_operacion, worker->id_worker);
         break;
@@ -443,7 +473,7 @@ void desconexion_worker(t_worker_conectada *worker)
     contador_workers--;
 
     // decremento porque hay un worker menos
-    //sem_wait(&sem_hay_workers);
+    // sem_wait(&sem_hay_workers);
 
     pthread_mutex_unlock(&mutex_worker);
 
