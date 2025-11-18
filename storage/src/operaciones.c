@@ -133,7 +133,7 @@ bool bloque_fisico_tiene_otras_refs(const char* bloque_fisico_nombre, const char
     }
     free(ruta_files);
     closedir(dir_files);
-    return false;
+    return encontrado_otro;
 }
 
 int op_truncar_file_tag(const char* file, const char* tag, uint32_t nuevo_tam, int query_id){
