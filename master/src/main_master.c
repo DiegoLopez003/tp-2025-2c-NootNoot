@@ -55,7 +55,7 @@ void *iniciar_conexiones(void *socket_server)
 	int socketServerDeHilo = *(int *)socket_server;
 
 	// int result_ok = 0;
-	int result_error = -1;
+	//int result_error = -1;
 
 	pthread_t hilo_cliente;
 	while (1)
@@ -100,6 +100,12 @@ void *iniciar_conexiones(void *socket_server)
 			pthread_create(&hilo_cliente, NULL, atender_worker, worker);
 			pthread_detach(hilo_cliente);
 			log_info(logger, "Se crea el hilo para atender workers");
+
+			free(paquete_handshake_worker->modulo);
+			free(paquete_handshake_worker->id_worker);
+			free(paquete_handshake_worker);
+
+			eliminar_paquete(paquete_handshake);
 			break;
 		case HANDSHAKE_QUERY:
 			t_handshakeQuery *paquete_handshake_query = recibir_paquete_handshake_query(paquete_handshake);
@@ -122,10 +128,15 @@ void *iniciar_conexiones(void *socket_server)
 			pthread_create(&hilo_cliente, NULL, atender_querys, query_para_hilo);
 			pthread_detach(hilo_cliente);
 
+			free(paquete_handshake_query->modulo);
+			free(paquete_handshake_query);
+
+			eliminar_paquete(paquete_handshake);
 			break;
 		default:
 			log_error(logger, "Código de operación desconocido para recibir el identificador de IO");
-			send(socket_cliente, &result_error, sizeof(int), 0);
+			//send(socket_cliente, &result_error, sizeof(int), 0);
+			eliminar_paquete(paquete_handshake);
 			break;
 		}
 	}
@@ -142,7 +153,7 @@ void *atender_querys(void *query)
 
 	log_info(logger, "Se crea el hilo para la query con id: %d", query_id);
 	char buffer[64];
-	int respuesta_desconexion = recv(query_de_hilo->fd_socket, buffer, sizeof(buffer), 0);
+	int respuesta_desconexion = recv(query_socket, buffer, sizeof(buffer), 0);
 
 	if (respuesta_desconexion == 0)
 	{

@@ -87,21 +87,23 @@ void crear_paquete_y_enviar_worker(int socket_cliente, t_buffer *buffer) // se s
 
 t_handshakeWorker *recibir_paquete_handshake_worker(t_paquete *paquete)
 {
-
     t_handshakeWorker *paquete_worker = malloc(sizeof(t_handshakeWorker));
+    int desplazamiento = 0;
 
     memcpy(&(paquete_worker->len_modulo), paquete->buffer->stream, sizeof(int));
-    paquete->buffer->stream += sizeof(int);
+    desplazamiento += sizeof(int);//paquete->buffer->stream += sizeof(int);
 
-    paquete_worker->modulo = malloc(paquete_worker->len_modulo);
-    memcpy(paquete_worker->modulo, paquete->buffer->stream, paquete_worker->len_modulo);
-    paquete->buffer->stream += paquete_worker->len_modulo;
+    paquete_worker->modulo = malloc(paquete_worker->len_modulo + 1);
+    memcpy(paquete_worker->modulo, paquete->buffer->stream + desplazamiento, paquete_worker->len_modulo);
+    paquete_worker->modulo[paquete_worker->len_modulo] = '\0'; //paquete->buffer->stream += paquete_worker->len_modulo;
+    desplazamiento += paquete_worker->len_modulo;
+    
+    memcpy(&(paquete_worker->len_id_worker), paquete->buffer->stream + desplazamiento, sizeof(int));
+    desplazamiento += sizeof(int); // paquete->buffer->stream += sizeof(int);
 
-    memcpy(&(paquete_worker->len_id_worker), paquete->buffer->stream, sizeof(int));
-    paquete->buffer->stream += sizeof(int);
-
-    paquete_worker->id_worker = malloc(paquete_worker->len_id_worker);
-    memcpy(paquete_worker->id_worker, paquete->buffer->stream, paquete_worker->len_id_worker);
+    paquete_worker->id_worker = malloc(paquete_worker->len_id_worker + 1);
+    memcpy(paquete_worker->id_worker, paquete->buffer->stream + desplazamiento, paquete_worker->len_id_worker);
+    paquete_worker->id_worker[paquete_worker->len_id_worker] = '\0';
 
     return paquete_worker;
 }
@@ -109,25 +111,28 @@ t_handshakeWorker *recibir_paquete_handshake_worker(t_paquete *paquete)
 t_handshakeQuery *recibir_paquete_handshake_query(t_paquete *paquete)
 {
     t_handshakeQuery *paquete_query = malloc(sizeof(t_handshakeQuery));
+    int desplazamiento = 0;
 
-    // Recibo la longitud y el texto del módulo
-    memcpy(&(paquete_query->length_modulo), paquete->buffer->stream, sizeof(uint32_t));
-    paquete->buffer->stream += sizeof(uint32_t);
+    //recibo la longitud y el texto del módulo
+    memcpy(&(paquete_query->length_modulo), paquete->buffer->stream + desplazamiento, sizeof(uint32_t));
+    desplazamiento += sizeof(uint32_t); //paquete->buffer->stream += sizeof(uint32_t);
 
-    paquete_query->modulo = malloc(paquete_query->length_modulo);
-    memcpy(paquete_query->modulo, paquete->buffer->stream, paquete_query->length_modulo);
-    paquete->buffer->stream += paquete_query->length_modulo; // CORREGIDO
+    paquete_query->modulo = malloc(paquete_query->length_modulo + 1);
+    memcpy(paquete_query->modulo, paquete->buffer->stream + desplazamiento, paquete_query->length_modulo);
+    paquete_query->modulo[paquete_query->length_modulo] = '\0';
+    desplazamiento += paquete_query->length_modulo; //paquete->buffer->stream += paquete_query->length_modulo;
 
-    // Recibo el nombre del archivo Query
-    memcpy(&(paquete_query->length_nombre_query), paquete->buffer->stream, sizeof(uint32_t));
-    paquete->buffer->stream += sizeof(uint32_t);
+    //recibo el nombre del archivo Query
+    memcpy(&(paquete_query->length_nombre_query), paquete->buffer->stream + desplazamiento, sizeof(uint32_t));
+    desplazamiento += sizeof(uint32_t); //paquete->buffer->stream += sizeof(uint32_t);
 
-    paquete_query->nombre_query = malloc(paquete_query->length_nombre_query);
-    memcpy(paquete_query->nombre_query, paquete->buffer->stream, paquete_query->length_nombre_query);
-    paquete->buffer->stream += paquete_query->length_nombre_query; // CORREGIDO
+    paquete_query->nombre_query = malloc(paquete_query->length_nombre_query + 1);
+    memcpy(paquete_query->nombre_query, paquete->buffer->stream + desplazamiento, paquete_query->length_nombre_query);
+    paquete_query->nombre_query[paquete_query->length_nombre_query] = '\0';
+    desplazamiento += paquete_query->length_nombre_query;//paquete->buffer->stream += paquete_query->length_nombre_query;
 
-    // Recibo la prioridad
-    memcpy(&(paquete_query->prioridad), paquete->buffer->stream, sizeof(uint8_t));
+    //recibo la prioridad
+    memcpy(&(paquete_query->prioridad), paquete->buffer->stream + desplazamiento, sizeof(uint8_t));
 
     return paquete_query;
 }

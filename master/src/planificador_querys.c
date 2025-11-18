@@ -405,7 +405,7 @@ void paquete_worker(t_worker_conectada *worker, t_paquete *paquete)
         {
             log_info(logger, "## Se envía un mensaje de lectura de la Query %d en el Worker %d al Query Control", query_asociada->id_query, worker->id_worker); // [cite: 164]
 
-            t_paquete *paquete_para_qc = crear_paquete(OP_IMPRIMIR_LECTURA);
+            t_paquete *paquete_para_qc = crear_paquete(LECTURA_QUERY);
 
             agregar_a_paquete(paquete_para_qc, paquete->buffer->stream, paquete->buffer->size);
 
