@@ -351,6 +351,10 @@ int op_eliminar_tag(const char* file, const char* tag, int query_id){
         free(nombre_bloque_fisico);
     }
 
+    config_destroy(metadata);
+    list_destroy(bloques_fisicos_a_liberar);
+    free(ruta_meta);
+
     return 0;
 }
 
