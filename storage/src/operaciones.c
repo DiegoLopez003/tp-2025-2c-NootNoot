@@ -368,6 +368,9 @@ int op_eliminar_tag(const char* file, const char* tag, int query_id){
         return -1;
     }
 
+    log_info(logger, "##%d- Tag Eliminado %s:%s", query_id, file, tag);
+    free(ruta_tag_dir);
+
     return 0;
 }
 
