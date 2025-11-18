@@ -303,7 +303,7 @@ int op_eliminar_tag(const char* file, const char* tag, int query_id){
     }
 
     char* ruta_tag_dir = string_from_format("%s/files/%s/%s", punto_montaje_global, file, tag);
-    struct star st;
+    struct stat st;
     if (stat(ruta_tag_dir, &st) != 0){
         log_error(logger, "##%d - DELETE: File:Tag %s:%s no existe", query_id, file, tag);
         free(ruta_tag_dir);
@@ -315,7 +315,7 @@ int op_eliminar_tag(const char* file, const char* tag, int query_id){
     if(!metadata){
         log_error(logger, "##%d - DELETE: No se pudo leer metadata.config", query_id);
         free(ruta_meta);
-        free(ruta_tag_dir)
+        free(ruta_tag_dir);
         return -1;
     }
 
@@ -328,7 +328,7 @@ int op_eliminar_tag(const char* file, const char* tag, int query_id){
             bloques_copia[strlen(bloques_copia) - 1] = '\0';
             char** bloques_array = string_split(bloques_copia, ",");
             for(int i =0; bloques_array[i] != NULL; i++){
-                int num_bloque = atoi(string_trim(bloques_array[i]));
+                int num_bloque = atoi(bloques_array[i]);
                 list_add(bloques_fisicos_a_liberar, (void*)(intptr_t)num_bloque);
             }
             string_iterate_lines(bloques_array, (void*)free);
@@ -392,9 +392,9 @@ int borrar_directorio_recursivo(const char* dir_path){
 
         char* ruta_hijo = string_from_format("%s/%s", dir_path, entry->d_name);
 
-        if(entry->d_type == DT_DIR)[
+        if(entry->d_type == DT_DIR){
             ret = borrar_directorio_recursivo(ruta_hijo);
-        ]
+        }
         else if(entry->d_type == DT_REG){
             ret = remove(ruta_hijo);
             if(ret != 0){
