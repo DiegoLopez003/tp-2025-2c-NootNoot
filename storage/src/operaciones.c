@@ -295,10 +295,20 @@ int op_truncar_file_tag(const char* file, const char* tag, uint32_t nuevo_tam, i
 int op_eliminar_tag(const char* file, const char* tag, int query_id){
     
     log_info(logger, "##%d - Iniciando Eliminación del Tag %s:%s", query_id, file, tag);
+    
     if(!file || !tag || query_id < 0){
         log_error(logger, "##%d - DELETE: Parámetros inválidos", query_id);
         return -1;
     }
+
+    char* ruta_tag_dir = string_from_format("%s/files/%s/%s", punto_montaje_global, file, tag);
+    struct star st;
+    if (stat(ruta_tag_dir, &st) != 0){
+        log_error(logger, "##%d - DELETE: File:Tag %s:%s no existe", query_id, file, tag);
+        free(ruta_tag_dir);
+        return -1;
+    }
+
         return 0;
 }
 
