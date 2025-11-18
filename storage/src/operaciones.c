@@ -271,7 +271,7 @@ int op_truncar_file_tag(const char* file, const char* tag, uint32_t nuevo_tam, i
                 }
                 string_append(&bloques_str_nueva, "]");
 
-                config_set_value(metadata, "TAMAÑo", string_itoa(nuevo_tam));
+                config_set_value(metadata, "TAMAÑO", string_itoa(nuevo_tam));
                 config_set_value(metadata, "BLOCKS", bloques_str_nueva);
 
                 if(!config_save(metadata)){
