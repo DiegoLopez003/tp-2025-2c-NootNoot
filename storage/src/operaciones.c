@@ -309,6 +309,15 @@ int op_eliminar_tag(const char* file, const char* tag, int query_id){
         return -1;
     }
 
+    char* ruta_meta = string_from_format("%s/metadata.config", ruta_tag_dir);
+    t_config* metadata = config_create(ruta_meta);
+    if(!metadata){
+        log_error(logger, "##%d - DELETE: No se pudo leer metadata.config", query_id);
+        free(ruta_meta);
+        free(ruta_tag_dir)
+        return -1;
+    }
+
         return 0;
 }
 
