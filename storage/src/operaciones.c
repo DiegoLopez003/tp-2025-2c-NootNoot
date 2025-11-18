@@ -318,7 +318,25 @@ int op_eliminar_tag(const char* file, const char* tag, int query_id){
         return -1;
     }
 
-        return 0;
+    char* bloques_str = config_get_string_value(metadata, "BLOCKS");
+    t_list* bloques_fisicos_a_liberar = list_create();
+
+    if(bloques_str && strlen(bloques_str) > 2){
+        char* bloques_copia = strdup(bloques_str +1);
+        if(bloques_copia){
+            bloques_copia[strlen(bloques_copia) - 1] = '\0';
+            char** bloques_array = string_split(bloques_copia, ",");
+            for(int i =0; bloques_array[i] != NULL; i++){
+                int num_bloque = atoi(string_trim(bloques_array[i]));
+                list_add(bloques_fisicos_a_liberar, (void*)(intptr_t)num_bloque);
+            }
+            string_iterate_lines(bloques_array, (void*)free);
+            free(bloques_array);
+            free(bloques_copia);
+        }
+    }
+
+    return 0;
 }
 
 /*
