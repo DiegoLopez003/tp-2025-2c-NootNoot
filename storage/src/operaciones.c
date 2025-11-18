@@ -293,7 +293,13 @@ int op_truncar_file_tag(const char* file, const char* tag, uint32_t nuevo_tam, i
 }
 
 int op_eliminar_tag(const char* file, const char* tag, int query_id){
-    return 0;
+    
+    log_info(logger, "##%d - Iniciando Eliminación del Tag %s:%s", query_id, file, tag);
+    if(!file || !tag || query_id < 0){
+        log_error(logger, "##%d - DELETE: Parámetros inválidos", query_id);
+        return -1;
+    }
+        return 0;
 }
 
 /*
