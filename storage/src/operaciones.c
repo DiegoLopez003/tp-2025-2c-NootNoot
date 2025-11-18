@@ -342,6 +342,7 @@ int op_eliminar_tag(const char* file, const char* tag, int query_id){
         char* nombre_bloque_fisico = string_from_format("block%04d.dat", bloque_fisico);
 
         if(!bloque_fisico_tiene_otras_refs(nombre_bloque_fisico,file,tag)){
+            error_duracion_proceso = true;
             bitmap_liberar(bitmap_global,bloque_fisico);
             log_info(logger, "##%d - Bloque Físico Liberado - Número de bloque: %d", query_id, bloque_fisico);
         }
@@ -354,6 +355,11 @@ int op_eliminar_tag(const char* file, const char* tag, int query_id){
     config_destroy(metadata);
     list_destroy(bloques_fisicos_a_liberar);
     free(ruta_meta);
+
+    if(error_duracion_proceso){
+        free(ruta_tag_dir);
+        return -1;
+    }
 
     return 0;
 }
