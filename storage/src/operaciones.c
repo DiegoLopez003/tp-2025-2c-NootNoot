@@ -389,6 +389,33 @@ int borrar_directorio_recursivo(const char* dir_path){
         if (strcmp(entry->d_name, "." == 0) || strcmp(entry->d_name, "..") == 0){
             continue;
         }
+
+        char* ruta_hijo = string_from_format("%s/%s", dir_path, entry->d_name);
+
+        if(entry->d_type == DT_DIR)[
+            ret = borrar_directorio_recursivo(ruta_hijo);
+        ]
+        else if(entry->d_type == DT_REG){
+            ret = remove(ruta_hijo);
+            if(ret != 0){
+                log_error(logger, "Error eliminando archivo '%s'", ruta_hijo);
+            }
+            else{
+                log_warning(logger, "Tipo no manejado: '%s'", ruta_hijo);
+                ret = -1;
+            }
+            free(ruta_hijo);
+        }
+
+        if(ret == 0){
+            ret = rmdir(dir_path);
+            if(ret != 0) {
+                log_error(logger, "Error eliminando directorio '%s'", dir_path);
+            }
+        }
+
+        close(dir);
+        return ret;
     }
 
     return 0;
