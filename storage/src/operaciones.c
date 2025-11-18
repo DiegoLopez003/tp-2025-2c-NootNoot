@@ -336,6 +336,21 @@ int op_eliminar_tag(const char* file, const char* tag, int query_id){
         }
     }
 
+    bool error_duracion_proceso = false;
+    for(int i =0; i < list_size(bloques_fisicos_a_liberar); i++){
+        int bloque_fisico = (int)(intptr_t)list_get(bloques_fisicos_a_liberar,i);
+        char* nombre_bloque_fisico = string_from_format("block%04d.dat", bloque_fisico);
+
+        if(!bloque_fisico_tiene_otras_refs(nombre_bloque_fisico,file,tag)){
+            bitmap_liberar(bitmap_global,bloque_fisico);
+            log_info(logger, "##%d - Bloque Físico Liberado - Número de bloque: %d", query_id, bloque_fisico);
+        }
+        else {
+            log_debug(logger, "##%d - Bloque Físico %d no se liberó porque tiene otras refs.", query_id, bloque_fisico);
+        }
+        free(nombre_bloque_fisico);
+    }
+
     return 0;
 }
 
