@@ -200,7 +200,7 @@ int op_truncar_file_tag(const char* file, const char* tag, uint32_t nuevo_tam, i
         for (int i = bloques_actuales_necesarios; i < bloques_nuevos_necesarios; i++){
                char* nombre_bloque_logico = string_from_format("%06d.dat",i);
                char* ruta_bloque_logico = string_from_format("%s/%s",ruta_logical_blocks_dir, nombre_bloque_logico);
-               char* ruta_bloque_fisico_0 = string_from_format("%s/physical_blocs/block%04d.dat", punto_montaje_global,0);
+               char* ruta_bloque_fisico_0 = string_from_format("%s/physical_blocks/block%04d.dat", punto_montaje_global,0);
 
                if(link(ruta_bloque_fisico_0, ruta_bloque_logico) == -1){
                 log_error(logger, "##%d - TRUNCATE: error creando hard link para el bloque lógico %d de %s:%s - %s", query_id, i, file, tag, strerror(errno));

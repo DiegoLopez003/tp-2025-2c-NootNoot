@@ -65,6 +65,7 @@ void inicializar_fs_fresh(const char *punto_montaje)
         return;
     }
     bitmap_ocupar(bm, 0); // bloque 0 ocupado por initial_file:BASE
+
     bitmap_destruir(bm);
 
     // Crear bloques físicos con tu módulo
@@ -76,13 +77,6 @@ void inicializar_fs_fresh(const char *punto_montaje)
 
     // Crear initial_file:BASE con hard link
     crear_initial_file(punto_montaje, block_size);
-
-
-    //---IMPORTANTE ESTO HAY QUE REFACTORIZARLO---//
-    //hago esto solo momentaneamente para que funcione globalmente
-    block_size_global = block_size;
-    bitmap_global = bm;
-    //-------------------------------------------//
 
     return;
 }
@@ -326,8 +320,9 @@ void *atender_worker_storage(void *args)
             stream += sizeof(int);
 
             //char* file = malloc(len_file);
-            file = malloc(len_file);
+            file = malloc(len_file + 1);
             memcpy(file, stream, len_file);
+            file[len_file] = '\0';
             stream += len_file;
 
             //int len_tag;
@@ -335,8 +330,9 @@ void *atender_worker_storage(void *args)
             stream += sizeof(int);
 
             //char* tag = malloc(len_tag);
-            tag = malloc(len_tag);
+            tag = malloc(len_tag +1);
             memcpy(tag, stream, len_tag);
+            tag[len_tag] = '\0';
             stream += len_tag;
 
             uint32_t nuevo_tamanio;
@@ -348,7 +344,7 @@ void *atender_worker_storage(void *args)
 
             free(file);
             free(tag);
-            log_info(logger, "##%d- File Truncado (No implementado)", query_id);
+            log_info(logger, "##%d- File Truncado", query_id);
             break;
         case OP_STORAGE_WRITE:
             log_info(logger, "##%d- Bloque Lógico Escrito (No implementado)", query_id);
@@ -471,6 +467,13 @@ void consulta_fresh()
             return;
         }
         bitmap_ocupar(bm, 0); // bloque 0 ocupado por initial_file:BASE
+
+            //---IMPORTANTE ESTO HAY QUE REFACTORIZARLO---//
+            //hago esto solo momentaneamente para que funcione globalmente
+            block_size_global = block_size;
+            bitmap_global = bm;
+            //-------------------------------------------//
+
         bitmap_destruir(bm);
 
         if (physical_blocks_crear_todos(punto_montaje, fs_size, block_size) != 0)
