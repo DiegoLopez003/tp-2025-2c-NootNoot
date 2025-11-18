@@ -8,6 +8,7 @@ extern t_bitmap* bitmap_global;
 extern int block_size_global;
 
 bool bloque_fisico_tiene_otras_refs(const char* bloque_fisico_nombre, const char* file_actual, const char* tag_actual);
+int borrar_directorio_recursivo(const char* dir_path);
 
 int op_crear_file_tag(const char* file, const char* tag, int query_id){
     if(!file || !tag || query_id < 0){
