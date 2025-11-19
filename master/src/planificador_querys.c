@@ -60,20 +60,23 @@ void *ciclo_planificador_corto_plazo()
     {
 
         // Espera hasta que haya queries y workers disponibles
-        sem_wait(&sem_hay_querys);
-        sem_wait(&sem_hay_workers);
+        // sem_wait(&sem_hay_querys);
+        // sem_wait(&sem_hay_workers);
 
-        // Verificamos listas
-        pthread_mutex_lock(&mutex_query);
-        bool hay_querys = !list_is_empty(cola_querys_ready);
-        pthread_mutex_unlock(&mutex_query);
+        sem_wait(&sem_evento_planificador);
 
-        pthread_mutex_lock(&mutex_worker);
-        bool hay_workers = !list_is_empty(workers_conectados);
-        pthread_mutex_unlock(&mutex_worker);
+        // pthread_mutex_lock(&mutex_query);
+        // bool hay_querys = !list_is_empty(cola_querys_ready);
+        // pthread_mutex_unlock(&mutex_query);
 
-        if (!hay_querys || !hay_workers)
-            continue;
+        // pthread_mutex_lock(&mutex_worker);
+        // bool hay_workers = !list_is_empty(workers_conectados);
+        // pthread_mutex_unlock(&mutex_worker);
+
+        // if (!hay_querys || !hay_workers)
+        //     continue;
+
+        aplicar_aging_a_cola_ready();
 
         switch (algoritmo_a_int(config_get_string_value(config, "ALGORITMO_PLANIFICACION")))
         {
@@ -108,11 +111,130 @@ void algoritmo_fifo()
     asignar_query_a_worker();
 }
 
+
+
+void algoritmo_prioridades()
+{
+    aplicar_aging_a_cola_ready();
+
+    pthread_mutex_lock(&mutex_ready);
+    ordernar_segun_prioridad();
+    pthread_mutex_unlock(&mutex_ready);
+
+    asignar_query_a_worker();
+
+    pthread_mutex_lock(&mutex_worker);
+    bool hay_workers_libres = (contador_workers_libres > 0);
+    pthread_mutex_unlock(&mutex_worker);
+
+    if (hay_workers_libres)
+        return;
+
+    pthread_mutex_lock(&mutex_ready);
+    if (list_is_empty(cola_querys_ready))
+    {
+        pthread_mutex_unlock(&mutex_ready);
+        return;
+    }
+    t_propQuery *query_candidato = list_get(cola_querys_ready, 0);
+    pthread_mutex_unlock(&mutex_ready);
+
+    pthread_mutex_lock(&mutex_exec);
+    if (list_is_empty(querys_exec))
+    {
+        pthread_mutex_unlock(&mutex_exec);
+        return;
+    }
+
+    list_sort(querys_exec, comparar_prioridad);
+
+    int indice_victima = list_size(querys_exec) - 1;
+    t_propQuery *query_en_exec_victima = list_get(querys_exec, indice_victima);
+    pthread_mutex_unlock(&mutex_exec);
+
+    if (query_candidato->prioridad >= query_en_exec_victima->prioridad)
+    {
+        return;
+    }
+
+    pthread_mutex_lock(&mutex_worker);
+    t_worker_conectada *worker_victima = encontrar_worker_con_query(workers_conectados, query_en_exec_victima->id_query);
+
+    if (!worker_victima)
+    {
+        pthread_mutex_unlock(&mutex_worker);
+        return;
+    }
+    pthread_mutex_unlock(&mutex_worker);
+
+    // --- EJECUCIÓN DEL DESALOJO ---
+    log_info(logger, "---INICIANDO DESALOJO---: Candidato %d (Prio %d) desaloja a Víctima %d (Prio %d) en Worker %d",
+             query_candidato->id_query, query_candidato->prioridad,
+             query_en_exec_victima->id_query, query_en_exec_victima->prioridad,
+             worker_victima->id_worker);
+
+    pedido_desalojo(worker_victima->socket_cliente);
+    /*
+    t_paquete *paquete_recibido = recibir_paquete_completo(worker_victima->socket_cliente);
+
+    if (paquete_recibido->codigo_operacion == OP_RESPUESTA_DESALOJO)
+    {
+        int desplazamiento = 0;
+        pc_actualizado = deserializar_int(paquete_recibido->buffer->stream, &desplazamiento);
+        eliminar_paquete(paquete_recibido);
+    }
+    else
+    {
+        log_error(logger, "Error al recibir contexto de desalojo");
+        log_error(logger, "Se recibio esto como cod_op: %d", paquete_recibido->codigo_operacion);
+        eliminar_paquete(paquete_recibido);
+    }
+    */
+    pthread_mutex_lock(&mutex_ready);
+    list_remove_element(cola_querys_ready, query_candidato);
+
+    if (query_candidato->temporizador)
+    {
+        temporal_destroy(query_candidato->temporizador);
+        query_candidato->temporizador = NULL;
+    }
+    pthread_mutex_unlock(&mutex_ready);
+
+    pthread_mutex_lock(&mutex_exec);
+    list_remove_element(querys_exec, query_en_exec_victima);
+
+    cambiar_estado_query(query_candidato, EXEC);
+    list_add(querys_exec, query_candidato);
+    pthread_mutex_unlock(&mutex_exec);
+
+    cambiar_estado_query(query_en_exec_victima, READY);
+
+    query_en_exec_victima->temporizador = temporal_create();
+
+    pthread_mutex_lock(&mutex_ready);
+    list_add(cola_querys_ready, query_en_exec_victima);
+    pthread_mutex_unlock(&mutex_ready);
+
+    worker_victima->query_en_ejecucion = query_candidato;
+
+    log_info(logger, "## Se desaloja la Query %d (%d) del Worker %d - Motivo: %s",
+             query_en_exec_victima->id_query, query_en_exec_victima->prioridad,
+             worker_victima->id_worker, motivo_to_string(PRIORIDAD));
+
+    ejecutar_en_worker(query_candidato, worker_victima);
+}
+
+
+/*
 void algoritmo_prioridades()
 {
 
     aplicar_aging_a_cola_ready();
+
+    pthread_mutex_lock(&mutex_ready);
     ordernar_segun_prioridad();
+    pthread_mutex_unlock(&mutex_ready);
+
     asignar_query_a_worker();
 
     t_propQuery *query_candidato = list_get(cola_querys_ready, 0);
@@ -170,6 +292,70 @@ void algoritmo_prioridades()
     }
 }
 
+*/
+
+void asignar_query_a_worker()
+{
+    t_worker_conectada *worker_elegido = NULL;
+
+    pthread_mutex_lock(&mutex_worker);
+    for (int i = 0; i < list_size(workers_conectados); i++)
+    {
+        t_worker_conectada *w = list_get(workers_conectados, i);
+        if (w->libre)
+        {
+            worker_elegido = w;
+            worker_elegido->libre = false;
+            contador_workers_libres--;
+            break;
+        }
+    }
+    pthread_mutex_unlock(&mutex_worker);
+
+    if (worker_elegido == NULL)
+    {
+        return;
+    }
+
+    t_propQuery *query_ejecutar = NULL;
+
+    pthread_mutex_lock(&mutex_ready);
+    if (!list_is_empty(cola_querys_ready))
+    {
+        query_ejecutar = list_remove(cola_querys_ready, 0);
+    }
+    pthread_mutex_unlock(&mutex_ready);
+
+    if (query_ejecutar != NULL)
+    {
+        if (query_ejecutar->temporizador != NULL)
+        {
+            temporal_destroy(query_ejecutar->temporizador);
+            query_ejecutar->temporizador = NULL;
+        }
+
+        cambiar_estado_query(query_ejecutar, EXEC);
+
+        pthread_mutex_lock(&mutex_exec);
+        list_add(querys_exec, query_ejecutar);
+        pthread_mutex_unlock(&mutex_exec);
+
+        worker_elegido->query_en_ejecucion = query_ejecutar;
+
+        log_info(logger, "## Se envía la Query %d (%d) al Worker %d", query_ejecutar->id_query, query_ejecutar->prioridad, worker_elegido->id_worker);
+
+        ejecutar_en_worker(query_ejecutar, worker_elegido);
+    }
+    else
+    {
+        pthread_mutex_lock(&mutex_worker);
+        worker_elegido->libre = true;
+        contador_workers_libres++;
+        pthread_mutex_unlock(&mutex_worker);
+    }
+}
+
+/*
 void asignar_query_a_worker()
 {
     bool disponible = false;
@@ -214,7 +400,7 @@ void asignar_query_a_worker()
         }
     }
 }
-
+*/
 char *motivo_to_string(t_motivo_desalojo motivo)
 {
     switch (motivo)
@@ -261,10 +447,6 @@ t_worker_conectada *encontrar_worker_por_id(t_list *lista, int id_worker)
 void pedido_desalojo(int fd_cliente)
 {
     t_paquete *paquete = crear_paquete(OP_DESALOJO_QUERY);
-
-    int valor = 1;
-
-    agregar_a_paquete(paquete, &valor, sizeof(int));
     enviar_paquete(paquete, fd_cliente);
     destruir_paquete(paquete);
 }
@@ -300,13 +482,13 @@ void ejecutar_en_worker(t_propQuery *query, t_worker_conectada *worker_libre)
 
 void aplicar_aging_a_cola_ready()
 {
-    // No hacer nada si el Aging está deshabilitado
+    // no hacer nada si el Aging está deshabilitado
     if (tiempo_aging == 0)
     {
         return;
     }
 
-    // Proteger la lista y aplicar la función
+    // proteger la lista y aplicar la función
     pthread_mutex_lock(&mutex_query);
     list_iterate(cola_querys_ready, aplicar_aging);
     pthread_mutex_unlock(&mutex_query);
@@ -444,6 +626,7 @@ void paquete_worker(t_worker_conectada *worker, t_paquete *paquete)
         pthread_mutex_unlock(&mutex_worker);
 
         sem_post(&sem_hay_workers);
+        sem_post(&sem_evento_planificador);
         break;
     default:
         log_warning(logger, "Código de operación %d desconocido recibido del Worker %d", paquete->codigo_operacion, worker->id_worker);

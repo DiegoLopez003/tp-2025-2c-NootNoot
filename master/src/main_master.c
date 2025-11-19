@@ -92,6 +92,7 @@ void *iniciar_conexiones(void *socket_server)
 
 			// Despierta al planificador (nuevo recurso disponible)
 			sem_post(&sem_hay_workers);
+			sem_post(&sem_evento_planificador);
 
 			mostrar_lista_workers(workers_conectados);
 
@@ -121,6 +122,7 @@ void *iniciar_conexiones(void *socket_server)
 			pthread_mutex_unlock(&mutex_query);
 
 			sem_post(&sem_hay_querys);
+			sem_post(&sem_evento_planificador);
 
 			t_propQuery *query_para_hilo = malloc(sizeof(t_propQuery));
 			*query_para_hilo = *query;
