@@ -576,6 +576,7 @@ void consulta_fresh()
     switch (evaluar_valor(fresh_start))
     {
     case 1:
+    ////
     {
         log_info(logger, "FRESH_START=TRUE, inicializando filesystem desde cero");
         borrar_contenido_directorio(punto_montaje);
@@ -584,7 +585,7 @@ void consulta_fresh()
         mkdir(string_from_format("%s/files", punto_montaje), 0755);
         mkdir(string_from_format("%s/physical_blocks", punto_montaje), 0755);
 
-            // --- CREAR SUPERBLOCK.CONFIG SI NO EXISTE ---
+        // --- CREAR SUPERBLOCK.CONFIG SI NO EXISTE ---
         char *ruta_superblock = string_from_format("%s/superblock.config", punto_montaje);
         FILE *f_superblock = fopen(ruta_superblock, "r");
         if (!f_superblock) {
@@ -613,14 +614,19 @@ void consulta_fresh()
         // --- Inicializar índice en memoria (vacío) ---
         blocks_hash_index = dictionary_create();
 
-        // --- Leer superblock ---
-        char *ruta_superblock = string_from_format("%s/superblock.config", punto_montaje);
+        // --- Leer superblock --- (USA LA MISMA ruta_superblock, NO LA DECLARES DE NUEVO)
+        // ELIMINA ESTA LÍNEA: char *ruta_superblock = string_from_format("%s/superblock.config", punto_montaje);
         t_config *superblock = config_create(ruta_superblock);
+        if (!superblock) {
+            log_error(logger, "No se pudo cargar superblock.config incluso después de crearlo");
+            free(ruta_superblock);
+            return;
+        }
         int fs_size = config_get_int_value(superblock, "FS_SIZE");
         int block_size = config_get_int_value(superblock, "BLOCK_SIZE");
         int total_blocks = fs_size / block_size;
         config_destroy(superblock);
-        free(ruta_superblock);
+        free(ruta_superblock);  // Liberar la variable que declaraste al principio
 
         // --- Inicializar submódulos existentes ---
         t_bitmap *bm = bitmap_crear(punto_montaje, total_blocks);
