@@ -29,6 +29,4 @@ bool bitmap_esta_ocupado(t_bitmap* bm, int bit_index);
 void bitmap_destruir(t_bitmap* bm);
 
 
- 
-
 #endif

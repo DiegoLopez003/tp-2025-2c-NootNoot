@@ -579,7 +579,43 @@ int op_commit_file_tag(const char* file, const char* tag, int query_id) {
     return 0;
 }
 
+// Función para parsear la lista de bloques del metadata
+t_list* parsear_lista_bloques(const char* bloques_str) {
+    t_list* bloques = list_create();
+    
+    if(bloques_str && strlen(bloques_str) > 2) {
+        char* copia = strdup(bloques_str + 1); // Saltar '['
+        copia[strlen(copia) - 1] = '\0'; // Remover ']'
+        
+        char** bloques_array = string_split(copia, ",");
+        for(int i = 0; bloques_array[i] != NULL; i++) {
+            int num_bloque = atoi(bloques_array[i]);
+            list_add(bloques, (void*)(intptr_t)num_bloque);
+        }
+        
+        string_iterate_lines(bloques_array, free);
+        free(bloques_array);
+        free(copia);
+    }
+    
+    return bloques;
+}
 
+// Función para serializar lista de bloques a string
+char* serializar_lista_bloques(t_list* bloques) {
+    char* resultado = string_new();
+    string_append(&resultado, "[");
+    
+    for(int i = 0; i < list_size(bloques); i++) {
+        if(i > 0) string_append(&resultado, ",");
+        char* num_str = string_itoa((int)(intptr_t)list_get(bloques, i));
+        string_append(&resultado, num_str);
+        free(num_str);
+    }
+    
+    string_append(&resultado, "]");
+    return resultado;
+}
 
 /*
 Retardo por cada bloque accedido (RETARDO_ACCESO_BLOQUE)
