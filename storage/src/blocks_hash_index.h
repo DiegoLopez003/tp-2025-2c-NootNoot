@@ -11,6 +11,9 @@
 #include <stdlib.h>
 #include <string.h>
 
+
+// Declaraciones de funciones
+
 // Carga el archivo blocks_hash_index.config en un dictionary: hash -> "blockXXXX"
 t_dictionary* cargar_blocks_hash_index(const char* punto_montaje);
 

@@ -1,6 +1,10 @@
 #include "operaciones.h"
 #include "bitmap.h"
 #include <libgen.h>
+#include "blocks_hash_index.h" // Agregar este include
+
+
+// Las variables globales ya están declaradas como extern en operaciones.h
 
 extern t_log *logger;
 extern char *punto_montaje_global;
@@ -335,27 +339,23 @@ int op_truncar_file_tag(const char *file, const char *tag, uint32_t nuevo_tam, i
     return resultado;
 }
 
-int op_escribir_bloque(const char *file, const char *tag, uint32_t bloque_logico, void *contenido, int query_id)
-{
-    if (!file || !tag || query_id < 0)
-    {
+int op_escribir_bloque(const char* file, const char* tag, uint32_t bloque_logico, void* contenido, int query_id) {
+    if(!file || !tag || query_id < 0) {
         log_error(logger, "##%d - WRITE: Parámetros inválidos", query_id);
         return -1;
     }
 
     // 1. Verificar que el File:Tag existe y no está COMMITED
-    char *ruta_meta = string_from_format("%s/files/%s/%s/metadata.config", punto_montaje_global, file, tag);
-    t_config *metadata = config_create(ruta_meta);
-    if (!metadata)
-    {
+    char* ruta_meta = string_from_format("%s/files/%s/%s/metadata.config", punto_montaje_global, file, tag);
+    t_config* metadata = config_create(ruta_meta);
+    if(!metadata) {
         log_error(logger, "##%d - WRITE: File:Tag %s:%s no existe", query_id, file, tag);
         free(ruta_meta);
         return -1;
     }
 
-    char *estado = config_get_string_value(metadata, "ESTADO");
-    if (estado && strcmp(estado, "COMMITED") == 0)
-    {
+    char* estado = config_get_string_value(metadata, "ESTADO");
+    if(estado && strcmp(estado, "COMMITED") == 0) {
         log_error(logger, "##%d - WRITE: No se puede escribir en tag COMMITED", query_id);
         config_destroy(metadata);
         free(ruta_meta);
@@ -363,12 +363,10 @@ int op_escribir_bloque(const char *file, const char *tag, uint32_t bloque_logico
     }
 
     // 2. Obtener bloque físico actual
-    char *bloques_str = config_get_string_value(metadata, "BLOCKS");
-    t_list *bloques = list_create();
-    // Parsear bloques_str similar a como lo haces en truncate
-
-    if (bloque_logico >= list_size(bloques))
-    {
+    char* bloques_str = config_get_string_value(metadata, "BLOCKS");
+    t_list* bloques = parsear_lista_bloques(bloques_str);
+    
+    if(bloque_logico >= list_size(bloques)) {
         log_error(logger, "##%d - WRITE: Bloque lógico %u fuera de rango", query_id, bloque_logico);
         config_destroy(metadata);
         free(ruta_meta);
@@ -379,28 +377,16 @@ int op_escribir_bloque(const char *file, const char *tag, uint32_t bloque_logico
     int bloque_fisico_actual = (int)(intptr_t)list_get(bloques, bloque_logico);
 
     // 3. Verificar referencias (copy-on-write)
-    char *nombre_bloque_actual = string_from_format("block%04d.dat", bloque_fisico_actual);
+    char* nombre_bloque_actual = string_from_format("block%04d.dat", bloque_fisico_actual);
     bool tiene_otras_refs = bloque_fisico_tiene_otras_refs(nombre_bloque_actual, file, tag);
-
+    
     int bloque_fisico_a_escribir = bloque_fisico_actual;
-
-    if (tiene_otras_refs)
-    {
+    
+    if(tiene_otras_refs) {
         // Copy-on-write: necesitamos nuevo bloque físico
-        int nuevo_bloque = -1;
-        // Buscar bloque libre en bitmap (implementar esta función)
-        for (int i = 0; i < bitmap_global->total_bits; i++)
-        {
-            if (!bitmap_esta_ocupado(bitmap_global, i))
-            {
-                nuevo_bloque = i;
-                bitmap_ocupar(bitmap_global, i);
-                break;
-            }
-        }
-
-        if (nuevo_bloque == -1)
-        {
+        int nuevo_bloque = bitmap_buscar_libre(bitmap_global);
+        
+        if(nuevo_bloque == -1) {
             log_error(logger, "##%d - WRITE: No hay bloques libres", query_id);
             free(nombre_bloque_actual);
             config_destroy(metadata);
@@ -408,25 +394,25 @@ int op_escribir_bloque(const char *file, const char *tag, uint32_t bloque_logico
             list_destroy(bloques);
             return -1;
         }
-
+        
         bloque_fisico_a_escribir = nuevo_bloque;
+        bitmap_ocupar(bitmap_global, nuevo_bloque);
         log_info(logger, "##%d - Bloque Físico Reservado - Número de Bloque: %d", query_id, nuevo_bloque);
-
+        
         // Actualizar la lista de bloques
-        list_replace(bloques, bloque_logico, (void *)(intptr_t)nuevo_bloque);
-
+        list_replace(bloques, bloque_logico, (void*)(intptr_t)nuevo_bloque);
+        
         // Actualizar metadata
-        char *nuevos_bloques_str = serializar_lista_bloques(bloques);
+        char* nuevos_bloques_str = serializar_lista_bloques(bloques);
         config_set_value(metadata, "BLOCKS", nuevos_bloques_str);
         config_save(metadata);
         free(nuevos_bloques_str);
     }
 
     // 4. Escribir contenido en el bloque físico
-    char *ruta_bloque = string_from_format("%s/physical_blocks/block%04d.dat", punto_montaje_global, bloque_fisico_a_escribir);
-    FILE *f = fopen(ruta_bloque, "wb");
-    if (!f)
-    {
+    char* ruta_bloque = string_from_format("%s/physical_blocks/block%04d.dat", punto_montaje_global, bloque_fisico_a_escribir);
+    FILE* f = fopen(ruta_bloque, "wb");
+    if(!f) {
         log_error(logger, "##%d - WRITE: Error abriendo bloque físico", query_id);
         free(ruta_bloque);
         free(nombre_bloque_actual);
@@ -435,16 +421,16 @@ int op_escribir_bloque(const char *file, const char *tag, uint32_t bloque_logico
         list_destroy(bloques);
         return -1;
     }
-
+    
     fwrite(contenido, 1, block_size_global, f);
     fclose(f);
-
+    
     // Aplicar retardo por acceso a bloque
     int retardo_bloque = config_get_int_value(config, "RETARDO_ACCESO_BLOQUE");
     usleep(retardo_bloque * 1000);
-
+    
     log_info(logger, "##%d - Bloque Lógico Escrito %s:%s - Número de Bloque: %u", query_id, file, tag, bloque_logico);
-
+    
     free(ruta_bloque);
     free(nombre_bloque_actual);
     config_destroy(metadata);
@@ -478,8 +464,7 @@ int op_commit_file_tag(const char* file, const char* tag, int query_id) {
 
     // 2. Obtener lista de bloques
     char* bloques_str = config_get_string_value(metadata, "BLOCKS");
-    t_list* bloques = list_create();
-    // Parsear bloques_str (similar a truncate)
+    t_list* bloques = parsear_lista_bloques(bloques_str);
 
     bool hubo_cambios = false;
 
@@ -593,7 +578,9 @@ t_list* parsear_lista_bloques(const char* bloques_str) {
             list_add(bloques, (void*)(intptr_t)num_bloque);
         }
         
-        string_iterate_lines(bloques_array, free);
+        for(int j = 0; bloques_array[j] != NULL; j++) {
+            free(bloques_array[j]);
+        }
         free(bloques_array);
         free(copia);
     }
@@ -616,6 +603,66 @@ char* serializar_lista_bloques(t_list* bloques) {
     string_append(&resultado, "]");
     return resultado;
 }
+
+
+void* op_leer_bloque(const char* file, const char* tag, uint32_t bloque_logico, int query_id) {
+    if(!file || !tag || query_id < 0) {
+        log_error(logger, "##%d - READ: Parámetros inválidos", query_id);
+        return NULL;
+    }
+
+    char* ruta_meta = string_from_format("%s/files/%s/%s/metadata.config", punto_montaje_global, file, tag);
+    t_config* metadata = config_create(ruta_meta);
+    if(!metadata) {
+        log_error(logger, "##%d - READ: File:Tag %s:%s no existe", query_id, file, tag);
+        free(ruta_meta);
+        return NULL;
+    }
+
+    // Obtener lista de bloques
+    char* bloques_str = config_get_string_value(metadata, "BLOCKS");
+    t_list* bloques = parsear_lista_bloques(bloques_str);
+    
+    if(bloque_logico >= list_size(bloques)) {
+        log_error(logger, "##%d - READ: Bloque lógico %u fuera de rango", query_id, bloque_logico);
+        config_destroy(metadata);
+        free(ruta_meta);
+        list_destroy(bloques);
+        return NULL;
+    }
+
+    int bloque_fisico = (int)(intptr_t)list_get(bloques, bloque_logico);
+    
+    // Leer contenido del bloque físico
+    char* ruta_bloque = string_from_format("%s/physical_blocks/block%04d.dat", punto_montaje_global, bloque_fisico);
+    FILE* f = fopen(ruta_bloque, "rb");
+    if(!f) {
+        log_error(logger, "##%d - READ: No se pudo leer bloque físico %d", query_id, bloque_fisico);
+        free(ruta_bloque);
+        config_destroy(metadata);
+        free(ruta_meta);
+        list_destroy(bloques);
+        return NULL;
+    }
+    
+    void* contenido = malloc(block_size_global);
+    fread(contenido, 1, block_size_global, f);
+    fclose(f);
+    
+    // Aplicar retardo por acceso a bloque
+    int retardo_bloque = config_get_int_value(config, "RETARDO_ACCESO_BLOQUE");
+    usleep(retardo_bloque * 1000);
+    
+    log_info(logger, "##%d - Bloque Lógico Leído %s:%s - Número de Bloque: %u", query_id, file, tag, bloque_logico);
+    
+    free(ruta_bloque);
+    config_destroy(metadata);
+    free(ruta_meta);
+    list_destroy(bloques);
+    
+    return contenido;
+}
+
 
 /*
 Retardo por cada bloque accedido (RETARDO_ACCESO_BLOQUE)

@@ -7,6 +7,8 @@ char *punto_montaje_global = NULL;
 t_bitmap* bitmap_global = NULL;
 int block_size_global = 0;
 
+t_config* config = NULL; // Agregar esta línea si no existe
+
 t_log *logger;
 t_config *config;
 t_config *config_superblock;
@@ -347,73 +349,93 @@ void *atender_worker_storage(void *args)
             log_info(logger, "##%d- File Truncado", query_id);
             break;
         case OP_STORAGE_WRITE:
-            log_info(logger, "##%d- Bloque Lógico Escrito (No implementado)", query_id);
-            stream = paquete->buffer->stream;
-            // Deserializar file, tag, bloque_logico, contenido
-            memcpy(&len_file, stream, sizeof(int));
-            stream += sizeof(int);
-            file = malloc(len_file + 1);
-            memcpy(file, stream, len_file);
-            file[len_file] = '\0';
-            stream += len_file;
-
-            memcpy(&len_tag, stream, sizeof(int));
-            stream += sizeof(int);
-            tag = malloc(len_tag + 1);
-            memcpy(tag, stream, len_tag);
-            tag[len_tag] = '\0';
-            stream += len_tag;
-
-            uint32_t bloque_logico;
-            memcpy(&bloque_logico, stream, sizeof(uint32_t));
-            stream += sizeof(uint32_t);
-
-            // El contenido restante es el data a escribir
-            void* contenido = malloc(block_size_global);
-            memcpy(contenido, stream, block_size_global);
-
-            respuesta = op_escribir_bloque(file, tag, bloque_logico, contenido, query_id);
-            
-            send(socket, &respuesta, sizeof(int), 0);
-            
-            free(file);
-            free(tag);
-            free(contenido);
-            break;
+            {
+                log_info(logger,"##%d- Bloque Lógico Escrito(No Implementado)", query_id);
+                t_buffer* buffer = buffer_create(paquete->buffer->size);
+                buffer->stream = malloc(paquete->buffer->size);
+                memcpy(buffer->stream, paquete->buffer->stream, paquete->buffer->size);
+                
+                int len_file = buffer_read_int(buffer);
+                char* file = buffer_read_string(buffer, &len_file);
+                
+                int len_tag = buffer_read_int(buffer);
+                char* tag = buffer_read_string(buffer, &len_tag);
+                
+                uint32_t bloque_logico = buffer_read_uint32(buffer);
+                
+                void* contenido = malloc(block_size_global);
+                memcpy(contenido, buffer->stream + buffer->offset, block_size_global);
+                
+                respuesta = op_escribir_bloque(file, tag, bloque_logico, contenido, query_id);
+                
+                send(socket, &respuesta, sizeof(int), 0);
+                
+                free(file);
+                free(tag);
+                free(contenido);
+                buffer_destroy(buffer);
+                break;
+            }
         case OP_STORAGE_READ:
-            log_info(logger, "##%d- Bloque Lógico Leído (No implementado)", query_id);
-            // mock inicial de respuesta
-            send(socket, &respuesta, sizeof(int), 0);
-            break;
+            {
+                log_info(logger, "##%d- Bloque Lógico Leído (No implementado)", query_id);
+                t_buffer* buffer = buffer_create(paquete->buffer->size);
+                buffer->stream = malloc(paquete->buffer->size);
+                memcpy(buffer->stream, paquete->buffer->stream, paquete->buffer->size);
+                
+                int len_file = buffer_read_int(buffer);
+                char* file = buffer_read_string(buffer, &len_file);
+                
+                int len_tag = buffer_read_int(buffer);
+                char* tag = buffer_read_string(buffer, &len_tag);
+                
+                uint32_t bloque_logico = buffer_read_uint32(buffer);
+                
+                void* contenido = op_leer_bloque(file, tag, bloque_logico, query_id);
+                
+                if(contenido) {
+                    // Enviar contenido leído
+                    t_paquete* paquete_respuesta = crear_paquete(OP_STORAGE_READ);
+                    agregar_a_paquete(paquete_respuesta, contenido, block_size_global);
+                    enviar_paquete(paquete_respuesta, socket);
+                    destruir_paquete(paquete_respuesta);
+                    free(contenido);
+                } else {
+                    send(socket, &respuesta, sizeof(int), 0);
+                }
+                
+                free(file);
+                free(tag);
+                buffer_destroy(buffer);
+                break;
+            }
         case OP_STORAGE_TAG:
             log_info(logger, "##%d- Tag Creado (No implementado)", query_id);
             // mock inicial de respuesta
             send(socket, &respuesta, sizeof(int), 0);
             break;
         case OP_STORAGE_COMMIT:
-            log_info(logger, "##%d- Commit de File:Tag (No implementado)", query_id);
-            stream = paquete->buffer->stream;
-    
-            memcpy(&len_file, stream, sizeof(int));
-            stream += sizeof(int);
-            file = malloc(len_file + 1);
-            memcpy(file, stream, len_file);
-            file[len_file] = '\0';
-            stream += len_file;
-
-            memcpy(&len_tag, stream, sizeof(int));
-            stream += sizeof(int);
-            tag = malloc(len_tag + 1);
-            memcpy(tag, stream, len_tag);
-            tag[len_tag] = '\0';
-
-            respuesta = op_commit_file_tag(file, tag, query_id);
-            
-            send(socket, &respuesta, sizeof(int), 0);
-            
-            free(file);
-            free(tag);
-            break;
+            {
+                log_info(logger, "##%d- Commit de File:Tag (No implementado)", query_id);
+                t_buffer* buffer = buffer_create(paquete->buffer->size);
+                buffer->stream = malloc(paquete->buffer->size);
+                memcpy(buffer->stream, paquete->buffer->stream, paquete->buffer->size);
+                
+                int len_file = buffer_read_int(buffer);
+                char* file = buffer_read_string(buffer, &len_file);
+                
+                int len_tag = buffer_read_int(buffer);
+                char* tag = buffer_read_string(buffer, &len_tag);
+                
+                respuesta = op_commit_file_tag(file, tag, query_id);
+                
+                send(socket, &respuesta, sizeof(int), 0);
+                
+                free(file);
+                free(tag);
+                buffer_destroy(buffer);
+                break;
+            }
         case OP_STORAGE_DELETE:
             log_info(logger, "##%d- Tag Eliminado (No implementado)", query_id);
             // mock inicial de respuesta
