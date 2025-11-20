@@ -343,11 +343,11 @@ int op_eliminar_tag(const char* file, const char* tag, int query_id){
         char* nombre_bloque_fisico = string_from_format("block%04d.dat", bloque_fisico);
 
         if(!bloque_fisico_tiene_otras_refs(nombre_bloque_fisico,file,tag)){
-            error_duracion_proceso = true;
             bitmap_liberar(bitmap_global,bloque_fisico);
             log_info(logger, "##%d - Bloque Físico Liberado - Número de bloque: %d", query_id, bloque_fisico);
         }
         else {
+            error_duracion_proceso = true;
             log_debug(logger, "##%d - Bloque Físico %d no se liberó porque tiene otras refs.", query_id, bloque_fisico);
         }
         free(nombre_bloque_fisico);
@@ -385,8 +385,20 @@ int borrar_directorio_recursivo(const char* dir_path){
     int ret = 0;
     char* filepath;
 
-    while((entry = readdir(dir)) != NULL){
-        if (strcmp(entry->d_name, "." == 0) || strcmp(entry->d_name, "..") == 0){
+    while(ret == 0){
+        errno =0;
+        entry = readdir(dir);
+
+        if(entry == NULL){
+            if(errno != 0){
+                log_error(logger, "Error al leer directorio '%s:%s'", dir_path, strerror(errno));
+                ret = -1;
+                break;
+            }
+            break;
+        }
+
+        if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0){
             continue;
         }
 
@@ -394,31 +406,30 @@ int borrar_directorio_recursivo(const char* dir_path){
 
         if(entry->d_type == DT_DIR){
             ret = borrar_directorio_recursivo(ruta_hijo);
+            if(ret !=0){
+                log_error(logger, "Error al borrar subdirectorio '%s", ruta_hijo);
+            }
         }
         else if(entry->d_type == DT_REG){
             ret = remove(ruta_hijo);
             if(ret != 0){
                 log_error(logger, "Error eliminando archivo '%s'", ruta_hijo);
             }
-            else{
-                log_warning(logger, "Tipo no manejado: '%s'", ruta_hijo);
-                ret = -1;
-            }
             free(ruta_hijo);
         }
-
-        if(ret == 0){
-            ret = rmdir(dir_path);
-            if(ret != 0) {
-                log_error(logger, "Error eliminando directorio '%s'", dir_path);
-            }
-        }
-
-        close(dir);
-        return ret;
     }
 
-    return 0;
+        if (ret == 0) {
+        closedir(dir);
+        ret = rmdir(dir_path);
+        if (ret != 0) {
+             log_error(logger, "Error al eliminar directorio vacío '%s': %s", dir_path, strerror(errno));
+        }
+    } else {
+        closedir(dir);
+    }
+
+    return ret;
 }
 
 /*
