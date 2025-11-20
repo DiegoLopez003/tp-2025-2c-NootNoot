@@ -1,6 +1,8 @@
 // blocks_hash_index.c
 #include "blocks_hash_index.h"
 
+extern t_log* logger;  // Declarar que logger está definido en otro archivo
+
 // Carga el archivo en un dictionary
 t_dictionary* cargar_blocks_hash_index(const char* punto_montaje) {
     char* ruta = string_from_format("%s/blocks_hash_index.config", punto_montaje);
@@ -41,7 +43,7 @@ void guardar_blocks_hash_index(const char* punto_montaje, t_dictionary* index) {
     char* ruta = string_from_format("%s/blocks_hash_index.config", punto_montaje);
     FILE* f = fopen(ruta, "w");
     if (!f) {
-        log_error("No se pudo abrir %s para escritura", ruta);
+        log_error(logger, "No se pudo abrir %s para escritura", ruta);
         free(ruta);
         return;
     }

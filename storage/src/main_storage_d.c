@@ -1,5 +1,15 @@
-#include <main_storage_d.h>
+//#include <main_storage_d.h>
+//#include <errno.h>
+//#include "bitmap.h"
+//#include "physical_blocks.h"
+#include "serializacion_envio.h"
+//#include <commons/buffer.h>  // Para las funciones de buffer
+
+#include "main_storage_d.h"
+#include "physical_blocks.h"  // Agregar esta línea
+#include "bitmap.h"           // Agregar esta línea si no está
 #include <errno.h>
+
 
 // main_storage_d.c (arriba, con otras globales)
 t_dictionary *blocks_hash_index = NULL;
@@ -350,15 +360,16 @@ void *atender_worker_storage(void *args)
             break;
         case OP_STORAGE_WRITE:
             {
-                log_info(logger,"##%d- Bloque Lógico Escrito(No Implementado)", query_id);
+                log_info(logger,"##%d- Bloque Lógico Escrito", query_id);
                 t_buffer* buffer = buffer_create(paquete->buffer->size);
                 buffer->stream = malloc(paquete->buffer->size);
                 memcpy(buffer->stream, paquete->buffer->stream, paquete->buffer->size);
                 
-                int len_file = buffer_read_int(buffer);
+                // CAMBIAR: usar uint32_t en lugar de int
+                uint32_t len_file = buffer_read_uint32(buffer);  // Cambiar int por uint32_t
                 char* file = buffer_read_string(buffer, &len_file);
                 
-                int len_tag = buffer_read_int(buffer);
+                uint32_t len_tag = buffer_read_uint32(buffer);   // Cambiar int por uint32_t
                 char* tag = buffer_read_string(buffer, &len_tag);
                 
                 uint32_t bloque_logico = buffer_read_uint32(buffer);
@@ -378,15 +389,16 @@ void *atender_worker_storage(void *args)
             }
         case OP_STORAGE_READ:
             {
-                log_info(logger, "##%d- Bloque Lógico Leído (No implementado)", query_id);
+                log_info(logger, "##%d- Bloque Lógico Leído", query_id);
                 t_buffer* buffer = buffer_create(paquete->buffer->size);
                 buffer->stream = malloc(paquete->buffer->size);
                 memcpy(buffer->stream, paquete->buffer->stream, paquete->buffer->size);
                 
-                int len_file = buffer_read_int(buffer);
+                // CAMBIAR: usar uint32_t en lugar de int
+                uint32_t len_file = buffer_read_uint32(buffer);  // Cambiar int por uint32_t
                 char* file = buffer_read_string(buffer, &len_file);
                 
-                int len_tag = buffer_read_int(buffer);
+                uint32_t len_tag = buffer_read_uint32(buffer);   // Cambiar int por uint32_t
                 char* tag = buffer_read_string(buffer, &len_tag);
                 
                 uint32_t bloque_logico = buffer_read_uint32(buffer);
@@ -416,15 +428,16 @@ void *atender_worker_storage(void *args)
             break;
         case OP_STORAGE_COMMIT:
             {
-                log_info(logger, "##%d- Commit de File:Tag (No implementado)", query_id);
+                log_info(logger, "##%d- Commit de File:Tag", query_id);
                 t_buffer* buffer = buffer_create(paquete->buffer->size);
                 buffer->stream = malloc(paquete->buffer->size);
                 memcpy(buffer->stream, paquete->buffer->stream, paquete->buffer->size);
                 
-                int len_file = buffer_read_int(buffer);
+                // CAMBIAR: usar uint32_t en lugar de int
+                uint32_t len_file = buffer_read_uint32(buffer);  // Cambiar int por uint32_t
                 char* file = buffer_read_string(buffer, &len_file);
                 
-                int len_tag = buffer_read_int(buffer);
+                uint32_t len_tag = buffer_read_uint32(buffer);   // Cambiar int por uint32_t
                 char* tag = buffer_read_string(buffer, &len_tag);
                 
                 respuesta = op_commit_file_tag(file, tag, query_id);
@@ -699,7 +712,4 @@ void iterator(char* value) {
 
 //-------
 
-void bitmap_destruir(t_bitmap *bm)
-{
-    return;
-}
+
