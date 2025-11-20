@@ -11,20 +11,57 @@
 #include <errno.h>
 
 
-// main_storage_d.c (arriba, con otras globales)
+// Variables globales CORREGIDAS
 t_dictionary *blocks_hash_index = NULL;
 char *punto_montaje_global = NULL;
 t_bitmap* bitmap_global = NULL;
 int block_size_global = 0;
 
-t_config* config = NULL; // Agregar esta línea si no existe
-
-t_log *logger;
-t_config *config;
-t_config *config_superblock;
+t_config* config = NULL;
+t_log *logger = NULL;
+t_config *config_superblock = NULL;
 
 void prueba_bitmap(char *ptom);
 void crear_initial_file(const char *punto_montaje, int block_size);
+
+
+// main_storage_d.c
+#include "main_storage_d.h"
+#include "physical_blocks.h"
+#include "bitmap.h"
+#include "serializacion_envio.h"
+#include <errno.h>
+
+
+
+void limpiar_recursos() {
+    log_info(logger, "Limpiando recursos...");
+    
+    if (bitmap_global) {
+        bitmap_destruir(bitmap_global);
+        bitmap_global = NULL;
+    }
+    
+    if (blocks_hash_index) {
+        dictionary_destroy_and_destroy_elements(blocks_hash_index, free);
+        blocks_hash_index = NULL;
+    }
+    
+    if (punto_montaje_global) {
+        free(punto_montaje_global);
+        punto_montaje_global = NULL;
+    }
+    
+    if (config) {
+        config_destroy(config);
+        config = NULL;
+    }
+    
+    if (logger) {
+        log_destroy(logger);
+        logger = NULL;
+    }
+}
 
 int main(int argc, char *argv[])
 {
@@ -43,10 +80,33 @@ int main(int argc, char *argv[])
     consulta_fresh();
 
     iniciar_conexiones_worker(server_fd);
-
+    limpiar_recursos();
     return EXIT_SUCCESS;
 }
 
+// ... (el resto de tus funciones se mantienen igual, solo asegúrate de que no haya otra limpiar_recursos)
+/*
+int main(int argc, char *argv[])
+{
+    char ruta_config[70];
+    char *path_config = argv[1];
+
+    logger = log_create("logger_storage.log", "Storage", 1, LOG_LEVEL_INFO);
+    sprintf(ruta_config, "/home/utnso/tp-2025-2c-NootNoot/storage/%s.config", path_config);
+    config = config_create(ruta_config);
+
+    char *puerto = config_get_string_value(config, "PUERTO_ESCUCHA");
+
+    int server_fd = iniciar_servidor(puerto);
+    log_info(logger, "Servidor listo para recibir al cliente");
+
+    consulta_fresh();
+
+    iniciar_conexiones_worker(server_fd);
+    limpiar_recursos();
+    return EXIT_SUCCESS;
+}
+*/
 void inicializar_fs_fresh(const char *punto_montaje)
 {
     char *ruta_superblock = string_from_format("%s/superblock.config", punto_montaje);
@@ -524,6 +584,25 @@ void consulta_fresh()
         mkdir(string_from_format("%s/files", punto_montaje), 0755);
         mkdir(string_from_format("%s/physical_blocks", punto_montaje), 0755);
 
+            // --- CREAR SUPERBLOCK.CONFIG SI NO EXISTE ---
+        char *ruta_superblock = string_from_format("%s/superblock.config", punto_montaje);
+        FILE *f_superblock = fopen(ruta_superblock, "r");
+        if (!f_superblock) {
+            // No existe, crearlo con valores por defecto
+            f_superblock = fopen(ruta_superblock, "w");
+            if (f_superblock) {
+                fprintf(f_superblock, "FS_SIZE=4096\nBLOCK_SIZE=128\n");
+                fclose(f_superblock);
+                log_info(logger, "Creado superblock.config con valores por defecto");
+            } else {
+                log_error(logger, "No se pudo crear superblock.config");
+                free(ruta_superblock);
+                return;
+            }
+        } else {
+            fclose(f_superblock);
+        }
+
         // --- Crear blocks_hash_index.config (vacío) ---
         char *ruta_hash = string_from_format("%s/blocks_hash_index.config", punto_montaje);
         FILE *f_hash = fopen(ruta_hash, "w");
@@ -558,7 +637,7 @@ void consulta_fresh()
             bitmap_global = bm;
             //-------------------------------------------//
 
-        bitmap_destruir(bm);
+        //bitmap_destruir(bm);<--modificado recien para no destruir el bitmap global
 
         if (physical_blocks_crear_todos(punto_montaje, fs_size, block_size) != 0)
         {
@@ -711,5 +790,7 @@ void iterator(char* value) {
 // }
 
 //-------
+
+
 
 
