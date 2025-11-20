@@ -684,10 +684,20 @@ void consulta_fresh()
     }
     case 2:
         log_info(logger, "FRESH_START=FALSE, manteniendo filesystem existente");
-
+        blocks_hash_index = cargar_blocks_hash_index(punto_montaje);
         // Cargar índice desde archivo
         // blocks_hash_index = cargar_blocks_hash_index(punto_montaje);
+        
+        // También cargar el bitmap desde archivo existente
+        char* ruta_superblock = string_from_format("%s/superblock.config", punto_montaje);
+        t_config* superblock = config_create(ruta_superblock);
+        int fs_size = config_get_int_value(superblock, "FS_SIZE");
+        int block_size = config_get_int_value(superblock, "BLOCK_SIZE");
+        int total_blocks = fs_size / block_size;
+        config_destroy(superblock);
+        free(ruta_superblock);
 
+        bitmap_global = bitmap_crear(punto_montaje, total_blocks);
         break;
     default:
         log_warning(logger, "FRESH_START inválido. Use TRUE o FALSE.");
