@@ -26,6 +26,6 @@ extern pthread_mutex_t mutex_worker;
 extern pthread_mutex_t mutex_query;
 
 void inicializar_estructuras_master();
-
+void destruir_estructuras_master();
 
 #endif
