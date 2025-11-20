@@ -67,13 +67,5 @@ void agregar_bloque_hash(t_dictionary* index, const char* hash, const char* bloq
 
 // Calcula el hash MD5 de un bloque
 char* hash_de_bloque(void* contenido, size_t tamanio) {
-    // crypto_md5 espera un string terminado en \0, pero los bloques pueden tener \0 en el medio
-    // Solución: creamos una copia con \0 al final
-    char* copia = malloc(tamanio + 1);
-    memcpy(copia, contenido, tamanio);
-    copia[tamanio] = '\0';
-
-    char* hash = crypto_md5(copia, tamanio);
-    free(copia);
-    return hash;
+    return crypto_md5(contenido, tamanio);
 }

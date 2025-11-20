@@ -348,8 +348,37 @@ void *atender_worker_storage(void *args)
             break;
         case OP_STORAGE_WRITE:
             log_info(logger, "##%d- Bloque Lógico Escrito (No implementado)", query_id);
-            // mock inicial de respuesta
+            stream = paquete->buffer->stream;
+            // Deserializar file, tag, bloque_logico, contenido
+            memcpy(&len_file, stream, sizeof(int));
+            stream += sizeof(int);
+            file = malloc(len_file + 1);
+            memcpy(file, stream, len_file);
+            file[len_file] = '\0';
+            stream += len_file;
+
+            memcpy(&len_tag, stream, sizeof(int));
+            stream += sizeof(int);
+            tag = malloc(len_tag + 1);
+            memcpy(tag, stream, len_tag);
+            tag[len_tag] = '\0';
+            stream += len_tag;
+
+            uint32_t bloque_logico;
+            memcpy(&bloque_logico, stream, sizeof(uint32_t));
+            stream += sizeof(uint32_t);
+
+            // El contenido restante es el data a escribir
+            void* contenido = malloc(block_size_global);
+            memcpy(contenido, stream, block_size_global);
+
+            respuesta = op_escribir_bloque(file, tag, bloque_logico, contenido, query_id);
+            
             send(socket, &respuesta, sizeof(int), 0);
+            
+            free(file);
+            free(tag);
+            free(contenido);
             break;
         case OP_STORAGE_READ:
             log_info(logger, "##%d- Bloque Lógico Leído (No implementado)", query_id);
@@ -363,14 +392,34 @@ void *atender_worker_storage(void *args)
             break;
         case OP_STORAGE_COMMIT:
             log_info(logger, "##%d- Commit de File:Tag (No implementado)", query_id);
-            // mock inicial de respuesta
+            stream = paquete->buffer->stream;
+    
+            memcpy(&len_file, stream, sizeof(int));
+            stream += sizeof(int);
+            file = malloc(len_file + 1);
+            memcpy(file, stream, len_file);
+            file[len_file] = '\0';
+            stream += len_file;
+
+            memcpy(&len_tag, stream, sizeof(int));
+            stream += sizeof(int);
+            tag = malloc(len_tag + 1);
+            memcpy(tag, stream, len_tag);
+            tag[len_tag] = '\0';
+
+            respuesta = op_commit_file_tag(file, tag, query_id);
+            
             send(socket, &respuesta, sizeof(int), 0);
+            
+            free(file);
+            free(tag);
             break;
         case OP_STORAGE_DELETE:
             log_info(logger, "##%d- Tag Eliminado (No implementado)", query_id);
             // mock inicial de respuesta
             send(socket, &respuesta, sizeof(int), 0);
             break;
+        
         default:
             log_warning(logger, "##%d- Operación Desconocida: %d: ", query_id, paquete->codigo_operacion);
             // mock inicial de respuesta
