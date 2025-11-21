@@ -454,21 +454,41 @@ void *atender_worker_storage(void *args)
         case OP_STORAGE_WRITE:
             {
                 log_info(logger,"##%d- Bloque Lógico Escrito", query_id);
-                t_buffer* buffer = buffer_create(paquete->buffer->size);
-                buffer->stream = malloc(paquete->buffer->size);
-                memcpy(buffer->stream, paquete->buffer->stream, paquete->buffer->size);
+                /**/
+                    stream = paquete->buffer->stream;
+
+                    file = (char*)stream;
+                    len_file = strlen(file);
+
+                    stream += (len_file +1);
+
+                    tag = (char*)stream;
+                    len_tag = strlen(tag);
+                    stream += (len_tag +1 );
+                    
+                    uint32_t bloque_logico;
+                    memcpy(&bloque_logico, stream, sizeof(uint32_t));
+                    stream += (len_tag +1 );
+
+                    void* contenido = malloc(block_size_global);
+                    memcpy(&contenido, stream, sizeof(&contenido));
+                /**/
+
+                // t_buffer* buffer = buffer_create(paquete->buffer->size);
+                // buffer->stream = malloc(paquete->buffer->size);
+                // memcpy(buffer->stream, paquete->buffer->stream, paquete->buffer->size);
                 
-                // CAMBIAR: usar uint32_t en lugar de int
-                uint32_t len_file = buffer_read_uint32(buffer);  // Cambiar int por uint32_t
-                char* file = buffer_read_string(buffer, &len_file);
+                // // CAMBIAR: usar uint32_t en lugar de int
+                // uint32_t len_file = buffer_read_uint32(buffer);  // Cambiar int por uint32_t
+                // char* file = buffer_read_string(buffer, &len_file);
                 
-                uint32_t len_tag = buffer_read_uint32(buffer);   // Cambiar int por uint32_t
-                char* tag = buffer_read_string(buffer, &len_tag);
+                // uint32_t len_tag = buffer_read_uint32(buffer);   // Cambiar int por uint32_t
+                // char* tag = buffer_read_string(buffer, &len_tag);
                 
-                uint32_t bloque_logico = buffer_read_uint32(buffer);
+                // uint32_t bloque_logico = buffer_read_uint32(buffer);
                 
-                void* contenido = malloc(block_size_global);
-                memcpy(contenido, buffer->stream + buffer->offset, block_size_global);
+                // void* contenido = malloc(block_size_global);
+                // memcpy(contenido, buffer->stream + buffer->offset, block_size_global);
                 
                 respuesta = op_escribir_bloque(file, tag, bloque_logico, contenido, query_id);
                 
@@ -477,26 +497,47 @@ void *atender_worker_storage(void *args)
                 free(file);
                 //free(tag);
                 free(contenido);
-                buffer_destroy(buffer);
+                //buffer_destroy(buffer);
                 break;
             }
         case OP_STORAGE_READ:
             {
                 log_info(logger, "##%d- Bloque Lógico Leído", query_id);
-                t_buffer* buffer = buffer_create(paquete->buffer->size);
-                buffer->stream = malloc(paquete->buffer->size);
-                memcpy(buffer->stream, paquete->buffer->stream, paquete->buffer->size);
+
+                                /**/
+                    stream = paquete->buffer->stream;
+
+                    file = (char*)stream;
+                    len_file = strlen(file);
+
+                    stream += (len_file +1);
+
+                    tag = (char*)stream;
+                    len_tag = strlen(tag);
+                    stream += (len_tag +1 );
+                    
+                    uint32_t bloque_logico;
+                    memcpy(&bloque_logico, stream, sizeof(uint32_t));
+                    stream += (len_tag +1 );
+
+                    //void* contenido = malloc(block_size_global);
+                    //memcpy(&contenido, stream, sizeof(&contenido));
+                /**/
+
+                // t_buffer* buffer = buffer_create(paquete->buffer->size);
+                // buffer->stream = malloc(paquete->buffer->size);
+                // memcpy(buffer->stream, paquete->buffer->stream, paquete->buffer->size);
                 
-                // CAMBIAR: usar uint32_t en lugar de int
-                uint32_t len_file = buffer_read_uint32(buffer);  // Cambiar int por uint32_t
-                char* file = buffer_read_string(buffer, &len_file);
+                // // CAMBIAR: usar uint32_t en lugar de int
+                // uint32_t len_file = buffer_read_uint32(buffer);  // Cambiar int por uint32_t
+                // char* file = buffer_read_string(buffer, &len_file);
                 
-                uint32_t len_tag = buffer_read_uint32(buffer);   // Cambiar int por uint32_t
-                char* tag = buffer_read_string(buffer, &len_tag);
+                // uint32_t len_tag = buffer_read_uint32(buffer);   // Cambiar int por uint32_t
+                // char* tag = buffer_read_string(buffer, &len_tag);
                 
-                uint32_t bloque_logico = buffer_read_uint32(buffer);
+                // uint32_t bloque_logico = buffer_read_uint32(buffer);
                 
-                void* contenido = op_leer_bloque(file, tag, bloque_logico, query_id);
+                 void* contenido = op_leer_bloque(file, tag, bloque_logico, query_id);
                 
                 if(contenido) {
                     // Enviar contenido leído
@@ -511,7 +552,7 @@ void *atender_worker_storage(void *args)
                 
                 free(file);
                 //free(tag);
-                buffer_destroy(buffer);
+                //buffer_destroy(buffer);
                 break;
             }
         case OP_STORAGE_TAG:
