@@ -34,7 +34,8 @@ typedef enum {
 	FIN_QUERY,
 	OP_EXEC_QUERY,
 	OP_DESALOJO_QUERY,
-    OP_RESPUESTA_DESALOJO
+    OP_RESPUESTA_DESALOJO,
+	OP_RESULTADO_LECTURA
 } op_code;
 typedef struct
 {

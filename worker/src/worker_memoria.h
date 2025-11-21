@@ -13,13 +13,13 @@ typedef struct {
     bool ocupado; // Indica si el marco está en uso
     bool bit_uso; // Bit de uso (R) - Usado por CLOCK-M
     bool bit_modificado; // Bit de modificado (M/D) - Usado por CLOCK-M
-    void* contenido;
+    void* contenido; // <-- Ahora cada frame tiene su propio contenido
     // No se agrega timestamp, next ni prev aquí.
     // La cola LRU se manejará con la t_list* paginas externa.
 } t_pagina;
 
 /* Estructura que representa la memoria caché del Worker*/
-// Mantenemos la estructura original, pero ahora sabemos que 'paginas' se usará como cola LRU
+// Agregamos el campo tam_frame
 typedef struct {
     t_list* paginas; // Lista que se usará como cola LRU para LRU. Contiene punteros a t_pagina dentro de 'frames'.
     int max_frames;  // Cantidad total de marcos
@@ -28,6 +28,7 @@ typedef struct {
     pthread_mutex_t mutex; // Mutex para acceso concurrente
     t_log* logger;      // Logger
     char* algoritmo;    // "LRU", "CLOCK-M"
+    int tam_frame;      // Tamaño de cada frame (agregado)
 } t_memoria_worker;
 
 /* Creación y destrucción */

@@ -9,6 +9,7 @@ sem_t sem_inicio_planificacion;
 sem_t sem_hay_querys;
 sem_t sem_hay_workers;
 sem_t avanzar;
+sem_t sem_evento_planificador;
 
 sem_t mutex_workers;
 sem_t mutex_querys;
@@ -32,6 +33,7 @@ void inicializar_estructuras_master()
     sem_init(&mutex_querys, 0, 1);
     sem_init(&sem_hay_querys, 0, 0); // arranca en 0 (sin queries)
     sem_init(&sem_hay_workers, 0, 0);
+    sem_init(&sem_evento_planificador, 0, 0);
 }
 
 void destruir_estructuras_master()

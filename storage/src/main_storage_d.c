@@ -282,7 +282,7 @@ void *atender_worker_storage(void *args)
         }
 
         int retardo_op = config_get_int_value(config, "RETARDO_OPERACION");
-        usleep(retardo_op);
+        usleep(1000*retardo_op);
 
         switch (paquete->codigo_operacion)
         {

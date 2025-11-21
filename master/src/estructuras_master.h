@@ -14,6 +14,7 @@ extern sem_t sem_inicio_planificacion;
 extern sem_t sem_hay_querys;
 extern sem_t sem_hay_workers;
 extern sem_t avanzar;
+extern sem_t sem_evento_planificador;
 
 //extern sem_t mutex_workers;
 //extern sem_t mutex_querys;
