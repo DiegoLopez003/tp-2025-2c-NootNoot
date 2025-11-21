@@ -402,7 +402,7 @@ void *atender_worker_storage(void *args)
             log_info(logger, "##%d- File Creado %s", query_id, file);
 
             free(file);
-            free(tag);
+            //free(tag);
             break;
         case OP_TRUNCATE:
         /**/
@@ -448,7 +448,7 @@ void *atender_worker_storage(void *args)
             send(socket, &respuesta, sizeof(int), 0);
 
             free(file);
-            free(tag);
+            //free(tag);
             log_info(logger, "##%d- File Truncado", query_id);
             break;
         case OP_STORAGE_WRITE:
@@ -475,7 +475,7 @@ void *atender_worker_storage(void *args)
                 send(socket, &respuesta, sizeof(int), 0);
                 
                 free(file);
-                free(tag);
+                //free(tag);
                 free(contenido);
                 buffer_destroy(buffer);
                 break;
@@ -510,7 +510,7 @@ void *atender_worker_storage(void *args)
                 }
                 
                 free(file);
-                free(tag);
+                //free(tag);
                 buffer_destroy(buffer);
                 break;
             }
@@ -538,7 +538,7 @@ void *atender_worker_storage(void *args)
                 send(socket, &respuesta, sizeof(int), 0);
                 
                 free(file);
-                free(tag);
+                //free(tag);
                 buffer_destroy(buffer);
                 break;
             }
