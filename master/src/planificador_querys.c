@@ -25,7 +25,7 @@ void iniciar_planificador_corto_plazo()
     pthread_detach(hilo_planificador);
 }
 
-void *ciclo_planificador_corto_plazo()
+void *ciclo_planificador_corto_plazo(void *arg)
 {
 
     log_info(logger, "Inicia el planificador corto plazo!");
