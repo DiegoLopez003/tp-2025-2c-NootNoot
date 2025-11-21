@@ -445,6 +445,16 @@ int op_commit_file_tag(const char* file, const char* tag, int query_id) {
         return -1;
     }
 
+    log_info(logger, "##%d - COMMIT: Iniciando - blocks_hash_index = %p", query_id, (void*)blocks_hash_index);
+
+    // VERIFICACIÓN CRÍTICA: blocks_hash_index no puede ser NULL
+    if (blocks_hash_index == NULL) {
+        log_error(logger, "##%d - COMMIT: blocks_hash_index es NULL - inicializando diccionario vacío", query_id);
+        log_error(logger, "##%d - COMMIT: blocks_hash_index es NULL - esto causará segmentation fault!", query_id); //mensaje puesto por ia, verificar  
+
+        blocks_hash_index = dictionary_create();
+    }
+
     char* ruta_meta = string_from_format("%s/files/%s/%s/metadata.config", punto_montaje_global, file, tag);
     t_config* metadata = config_create(ruta_meta);
     if(!metadata) {

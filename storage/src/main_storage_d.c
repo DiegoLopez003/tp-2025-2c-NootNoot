@@ -68,6 +68,12 @@ int main(int argc, char *argv[])
     char ruta_config[70];
     char *path_config = argv[1];
 
+    // INICIALIZACIÓN GLOBAL ANTES DE CUALQUIER OPERACIÓN
+    blocks_hash_index = dictionary_create();
+    punto_montaje_global = NULL;
+    bitmap_global = NULL;
+    block_size_global = 0;
+
     logger = log_create("logger_storage.log", "Storage", 1, LOG_LEVEL_INFO);
     sprintf(ruta_config, "/home/utnso/tp-2025-2c-NootNoot/storage/%s.config", path_config);
     config = config_create(ruta_config);
@@ -687,9 +693,17 @@ void consulta_fresh()
         blocks_hash_index = cargar_blocks_hash_index(punto_montaje);
         // Cargar índice desde archivo
         // blocks_hash_index = cargar_blocks_hash_index(punto_montaje);
-        
         // También cargar el bitmap desde archivo existente
+
+        // VERIFICACIÓN DE SEGURIDAD
+        if (blocks_hash_index == NULL) {
+            log_error(logger, "ERROR: cargar_blocks_hash_index retornó NULL - inicializando diccionario vacío");
+            blocks_hash_index = dictionary_create();
+        }
+
+        // Cargar el bitmap desde archivo existente
         char* ruta_superblock = string_from_format("%s/superblock.config", punto_montaje);
+
         t_config* superblock = config_create(ruta_superblock);
         int fs_size = config_get_int_value(superblock, "FS_SIZE");
         int block_size = config_get_int_value(superblock, "BLOCK_SIZE");

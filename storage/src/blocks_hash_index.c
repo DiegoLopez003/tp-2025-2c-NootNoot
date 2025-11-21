@@ -10,7 +10,7 @@ t_dictionary* cargar_blocks_hash_index(const char* punto_montaje) {
     t_dictionary* index = dictionary_create();
 
     if (f == NULL) {
-        //log_warning("No se encontró blocks_hash_index.config. Creando nuevo."); // Rompe esta linea
+        log_warning(logger,"No se encontró blocks_hash_index.config. Creando nuevo índice vacío."); // Rompe esta linea
         fclose(fopen(ruta, "w")); // crea vacío
         free(ruta);
         return index;
