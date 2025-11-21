@@ -222,7 +222,7 @@ int worker_storage_send_create(t_worker* worker, const char* file, const char* t
     destruir_paquete(paquete);
 
     // Esperar respuesta del Storage
-    int respuesta = 0;
+    int respuesta = -1;
     recv(worker->fd_storage, &respuesta, sizeof(int), MSG_WAITALL);
     return respuesta;
 }
@@ -258,22 +258,27 @@ int storage_send_tag(int fd_storage, const char* file_src, const char* tag_src,
     destruir_paquete(p);
 
     int res;
-    if (recv(fd_storage, &res, sizeof(int), MSG_WAITALL) <= 0)
-        return -1;
+    recv(fd_storage, &res, sizeof(int), MSG_WAITALL);
     return res;
 }
 
-int storage_send_commit(int fd_storage, const char* file, const char* tag) {
+int storage_send_commit(int fd, const char* file, const char* tag) {
     t_paquete* p = crear_paquete(OP_STORAGE_COMMIT);
-    agregar_a_paquete(p, (void*)file, strlen(file) + 1);
-    agregar_a_paquete(p, (void*)tag, strlen(tag) + 1);
 
-    enviar_paquete(p, fd_storage);
+    uint32_t lf = strlen(file) + 1;
+    uint32_t lt = strlen(tag) + 1;
+
+    agregar_a_paquete(p, &lf, sizeof(uint32_t));
+    agregar_a_paquete(p, file, lf);
+
+    agregar_a_paquete(p, &lt, sizeof(uint32_t));
+    agregar_a_paquete(p, tag, lt);
+
+    enviar_paquete(p, fd);
     destruir_paquete(p);
 
     int res;
-    if (recv(fd_storage, &res, sizeof(int), MSG_WAITALL) <= 0)
-        return -1;
+    recv(fd, &res, sizeof(int), MSG_WAITALL);
     return res;
 }
 
@@ -307,4 +312,78 @@ int worker_storage_delete(t_worker* worker, const char* file, const char* tag) {
         return -1;
 
     return res;
+}
+
+void* worker_storage_read_block(t_worker* worker, const char* file, const char* tag, uint32_t block_index){
+    t_paquete* paquete = crear_paquete(OP_STORAGE_READ);
+
+    // El Storage espera:
+    // uint32 len_file
+    // file
+    // uint32 len_tag
+    // tag
+    // uint32 block_index
+
+    uint32_t lf = strlen(file) + 1;
+    uint32_t lt = strlen(tag) + 1;
+
+    agregar_a_paquete(paquete, &lf, sizeof(uint32_t));
+    agregar_a_paquete(paquete, file, lf);
+    agregar_a_paquete(paquete, &lt, sizeof(uint32_t));
+    agregar_a_paquete(paquete, tag, lt);
+    agregar_a_paquete(paquete, &block_index, sizeof(uint32_t));
+
+    enviar_paquete(paquete, worker->fd_storage);
+    destruir_paquete(paquete);
+
+    // Recibir respuesta del Storage.
+    // Si hay contenido, viene en un paquete OP_STORAGE_READ.
+    // Si falla, viene un int.
+
+    t_paquete* resp = recibir_paquete(worker->fd_storage);
+    if (!resp) return NULL;
+
+    if (resp->codigo_operacion != OP_STORAGE_READ)
+    {
+        destruir_paquete(resp);
+        return NULL;
+    }
+
+    // Debe devolver un buffer EXACTO de tamaño block_size
+    void* contenido = malloc(worker->block_size);
+    memcpy(contenido, resp->buffer->stream, worker->block_size);
+
+    destruir_paquete(resp);
+    return contenido;
+}
+
+int worker_storage_write_block(t_worker* worker, const char* file, const char* tag, uint32_t block_index, void* contenido){
+    t_paquete* p = crear_paquete(OP_STORAGE_WRITE);
+
+    // Storage espera:
+    // uint32 len_file
+    // file
+    // uint32 len_tag
+    // tag
+    // uint32 block_index
+    // contenido (block_size bytes)
+
+    uint32_t lf = strlen(file) + 1;
+    uint32_t lt = strlen(tag) + 1;
+
+    agregar_a_paquete(p, &lf, sizeof(uint32_t));
+    agregar_a_paquete(p, file, lf);
+    agregar_a_paquete(p, &lt, sizeof(uint32_t));
+    agregar_a_paquete(p, tag, lt);
+
+    agregar_a_paquete(p, &block_index, sizeof(uint32_t));
+
+    agregar_a_paquete(p, contenido, worker->block_size);
+
+    enviar_paquete(p, worker->fd_storage);
+    destruir_paquete(p);
+
+    int result = -1;
+    recv(worker->fd_storage, &result, sizeof(int), MSG_WAITALL);
+    return result;
 }
