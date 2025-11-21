@@ -287,6 +287,20 @@ void *atender_worker_storage(void *args)
         switch (paquete->codigo_operacion)
         {
         case OP_CREATE:
+
+        /**/
+            void* stream = paquete->buffer->stream;
+
+            char* file = (char*)stream;
+            int len_file = strlen(file);
+
+            stream += (len_file +1);
+
+            char* tag = (char*)stream;
+            int len_tag = strlen(tag);
+            stream += (len_tag +1 );
+        /**/
+            /* SERIALIZACION VIEJA
             void *stream = paquete->buffer->stream;
             int len_file;
             memcpy(&len_file, stream, sizeof(int));
@@ -302,7 +316,7 @@ void *atender_worker_storage(void *args)
 
             char *tag = malloc(len_tag);
             memcpy(tag, stream, len_tag);
-
+            */
             respuesta = op_crear_file_tag(file, tag, query_id);
 
             send(socket, &respuesta, sizeof(int), 0);
@@ -313,6 +327,19 @@ void *atender_worker_storage(void *args)
             free(tag);
             break;
         case OP_TRUNCATE:
+        /**/
+            stream = paquete->buffer->stream;
+
+            file = (char*)stream;
+            len_file = strlen(file);
+
+            stream += (len_file +1);
+
+            tag = (char*)stream;
+            len_tag = strlen(tag);
+            stream += (len_tag +1 );
+        /**/
+        /*
             //void* stream = paquete->buffer->stream;
             stream = paquete->buffer->stream;
             //int len_file;
@@ -334,7 +361,7 @@ void *atender_worker_storage(void *args)
             memcpy(tag, stream, len_tag);
             tag[len_tag] = '\0';
             stream += len_tag;
-
+            */
             uint32_t nuevo_tamanio;
             memcpy(&nuevo_tamanio, stream, sizeof(uint32_t));
 
@@ -368,30 +395,17 @@ void *atender_worker_storage(void *args)
             break;
         case OP_STORAGE_DELETE:
             stream = paquete->buffer->stream;
-            //memcpy(&len_file, stream, sizeof(int));
-            //stream += sizeof(int);
 
             file = (char*)stream;
             len_file = strlen(file);
 
             stream += (len_file +1);
 
-            //file = malloc(len_file + 1);
-            //memcpy(file, stream, len_file);
-            //file[len_file] = '\0';
-            //stream += len_file;
-
-            //memcpy(&len_tag, stream, sizeof(int));
-            //stream += sizeof(int);
-
             tag = (char*)stream;
             len_tag = strlen(tag);
-            stream += (len_tag +1 );
-            //tag = malloc(len_tag +1);
-            //memcpy(tag, stream, len_tag);
-            //tag[len_tag] = '\0';
             
-            //int respuesta = op_eliminar_tag(file, tag, query_id);
+            stream += (len_tag +1 );
+
             respuesta = op_eliminar_tag(file, tag, query_id);
 
             send(socket, &respuesta, sizeof(int), 0);
