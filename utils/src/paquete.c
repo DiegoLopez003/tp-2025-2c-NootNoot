@@ -38,6 +38,7 @@ void enviar_paquete(t_paquete* paquete, int socket) {
     int bytes;
     void* a_enviar = serializar_paquete(paquete, &bytes);
     send(socket, a_enviar, bytes, 0);
+    
     free(a_enviar);
 }
 

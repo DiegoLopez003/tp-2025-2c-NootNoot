@@ -64,6 +64,9 @@ typedef struct {
 
 // Operaciones
 //void op_crear_file(char* file, char* tag);
+int op_crear_file_tag(const char* file, const char* tag, int query_id);
+int op_truncar_file_tag(const char* file, const char* tag, uint32_t nuevo_tam, int query_id);
+int op_eliminar_tag(const char* file, const char* tag, int query_id);
 
 void op_truncar(char* file, char* tag, int nuevo_tamanio);
 void op_crear_tag(char* file_origen, char* tag_origen, char* file_destino, char* tag_destino);

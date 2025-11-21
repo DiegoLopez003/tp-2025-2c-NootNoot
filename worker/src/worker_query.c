@@ -79,52 +79,118 @@ int worker_query_execute_instruction(t_worker* worker, t_instruccion* instr) {
             }
             break;
         }
-        case INSTR_WRITE:{
-            log_info(worker->logger, "EXEC WRITE (PC=%d) - %s:%s base=%u size=%u",
-                    instr->pc, instr->file, instr->tag, instr->base, instr->size);
+        case INSTR_WRITE: {
+            log_info(worker->logger,
+                "EXEC WRITE (PC=%d) - %s:%s base=%u size=%u",
+                instr->pc, instr->file, instr->tag,
+                instr->base, instr->size);
 
-            // ⚠ Falta implementación real con memoria
-            uint32_t remaining_w = instr->size;
-            uint32_t cursor_w = 0;
+            uint32_t remaining = instr->size;
+            uint32_t cursor = 0;
 
-            while (remaining_w > 0) {
-                uint32_t offset_in_page = (instr->base + cursor_w) % worker->block_size;
-                uint32_t can_write = MIN(worker->block_size - offset_in_page, remaining_w);
+            while (remaining > 0) {
 
-                // TODO: buscar frame en memoria, si no existe -> pedir a storage
-                log_debug(worker->logger, "WRITE %u bytes en offset %u de %s:%s",
-                        can_write, offset_in_page, instr->file, instr->tag);
+                uint32_t logical_block = (instr->base + cursor) / worker->block_size;
+                uint32_t offset        = (instr->base + cursor) % worker->block_size;
+                uint32_t can_write     = MIN(worker->block_size - offset, remaining);
 
-                cursor_w += can_write;
-                remaining_w -= can_write;
+                // 1. Buscar bloque en memoria
+                t_pagina* pagina = memoria_buscar_bloque(worker->memoria, logical_block);
+
+                if (!pagina) {
+                    // 2. No está → cargar desde Storage
+                    void* contenido = worker_storage_read_block(
+                                        worker,
+                                        instr->file,
+                                        instr->tag,
+                                        logical_block);
+
+                    if (!contenido) {
+                        log_error(worker->logger, "WRITE no pudo leer bloque inicial");
+                        return -1;
+                    }
+
+                    memoria_agregar_bloque(worker->memoria, logical_block, contenido);
+                    pagina = memoria_buscar_bloque(worker->memoria, logical_block);
+                }
+
+                // 3. Copiar el contenido del script WRITE
+                memcpy(pagina->contenido + offset,
+                    instr->contenido + cursor,
+                    can_write);
+
+                pagina->bit_modificado = true;
+                pagina->bit_uso = true;
+
+                cursor += can_write;
+                remaining -= can_write;
+
+                usleep(worker->config->retardo_memoria * 1000);
             }
 
-            usleep(worker->config->retardo_memoria * 1000);
             break;
         }
         case INSTR_READ:{
-            log_info(worker->logger, "EXEC READ (PC=%d) - %s:%s base=%u size=%u",
-                    instr->pc, instr->file, instr->tag, instr->base, instr->size);
+            log_info(worker->logger,
+                "EXEC READ (PC=%d) - %s:%s base=%u size=%u",
+                instr->pc, instr->file, instr->tag,
+                instr->base, instr->size);
 
-            uint32_t remaining_r = instr->size;
-            uint32_t cursor_r = 0;
-            uint8_t* out_buffer = malloc(remaining_r);
+            uint8_t* out = malloc(instr->size);
 
-            while (remaining_r > 0) {
-                uint32_t offset_in_page = (instr->base + cursor_r) % worker->block_size;
-                uint32_t can_read = MIN(worker->block_size - offset_in_page, remaining_r);
+            uint32_t remaining = instr->size;
+            uint32_t cursor = 0;
 
-                // TODO: buscar frame y leer
-                // void* data = memoria_read(...);
+            while (remaining > 0) {
 
-                log_debug(worker->logger, "READ %u bytes en offset %u de %s:%s",
-                        can_read, offset_in_page, instr->file, instr->tag);
+                uint32_t logical_block = (instr->base + cursor) / worker->block_size;
+                uint32_t offset = (instr->base + cursor) % worker->block_size;
+                uint32_t can_read = MIN(worker->block_size - offset, remaining);
 
-                cursor_r += can_read;
-                remaining_r -= can_read;
+                // 1. Buscar bloque en memoria
+                t_pagina* pagina = memoria_buscar_bloque(worker->memoria, logical_block);
+
+                if (!pagina) {
+                    // 2. No está → pedirlo a Storage
+                    void* contenido = worker_storage_read_block(
+                                        worker,
+                                        instr->file,
+                                        instr->tag,
+                                        logical_block);
+
+                    if (!contenido) {
+                        log_error(worker->logger, "READ falló. Corta query.");
+                        free(out);
+                        return -1;
+                    }
+
+                    memoria_agregar_bloque(worker->memoria, logical_block, contenido);
+                    pagina = memoria_buscar_bloque(worker->memoria, logical_block);
+                }
+
+                // 3. Leer del frame
+                memcpy(out + cursor,
+                    pagina->contenido + offset,
+                    can_read);
+
+                pagina->bit_uso = true;
+
+                cursor += can_read;
+                remaining -= can_read;
+
+                usleep(worker->config->retardo_memoria * 1000);
             }
-            usleep(worker->config->retardo_memoria * 1000);
-            free(out_buffer);
+
+            // IMPORTANTE: Mostrar en el log lo leído (como dice la consigna)
+            char* text = malloc(instr->size + 1);
+            memcpy(text, out, instr->size);
+            text[instr->size] = '\0';
+
+            log_info(worker->logger,
+                "## <QUERY_ID> - READ obtenido: %s", text);
+
+            free(text);
+            free(out);
             break;
         }
         case INSTR_TAG: {

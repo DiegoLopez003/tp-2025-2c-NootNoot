@@ -3,6 +3,7 @@
 #include "handshake.h"
 #include "conexiones_cliente.h"
 #include "conexiones_servidor.h"
+#include "serializacion_envio.h"
 #include <unistd.h>
 #include <string.h>
 
