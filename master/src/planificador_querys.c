@@ -58,23 +58,7 @@ void *ciclo_planificador_corto_plazo()
     log_info(logger, "Inicia el planificador corto plazo!");
     while (1)
     {
-
-        // Espera hasta que haya queries y workers disponibles
-        // sem_wait(&sem_hay_querys);
-        // sem_wait(&sem_hay_workers);
-
         sem_wait(&sem_evento_planificador);
-
-        // pthread_mutex_lock(&mutex_query);
-        // bool hay_querys = !list_is_empty(cola_querys_ready);
-        // pthread_mutex_unlock(&mutex_query);
-
-        // pthread_mutex_lock(&mutex_worker);
-        // bool hay_workers = !list_is_empty(workers_conectados);
-        // pthread_mutex_unlock(&mutex_worker);
-
-        // if (!hay_querys || !hay_workers)
-        //     continue;
 
         aplicar_aging_a_cola_ready();
 
@@ -174,22 +158,7 @@ void algoritmo_prioridades()
              worker_victima->id_worker);
 
     pedido_desalojo(worker_victima->socket_cliente);
-    /*
-    t_paquete *paquete_recibido = recibir_paquete_completo(worker_victima->socket_cliente);
 
-    if (paquete_recibido->codigo_operacion == OP_RESPUESTA_DESALOJO)
-    {
-        int desplazamiento = 0;
-        pc_actualizado = deserializar_int(paquete_recibido->buffer->stream, &desplazamiento);
-        eliminar_paquete(paquete_recibido);
-    }
-    else
-    {
-        log_error(logger, "Error al recibir contexto de desalojo");
-        log_error(logger, "Se recibio esto como cod_op: %d", paquete_recibido->codigo_operacion);
-        eliminar_paquete(paquete_recibido);
-    }
-    */
     pthread_mutex_lock(&mutex_ready);
     list_remove_element(cola_querys_ready, query_candidato);
 
@@ -223,76 +192,6 @@ void algoritmo_prioridades()
 
     ejecutar_en_worker(query_candidato, worker_victima);
 }
-
-
-/*
-void algoritmo_prioridades()
-{
-
-    aplicar_aging_a_cola_ready();
-
-    pthread_mutex_lock(&mutex_ready);
-    ordernar_segun_prioridad();
-    pthread_mutex_unlock(&mutex_ready);
-
-    asignar_query_a_worker();
-
-    t_propQuery *query_candidato = list_get(cola_querys_ready, 0);
-
-    list_sort(querys_exec, comparar_prioridad);
-
-    t_propQuery *query_en_exec = list_get(querys_exec, 0);
-
-    t_worker_conectada *worker_encontrada = encontrar_worker_con_query(workers_conectados, query_en_exec->id_query);
-
-    if (worker_encontrada)
-    {
-        log_info(logger, "Se encontro un worker que ejecuta la query %d", query_en_exec->id_query);
-        list_add(cola_querys_ready, query_candidato);
-
-        pedido_desalojo(worker_encontrada->socket_cliente);
-
-        log_info(logger, "Esperando respuesta del MODULO WORKER para el worker_id: %d", worker_encontrada->id_worker);
-
-        t_paquete *paquete_recibido = recibir_paquete_completo(worker_encontrada->socket_cliente);
-
-        if (paquete_recibido->codigo_operacion != OP_RESPUESTA_DESALOJO)
-        {
-            log_info(logger, "Hubo un error en el codigo de operacion recibido.");
-        }
-
-        int desplazamiento = 0;
-
-        int pc_encontrado = deserializar_int(paquete_recibido->buffer->stream, &desplazamiento);
-        // aca termina el proceso de recibir la respuesta del worker
-
-        // worker_encontrada->query_en_ejecucion->program_counter = pc_encontrado;
-        query_en_exec->program_counter = pc_encontrado;
-        cambiar_estado_query(query_candidato, EXEC);
-
-        list_add(querys_exec, query_candidato);
-
-        // cambio el estado del proceso que ESTABA EN EXEC
-
-        cambiar_estado_query(query_en_exec, READY);
-
-        list_add(cola_querys_ready, query_en_exec);
-
-        query_en_exec->temporizador = temporal_create(); // Vuelve a empezar su tiempo en READY
-
-        log_info(logger, "## Se desaloja la Query %d (%d) del Worker %d - Motivo: %s", query_en_exec->id_query, query_en_exec->prioridad, worker_encontrada->id_worker, motivo_to_string(PRIORIDAD));
-
-        worker_encontrada->query_en_ejecucion = query_candidato;
-
-        ejecutar_en_worker(query_candidato, worker_encontrada);
-    }
-    else
-    {
-        log_warning(logger, "NO se encontro ningun worker con la query.");
-    }
-}
-
-*/
 
 void asignar_query_a_worker()
 {
@@ -355,52 +254,6 @@ void asignar_query_a_worker()
     }
 }
 
-/*
-void asignar_query_a_worker()
-{
-    bool disponible = false;
-    t_worker_conectada *worker = NULL;
-
-    if (!list_is_empty(cola_querys_ready)) // si la cola de querys no esta vacia
-    {
-        pthread_mutex_lock(&mutex_worker);
-        for (int i = 0; i < list_size(workers_conectados); i++)
-        {
-            worker = list_get(workers_conectados, i);
-            if (worker->libre) // si el worker esta libre
-            {
-                worker->libre = false;
-                disponible = true;
-                contador_workers_libres--;
-                break;
-            }
-            disponible = false;
-        }
-        pthread_mutex_unlock(&mutex_worker);
-
-        if (disponible) // si el worker anterior esta disponible(si lo esta ya que se puso en true)
-        {
-            pthread_mutex_lock(&mutex_query);
-            t_propQuery *query_ejecutar = list_get(cola_querys_ready, 0);
-            list_remove(cola_querys_ready, 0);
-            pthread_mutex_unlock(&mutex_query);
-
-            if (query_ejecutar->temporizador != NULL)
-            {
-                temporal_destroy(query_ejecutar->temporizador);
-                query_ejecutar->temporizador = NULL;
-            }
-
-            cambiar_estado_query(query_ejecutar, EXEC);
-            list_add(querys_exec, query_ejecutar);
-
-            ejecutar_en_worker(query_ejecutar, worker);
-            worker->query_en_ejecucion = query_ejecutar;
-            log_info(logger, "## Se envía la Query %d (%d) al Worker %d", query_ejecutar->id_query, query_ejecutar->prioridad, worker->id_worker);
-        }
-    }
-}
-*/
 char *motivo_to_string(t_motivo_desalojo motivo)
 {
     switch (motivo)
@@ -498,7 +351,7 @@ void aplicar_aging(void *elemento)
 {
     t_propQuery *query = (t_propQuery *)elemento;
 
-    // Comprobar si el timer existe
+    // si el timer no existe
     if (query->temporizador == NULL)
         return;
 
@@ -512,7 +365,10 @@ void aplicar_aging(void *elemento)
             uint8_t prioridad_anterior = query->prioridad;
             query->prioridad--; // Se reduce el número, aumenta la prioridad
 
-            log_info(logger, "## %d Cambio de prioridad: %d -> %d",
+            //log_info(logger, "## %d Cambio de prioridad: %d -> %d",
+            //        query->id_query, prioridad_anterior, query->prioridad);
+
+            log_info(logger, "##%d Cambio de prioridad: %d - %d",
                      query->id_query, prioridad_anterior, query->prioridad);
         }
         log_info(logger, "Vuelvo a crear el temporizador para la query con id: %d", query->id_query);

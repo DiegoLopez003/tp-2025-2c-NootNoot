@@ -59,7 +59,6 @@ t_paquete* crear_paquete_handshake_query(t_datosHandshake* datos_enviar)
     return paquete;
 }
 
-//Falta crear la deserealizacion de cada codigo de operacion.
 void atender_mensajes_master(int conexion)
 {
     int desplazamiento = 0;
@@ -112,8 +111,6 @@ t_log *iniciar_logger(void)
 
 void terminar_programa(int conexion, t_log *logger, t_config *config)
 {
-    /* Y por ultimo, hay que liberar lo que utilizamos (conexion, log y config)
-      con las funciones de las commons y del TP mencionadas en el enunciado */
     log_destroy(logger);
     config_destroy(config);
     liberar_conexion(conexion);
