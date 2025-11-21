@@ -141,6 +141,12 @@ uint32_t buffer_read_uint32(t_buffer *buffer)
     free(data);
     return value;
 }
+/*uint32_t buffer_read_uint32(t_buffer *buffer) {
+    uint32_t data;
+    memcpy(&data, buffer->stream + buffer->offset, sizeof(uint32_t));
+    buffer->offset += sizeof(uint32_t);
+    return data;
+}*/
 
 // --- UINT8 ---
 void buffer_add_uint8(t_buffer *buffer, uint8_t data)

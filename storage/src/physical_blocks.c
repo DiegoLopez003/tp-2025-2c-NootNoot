@@ -2,7 +2,9 @@
 #include <commons/log.h>
 #include <commons/string.h>
 #include <errno.h>
+#include <sys/stat.h> 
 extern t_log* logger;
+
 
 int physical_blocks_crear_todos(const char* punto_montaje, int fs_size, int block_size) {
     // Validacion de parametros

@@ -1,19 +1,97 @@
-#include <main_storage_d.h>
+//#include <main_storage_d.h>
+//#include <errno.h>
+//#include "bitmap.h"
+//#include "physical_blocks.h"
+#include "serializacion_envio.h"
+//#include <commons/buffer.h>  // Para las funciones de buffer
+
+#include "main_storage_d.h"
+#include "physical_blocks.h"  // Agregar esta línea
+#include "bitmap.h"           // Agregar esta línea si no está
 #include <errno.h>
 
-// main_storage_d.c (arriba, con otras globales)
+
+// Variables globales CORREGIDAS
 t_dictionary *blocks_hash_index = NULL;
 char *punto_montaje_global = NULL;
 t_bitmap* bitmap_global = NULL;
 int block_size_global = 0;
 
-t_log *logger;
-t_config *config;
-t_config *config_superblock;
+t_config* config = NULL;
+t_log *logger = NULL;
+t_config *config_superblock = NULL;
 
 void prueba_bitmap(char *ptom);
 void crear_initial_file(const char *punto_montaje, int block_size);
 
+
+// main_storage_d.c
+#include "main_storage_d.h"
+#include "physical_blocks.h"
+#include "bitmap.h"
+#include "serializacion_envio.h"
+#include <errno.h>
+
+
+
+void limpiar_recursos() {
+    log_info(logger, "Limpiando recursos...");
+    
+    if (bitmap_global) {
+        bitmap_destruir(bitmap_global);
+        bitmap_global = NULL;
+    }
+    
+    if (blocks_hash_index) {
+        dictionary_destroy_and_destroy_elements(blocks_hash_index, free);
+        blocks_hash_index = NULL;
+    }
+    
+    if (punto_montaje_global) {
+        free(punto_montaje_global);
+        punto_montaje_global = NULL;
+    }
+    
+    if (config) {
+        config_destroy(config);
+        config = NULL;
+    }
+    
+    if (logger) {
+        log_destroy(logger);
+        logger = NULL;
+    }
+}
+
+int main(int argc, char *argv[])
+{
+    char ruta_config[70];
+    char *path_config = argv[1];
+
+    // INICIALIZACIÓN GLOBAL ANTES DE CUALQUIER OPERACIÓN
+    blocks_hash_index = dictionary_create();
+    punto_montaje_global = NULL;
+    bitmap_global = NULL;
+    block_size_global = 0;
+
+    logger = log_create("logger_storage.log", "Storage", 1, LOG_LEVEL_INFO);
+    sprintf(ruta_config, "/home/utnso/tp-2025-2c-NootNoot/storage/%s.config", path_config);
+    config = config_create(ruta_config);
+
+    char *puerto = config_get_string_value(config, "PUERTO_ESCUCHA");
+
+    int server_fd = iniciar_servidor(puerto);
+    log_info(logger, "Servidor listo para recibir al cliente");
+
+    consulta_fresh();
+
+    iniciar_conexiones_worker(server_fd);
+    limpiar_recursos();
+    return EXIT_SUCCESS;
+}
+
+// ... (el resto de tus funciones se mantienen igual, solo asegúrate de que no haya otra limpiar_recursos)
+/*
 int main(int argc, char *argv[])
 {
     char ruta_config[70];
@@ -31,10 +109,10 @@ int main(int argc, char *argv[])
     consulta_fresh();
 
     iniciar_conexiones_worker(server_fd);
-
+    limpiar_recursos();
     return EXIT_SUCCESS;
 }
-
+*/
 void inicializar_fs_fresh(const char *punto_montaje)
 {
     char *ruta_superblock = string_from_format("%s/superblock.config", punto_montaje);
@@ -374,25 +452,96 @@ void *atender_worker_storage(void *args)
             log_info(logger, "##%d- File Truncado", query_id);
             break;
         case OP_STORAGE_WRITE:
-            log_info(logger, "##%d- Bloque Lógico Escrito (No implementado)", query_id);
-            // mock inicial de respuesta
-            send(socket, &respuesta, sizeof(int), 0);
-            break;
+            {
+                log_info(logger,"##%d- Bloque Lógico Escrito", query_id);
+                t_buffer* buffer = buffer_create(paquete->buffer->size);
+                buffer->stream = malloc(paquete->buffer->size);
+                memcpy(buffer->stream, paquete->buffer->stream, paquete->buffer->size);
+                
+                // CAMBIAR: usar uint32_t en lugar de int
+                uint32_t len_file = buffer_read_uint32(buffer);  // Cambiar int por uint32_t
+                char* file = buffer_read_string(buffer, &len_file);
+                
+                uint32_t len_tag = buffer_read_uint32(buffer);   // Cambiar int por uint32_t
+                char* tag = buffer_read_string(buffer, &len_tag);
+                
+                uint32_t bloque_logico = buffer_read_uint32(buffer);
+                
+                void* contenido = malloc(block_size_global);
+                memcpy(contenido, buffer->stream + buffer->offset, block_size_global);
+                
+                respuesta = op_escribir_bloque(file, tag, bloque_logico, contenido, query_id);
+                
+                send(socket, &respuesta, sizeof(int), 0);
+                
+                free(file);
+                free(tag);
+                free(contenido);
+                buffer_destroy(buffer);
+                break;
+            }
         case OP_STORAGE_READ:
-            log_info(logger, "##%d- Bloque Lógico Leído (No implementado)", query_id);
-            // mock inicial de respuesta
-            send(socket, &respuesta, sizeof(int), 0);
-            break;
+            {
+                log_info(logger, "##%d- Bloque Lógico Leído", query_id);
+                t_buffer* buffer = buffer_create(paquete->buffer->size);
+                buffer->stream = malloc(paquete->buffer->size);
+                memcpy(buffer->stream, paquete->buffer->stream, paquete->buffer->size);
+                
+                // CAMBIAR: usar uint32_t en lugar de int
+                uint32_t len_file = buffer_read_uint32(buffer);  // Cambiar int por uint32_t
+                char* file = buffer_read_string(buffer, &len_file);
+                
+                uint32_t len_tag = buffer_read_uint32(buffer);   // Cambiar int por uint32_t
+                char* tag = buffer_read_string(buffer, &len_tag);
+                
+                uint32_t bloque_logico = buffer_read_uint32(buffer);
+                
+                void* contenido = op_leer_bloque(file, tag, bloque_logico, query_id);
+                
+                if(contenido) {
+                    // Enviar contenido leído
+                    t_paquete* paquete_respuesta = crear_paquete(OP_STORAGE_READ);
+                    agregar_a_paquete(paquete_respuesta, contenido, block_size_global);
+                    enviar_paquete(paquete_respuesta, socket);
+                    destruir_paquete(paquete_respuesta);
+                    free(contenido);
+                } else {
+                    send(socket, &respuesta, sizeof(int), 0);
+                }
+                
+                free(file);
+                free(tag);
+                buffer_destroy(buffer);
+                break;
+            }
         case OP_STORAGE_TAG:
             log_info(logger, "##%d- Tag Creado (No implementado)", query_id);
             // mock inicial de respuesta
             send(socket, &respuesta, sizeof(int), 0);
             break;
         case OP_STORAGE_COMMIT:
-            log_info(logger, "##%d- Commit de File:Tag (No implementado)", query_id);
-            // mock inicial de respuesta
-            send(socket, &respuesta, sizeof(int), 0);
-            break;
+            {
+                log_info(logger, "##%d- Commit de File:Tag", query_id);
+                t_buffer* buffer = buffer_create(paquete->buffer->size);
+                buffer->stream = malloc(paquete->buffer->size);
+                memcpy(buffer->stream, paquete->buffer->stream, paquete->buffer->size);
+                
+                // CAMBIAR: usar uint32_t en lugar de int
+                uint32_t len_file = buffer_read_uint32(buffer);  // Cambiar int por uint32_t
+                char* file = buffer_read_string(buffer, &len_file);
+                
+                uint32_t len_tag = buffer_read_uint32(buffer);   // Cambiar int por uint32_t
+                char* tag = buffer_read_string(buffer, &len_tag);
+                
+                respuesta = op_commit_file_tag(file, tag, query_id);
+                
+                send(socket, &respuesta, sizeof(int), 0);
+                
+                free(file);
+                free(tag);
+                buffer_destroy(buffer);
+                break;
+            }
         case OP_STORAGE_DELETE:
             stream = paquete->buffer->stream;
 
@@ -417,6 +566,7 @@ void *atender_worker_storage(void *args)
             // mock inicial de respuesta
             //send(socket, &respuesta, sizeof(int), 0);
             break;
+        
         default:
             log_warning(logger, "##%d- Operación Desconocida: %d: ", query_id, paquete->codigo_operacion);
             // mock inicial de respuesta
@@ -478,6 +628,7 @@ void consulta_fresh()
     switch (evaluar_valor(fresh_start))
     {
     case 1:
+    ////
     {
         log_info(logger, "FRESH_START=TRUE, inicializando filesystem desde cero");
         borrar_contenido_directorio(punto_montaje);
@@ -485,6 +636,25 @@ void consulta_fresh()
         // --- Crear estructura base ---
         mkdir(string_from_format("%s/files", punto_montaje), 0755);
         mkdir(string_from_format("%s/physical_blocks", punto_montaje), 0755);
+
+        // --- CREAR SUPERBLOCK.CONFIG SI NO EXISTE ---
+        char *ruta_superblock = string_from_format("%s/superblock.config", punto_montaje);
+        FILE *f_superblock = fopen(ruta_superblock, "r");
+        if (!f_superblock) {
+            // No existe, crearlo con valores por defecto
+            f_superblock = fopen(ruta_superblock, "w");
+            if (f_superblock) {
+                fprintf(f_superblock, "FS_SIZE=4096\nBLOCK_SIZE=128\n");
+                fclose(f_superblock);
+                log_info(logger, "Creado superblock.config con valores por defecto");
+            } else {
+                log_error(logger, "No se pudo crear superblock.config");
+                free(ruta_superblock);
+                return;
+            }
+        } else {
+            fclose(f_superblock);
+        }
 
         // --- Crear blocks_hash_index.config (vacío) ---
         char *ruta_hash = string_from_format("%s/blocks_hash_index.config", punto_montaje);
@@ -496,14 +666,19 @@ void consulta_fresh()
         // --- Inicializar índice en memoria (vacío) ---
         blocks_hash_index = dictionary_create();
 
-        // --- Leer superblock ---
-        char *ruta_superblock = string_from_format("%s/superblock.config", punto_montaje);
+        // --- Leer superblock --- (USA LA MISMA ruta_superblock, NO LA DECLARES DE NUEVO)
+        // ELIMINA ESTA LÍNEA: char *ruta_superblock = string_from_format("%s/superblock.config", punto_montaje);
         t_config *superblock = config_create(ruta_superblock);
+        if (!superblock) {
+            log_error(logger, "No se pudo cargar superblock.config incluso después de crearlo");
+            free(ruta_superblock);
+            return;
+        }
         int fs_size = config_get_int_value(superblock, "FS_SIZE");
         int block_size = config_get_int_value(superblock, "BLOCK_SIZE");
         int total_blocks = fs_size / block_size;
         config_destroy(superblock);
-        free(ruta_superblock);
+        free(ruta_superblock);  // Liberar la variable que declaraste al principio
 
         // --- Inicializar submódulos existentes ---
         t_bitmap *bm = bitmap_crear(punto_montaje, total_blocks);
@@ -520,7 +695,7 @@ void consulta_fresh()
             bitmap_global = bm;
             //-------------------------------------------//
 
-        bitmap_destruir(bm);
+        //bitmap_destruir(bm);<--modificado recien para no destruir el bitmap global
 
         if (physical_blocks_crear_todos(punto_montaje, fs_size, block_size) != 0)
         {
@@ -561,10 +736,28 @@ void consulta_fresh()
     }
     case 2:
         log_info(logger, "FRESH_START=FALSE, manteniendo filesystem existente");
-
+        blocks_hash_index = cargar_blocks_hash_index(punto_montaje);
         // Cargar índice desde archivo
         // blocks_hash_index = cargar_blocks_hash_index(punto_montaje);
+        // También cargar el bitmap desde archivo existente
 
+        // VERIFICACIÓN DE SEGURIDAD
+        if (blocks_hash_index == NULL) {
+            log_error(logger, "ERROR: cargar_blocks_hash_index retornó NULL - inicializando diccionario vacío");
+            blocks_hash_index = dictionary_create();
+        }
+
+        // Cargar el bitmap desde archivo existente
+        char* ruta_superblock = string_from_format("%s/superblock.config", punto_montaje);
+
+        t_config* superblock = config_create(ruta_superblock);
+        int fs_size = config_get_int_value(superblock, "FS_SIZE");
+        int block_size = config_get_int_value(superblock, "BLOCK_SIZE");
+        int total_blocks = fs_size / block_size;
+        config_destroy(superblock);
+        free(ruta_superblock);
+
+        bitmap_global = bitmap_crear(punto_montaje, total_blocks);
         break;
     default:
         log_warning(logger, "FRESH_START inválido. Use TRUE o FALSE.");
@@ -674,7 +867,6 @@ void iterator(char* value) {
 
 //-------
 
-void bitmap_destruir(t_bitmap *bm)
-{
-    return;
-}
+
+
+
