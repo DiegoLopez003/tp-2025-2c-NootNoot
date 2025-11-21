@@ -6,6 +6,7 @@
 #include "worker_instrucciones.h"
 #include "worker_query.h"
 #include "paquete.h"
+#include "serializacion_envio.h"
 
 int worker_conectar_master(ConfigWorker* cfg, const char* worker_id, t_log* logger);
 
