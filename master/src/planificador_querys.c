@@ -95,8 +95,6 @@ void algoritmo_fifo()
     asignar_query_a_worker();
 }
 
-
-
 void algoritmo_prioridades()
 {
     aplicar_aging_a_cola_ready();
@@ -158,6 +156,23 @@ void algoritmo_prioridades()
              worker_victima->id_worker);
 
     pedido_desalojo(worker_victima->socket_cliente);
+
+    t_paquete *paquete = recibir_paquete_completo(worker_victima->socket_cliente);
+    int pc_recibido = 0;
+
+    if (paquete->codigo_operacion == OP_RESPUESTA_DESALOJO)
+    {
+        int desplazamiento = 0;
+        pc_recibido = deserializar_int(paquete->buffer->stream, &desplazamiento);
+        log_info(logger, "Worker %d confirmó desalojo. PC guardado: %d", worker_victima->id_worker, pc_recibido);
+    }
+    else
+    {
+        log_error(logger, "Error de protocolo en desalojo. Se esperaba OP_RESPUESTA_DESALOJO, se recibio un cod_op: %d", paquete->codigo_operacion);
+    }
+    eliminar_paquete(paquete);
+
+    query_en_exec_victima->program_counter = pc_recibido;
 
     pthread_mutex_lock(&mutex_ready);
     list_remove_element(cola_querys_ready, query_candidato);
@@ -365,8 +380,8 @@ void aplicar_aging(void *elemento)
             uint8_t prioridad_anterior = query->prioridad;
             query->prioridad--; // Se reduce el número, aumenta la prioridad
 
-            //log_info(logger, "## %d Cambio de prioridad: %d -> %d",
-            //        query->id_query, prioridad_anterior, query->prioridad);
+            // log_info(logger, "## %d Cambio de prioridad: %d -> %d",
+            //         query->id_query, prioridad_anterior, query->prioridad);
 
             log_info(logger, "##%d Cambio de prioridad: %d - %d",
                      query->id_query, prioridad_anterior, query->prioridad);
@@ -426,6 +441,7 @@ void paquete_worker(t_worker_conectada *worker, t_paquete *paquete)
 
     switch (paquete->codigo_operacion)
     {
+        /*
     case OP_RESPUESTA_DESALOJO:
         log_info(logger, "Recibiendo respuesta de desalojo del Worker %d...", worker->id_worker);
         int desplazamiento = 0;
@@ -437,7 +453,7 @@ void paquete_worker(t_worker_conectada *worker, t_paquete *paquete)
             log_info(logger, "Se recibió el contexto del Worker %d. Query %d guardó PC: %d", worker->id_worker, query_asociada->id_query, valor_pc);
         }
         break;
-
+    */
     case OP_RESULTADO_LECTURA:
         if (query_asociada)
         {
