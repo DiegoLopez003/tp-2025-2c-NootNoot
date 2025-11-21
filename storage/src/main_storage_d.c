@@ -367,9 +367,41 @@ void *atender_worker_storage(void *args)
             send(socket, &respuesta, sizeof(int), 0);
             break;
         case OP_STORAGE_DELETE:
-            log_info(logger, "##%d- Tag Eliminado (No implementado)", query_id);
-            // mock inicial de respuesta
+            stream = paquete->buffer->stream;
+            //memcpy(&len_file, stream, sizeof(int));
+            //stream += sizeof(int);
+
+            file = (char*)stream;
+            len_file = strlen(file);
+
+            stream += (len_file +1);
+
+            //file = malloc(len_file + 1);
+            //memcpy(file, stream, len_file);
+            //file[len_file] = '\0';
+            //stream += len_file;
+
+            //memcpy(&len_tag, stream, sizeof(int));
+            //stream += sizeof(int);
+
+            tag = (char*)stream;
+            len_tag = strlen(tag);
+            stream += (len_tag +1 );
+            //tag = malloc(len_tag +1);
+            //memcpy(tag, stream, len_tag);
+            //tag[len_tag] = '\0';
+            
+            //int respuesta = op_eliminar_tag(file, tag, query_id);
+            respuesta = op_eliminar_tag(file, tag, query_id);
+
             send(socket, &respuesta, sizeof(int), 0);
+
+            free(file);
+            //free(tag);
+
+            //log_info(logger, "##%d- Tag Eliminado (No implementado)", query_id);
+            // mock inicial de respuesta
+            //send(socket, &respuesta, sizeof(int), 0);
             break;
         default:
             log_warning(logger, "##%d- Operación Desconocida: %d: ", query_id, paquete->codigo_operacion);
@@ -378,7 +410,7 @@ void *atender_worker_storage(void *args)
             break;
         }
 
-        eliminar_paquete(paquete);
+        //eliminar_paquete(paquete);
     }
 
     free(worker->id_worker);

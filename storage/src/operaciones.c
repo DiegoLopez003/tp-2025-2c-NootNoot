@@ -8,6 +8,7 @@ extern t_bitmap* bitmap_global;
 extern int block_size_global;
 
 bool bloque_fisico_tiene_otras_refs(const char* bloque_fisico_nombre, const char* file_actual, const char* tag_actual);
+int borrar_directorio_recursivo(const char* dir_path);
 
 int op_crear_file_tag(const char* file, const char* tag, int query_id){
     if(!file || !tag || query_id < 0){
@@ -290,6 +291,145 @@ int op_truncar_file_tag(const char* file, const char* tag, uint32_t nuevo_tam, i
             free(ruta_logical_blocks_dir);
 
     return resultado;
+}
+
+int op_eliminar_tag(const char* file, const char* tag, int query_id){
+    
+    log_info(logger, "##%d - Iniciando Eliminación del Tag %s:%s", query_id, file, tag);
+    
+    if(!file || !tag || query_id < 0){
+        log_error(logger, "##%d - DELETE: Parámetros inválidos", query_id);
+        return -1;
+    }
+
+    char* ruta_tag_dir = string_from_format("%s/files/%s/%s", punto_montaje_global, file, tag);
+    struct stat st;
+    if (stat(ruta_tag_dir, &st) != 0){
+        log_error(logger, "##%d - DELETE: File:Tag %s:%s no existe", query_id, file, tag);
+        free(ruta_tag_dir);
+        return -1;
+    }
+
+    char* ruta_meta = string_from_format("%s/metadata.config", ruta_tag_dir);
+    t_config* metadata = config_create(ruta_meta);
+    if(!metadata){
+        log_error(logger, "##%d - DELETE: No se pudo leer metadata.config", query_id);
+        free(ruta_meta);
+        free(ruta_tag_dir);
+        return -1;
+    }
+
+    char* bloques_str = config_get_string_value(metadata, "BLOCKS");
+    t_list* bloques_fisicos_a_liberar = list_create();
+
+    if(bloques_str && strlen(bloques_str) > 2){
+        char* bloques_copia = strdup(bloques_str +1);
+        if(bloques_copia){
+            bloques_copia[strlen(bloques_copia) - 1] = '\0';
+            char** bloques_array = string_split(bloques_copia, ",");
+            for(int i =0; bloques_array[i] != NULL; i++){
+                int num_bloque = atoi(bloques_array[i]);
+                list_add(bloques_fisicos_a_liberar, (void*)(intptr_t)num_bloque);
+            }
+            string_iterate_lines(bloques_array, (void*)free);
+            free(bloques_array);
+            free(bloques_copia);
+        }
+    }
+
+    bool error_duracion_proceso = false;
+    for(int i =0; i < list_size(bloques_fisicos_a_liberar); i++){
+        int bloque_fisico = (int)(intptr_t)list_get(bloques_fisicos_a_liberar,i);
+        char* nombre_bloque_fisico = string_from_format("block%04d.dat", bloque_fisico);
+
+        if(!bloque_fisico_tiene_otras_refs(nombre_bloque_fisico,file,tag)){
+            bitmap_liberar(bitmap_global,bloque_fisico);
+            log_info(logger, "##%d - Bloque Físico Liberado - Número de bloque: %d", query_id, bloque_fisico);
+        }
+        else {
+            error_duracion_proceso = true;
+            log_debug(logger, "##%d - Bloque Físico %d no se liberó porque tiene otras refs.", query_id, bloque_fisico);
+        }
+        free(nombre_bloque_fisico);
+    }
+
+    config_destroy(metadata);
+    list_destroy(bloques_fisicos_a_liberar);
+    free(ruta_meta);
+
+    if(error_duracion_proceso){
+        free(ruta_tag_dir);
+        return -1;
+    }
+
+    int resultado_eliminacion = borrar_directorio_recursivo(ruta_tag_dir);
+    if(resultado_eliminacion != 0){
+        log_error(logger, "##%d - DELETE: Error al eliminar directorio de %s:%s - %s", query_id, file, tag, strerror(errno));
+        free(ruta_tag_dir);
+        return -1;
+    }
+
+    log_info(logger, "##%d- Tag Eliminado %s:%s", query_id, file, tag);
+    free(ruta_tag_dir);
+
+    return 0;
+}
+
+int borrar_directorio_recursivo(const char* dir_path){
+    DIR* dir = opendir(dir_path);
+    if(dir == NULL){
+        return -1;
+    }
+
+    struct dirent* entry;
+    int ret = 0;
+    char* filepath;
+
+    while(ret == 0){
+        errno =0;
+        entry = readdir(dir);
+
+        if(entry == NULL){
+            if(errno != 0){
+                log_error(logger, "Error al leer directorio '%s:%s'", dir_path, strerror(errno));
+                ret = -1;
+                break;
+            }
+            break;
+        }
+
+        if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0){
+            continue;
+        }
+
+        char* ruta_hijo = string_from_format("%s/%s", dir_path, entry->d_name);
+
+        if(entry->d_type == DT_DIR){
+            ret = borrar_directorio_recursivo(ruta_hijo);
+            if(ret !=0){
+                log_error(logger, "Error al borrar subdirectorio '%s", ruta_hijo);
+            }
+        }
+        else if(entry->d_type == DT_REG){
+            ret = remove(ruta_hijo);
+            if(ret != 0){
+                log_error(logger, "Error eliminando archivo '%s'", ruta_hijo);
+            }
+            free(ruta_hijo);
+        }
+    }
+
+        if (ret == 0) {
+        closedir(dir);
+        ret = rmdir(dir_path);
+        if (ret != 0) {
+             log_error(logger, "Error al eliminar directorio vacío '%s': %s", dir_path, strerror(errno));
+        }
+    } else {
+        closedir(dir);
+    }
+
+    return ret;
 }
 
 /*
