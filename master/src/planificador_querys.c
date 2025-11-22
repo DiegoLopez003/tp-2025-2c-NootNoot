@@ -151,11 +151,11 @@ void algoritmo_prioridades()
         return;
     }
 
-    // --- EJECUCIÓN DEL DESALOJO ---
-    log_info(logger, "---INICIANDO DESALOJO---: Candidato %d (Prio %d) desaloja a Víctima %d (Prio %d) en Worker %d",
+    // --- EJECUCION DEL DESALOJO ---
+    log_info(logger, "---INICIANDO DESALOJO---: Candidato %d (Prio %d) desaloja a Víctima %d (Prio %d) en Worker %d (Socket FD: %d)",
              query_candidato->id_query, query_candidato->prioridad,
              query_en_exec_victima->id_query, query_en_exec_victima->prioridad,
-             worker_victima->id_worker);
+             worker_victima->id_worker, worker_victima->socket_cliente);
 
     pedido_desalojo(worker_victima->socket_cliente);
 
@@ -486,7 +486,7 @@ void paquete_worker(t_worker_conectada *worker, t_paquete *paquete)
         enviar_paquete(paquete_fin, query_asociada->fd_socket);
         eliminar_paquete(paquete_fin);
 
-        close(query_asociada->fd_socket);
+        //close(query_asociada->fd_socket);
 
         pthread_mutex_lock(&mutex_worker);
         worker->query_en_ejecucion = NULL;
@@ -522,7 +522,7 @@ void desconexion_worker(t_worker_conectada *worker)
 
     // guardo la query y la sac de la lista
     t_propQuery *query_afectada = worker_encontrada->query_en_ejecucion;
-    list_remove_element(workers_conectados, worker_encontrada);
+    list_remove_element(workers_conectados, worker_encontrada->query_en_ejecucion);
     contador_workers--;
 
     // decremento porque hay un worker menos
