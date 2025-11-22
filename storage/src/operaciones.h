@@ -28,6 +28,9 @@ int op_escribir_bloque(const char* file, const char* tag, uint32_t bloque_logico
 void* op_leer_bloque(const char* file, const char* tag, uint32_t bloque_logico, int query_id);
 int op_commit_file_tag(const char* file, const char* tag, int query_id);
 int op_eliminar_tag(const char* file, const char* tag, int query_id);
+
+int op_crear_tag(const char* file_origen, const char* tag_origen, const char* file_destino, const char* tag_destino, int query_id);
+
 /*
 // Estados de los tags
 typedef enum {

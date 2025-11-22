@@ -482,7 +482,31 @@ void *atender_worker_storage(void *args)
             respuesta = op_eliminar_tag(file, tag, query_id);
             send(socket, &respuesta, sizeof(int), 0);
             break;
-        
+
+        case OP_STORAGE_TAG:
+            {
+                log_info(logger, "##%d- Operación TAG recibida", query_id);
+                
+                void* stream = paquete->buffer->stream;
+
+                // Deserializar parámetros
+                char* file_origen = (char*)stream;
+                stream += (strlen(file_origen) + 1);
+
+                char* tag_origen = (char*)stream;
+                stream += (strlen(tag_origen) + 1);
+
+                char* file_destino = (char*)stream;
+                stream += (strlen(file_destino) + 1);
+
+                char* tag_destino = (char*)stream;
+                
+                respuesta = op_crear_tag(file_origen, tag_origen, file_destino, tag_destino, query_id);
+                send(socket, &respuesta, sizeof(int), 0);
+                
+                // Los strings NO se liberan aquí - son parte del stream del paquete
+                break;
+            }
         default:
             log_warning(logger, "##%d- Operación Desconocida: %d", query_id, paquete->codigo_operacion);
             send(socket, &respuesta, sizeof(int), 0);
