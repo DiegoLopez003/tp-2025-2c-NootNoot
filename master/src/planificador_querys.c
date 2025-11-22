@@ -27,9 +27,9 @@ t_propQuery *buscar_y_remover_query(int query_id)
     t_propQuery *query_encontrada = NULL;
 
     // busco en la cola de querys
-    pthread_mutex_lock(&mutex_query);
+    pthread_mutex_lock(&mutex_ready);
     query_encontrada = (t_propQuery *)list_remove_by_condition(cola_querys_ready, _es_la_query);
-    pthread_mutex_unlock(&mutex_query);
+    pthread_mutex_unlock(&mutex_ready);
 
     if (query_encontrada)
     {
@@ -144,13 +144,12 @@ void algoritmo_prioridades()
 
     pthread_mutex_lock(&mutex_worker);
     t_worker_conectada *worker_victima = encontrar_worker_con_query(workers_conectados, query_en_exec_victima->id_query);
+    pthread_mutex_unlock(&mutex_worker);
 
     if (!worker_victima)
     {
-        pthread_mutex_unlock(&mutex_worker);
         return;
     }
-    pthread_mutex_unlock(&mutex_worker);
 
     // --- EJECUCIÓN DEL DESALOJO ---
     log_info(logger, "---INICIANDO DESALOJO---: Candidato %d (Prio %d) desaloja a Víctima %d (Prio %d) en Worker %d",
@@ -160,22 +159,8 @@ void algoritmo_prioridades()
 
     pedido_desalojo(worker_victima->socket_cliente);
 
-    t_paquete *paquete = recibir_paquete_completo(worker_victima->socket_cliente);
-    int pc_recibido = 0;
-
-    if (paquete->codigo_operacion == OP_RESPUESTA_DESALOJO)
-    {
-        int desplazamiento = 0;
-        pc_recibido = deserializar_int(paquete->buffer->stream, &desplazamiento);
-        log_info(logger, "Worker %d confirmó desalojo. PC guardado: %d", worker_victima->id_worker, pc_recibido);
-    }
-    else
-    {
-        log_error(logger, "Error de protocolo en desalojo. Se esperaba OP_RESPUESTA_DESALOJO, se recibio un cod_op: %d", paquete->codigo_operacion);
-    }
-    eliminar_paquete(paquete);
-
-    query_en_exec_victima->program_counter = pc_recibido;
+    log_info(logger, "Esperando confirmación del desalojo...");
+    sem_wait(&worker_victima->sem_desalojo);
 
     pthread_mutex_lock(&mutex_ready);
     list_remove_element(cola_querys_ready, query_candidato);
@@ -360,9 +345,9 @@ void aplicar_aging_a_cola_ready()
     }
 
     // proteger la lista y aplicar la función
-    pthread_mutex_lock(&mutex_query);
+    pthread_mutex_lock(&mutex_ready);
     list_iterate(cola_querys_ready, aplicar_aging);
-    pthread_mutex_unlock(&mutex_query);
+    pthread_mutex_unlock(&mutex_ready);
 }
 
 void aplicar_aging(void *elemento)
@@ -444,19 +429,29 @@ void paquete_worker(t_worker_conectada *worker, t_paquete *paquete)
 
     switch (paquete->codigo_operacion)
     {
-        /*
-    case OP_RESPUESTA_DESALOJO:
-        log_info(logger, "Recibiendo respuesta de desalojo del Worker %d...", worker->id_worker);
-        int desplazamiento = 0;
-        int valor_pc = deserializar_int(paquete->buffer->stream, &desplazamiento);
 
-        if (query_asociada)
+    case OP_RESPUESTA_DESALOJO:
+        int valor_pc;
+
+        if (paquete->buffer->size >= sizeof(int))
         {
-            query_asociada->program_counter = valor_pc;
-            log_info(logger, "Se recibió el contexto del Worker %d. Query %d guardó PC: %d", worker->id_worker, query_asociada->id_query, valor_pc);
+            memcpy(&valor_pc, paquete->buffer->stream, sizeof(int));
         }
+        else
+        {
+            log_info(logger, "Estoy enviando valor default");
+            valor_pc = 0;
+        }
+
+        log_info(logger, "Respuesta de desalojo recibida del Worker %d. PC: %d", worker->id_worker, valor_pc);
+
+        if (worker->query_en_ejecucion != NULL)
+        {
+            worker->query_en_ejecucion->program_counter = valor_pc;
+        }
+
+        sem_post(&worker->sem_desalojo);
         break;
-    */
     case OP_RESULTADO_LECTURA:
         if (query_asociada)
         {

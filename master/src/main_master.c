@@ -83,6 +83,8 @@ void *iniciar_conexiones(void *socket_server)
 			worker->socket_cliente = socket_cliente;
 			worker->query_en_ejecucion = NULL;
 
+			sem_init(&worker->sem_desalojo, 0, 0); 
+
 			// bloqueo para que otros hilos no afecten la lista global
 			pthread_mutex_lock(&mutex_worker);
 			list_add(workers_conectados, worker);
@@ -163,6 +165,12 @@ void *atender_querys(void *query)
 	{
 		t_propQuery *query_cancelada = buscar_y_remover_query(query_id); // busco la query cancelada en las lista tanto ready como exec
 		
+		if (query_cancelada == NULL)
+        {
+            log_debug(logger, "Hilo Query %d: Socket cerrado, query no encontrada en READY/EXEC (probablemente finalizó OK).", query_id);
+            return NULL; 
+        }
+
 		log_info(logger, "## Se desconecta un Query Control. Se finaliza la Query %d (estaba en %s) con prioridad %d. Nivel multiprocesamiento %d",
 					 query_cancelada->id_query,
 					 estado_a_string(query_cancelada->estado_actual),
