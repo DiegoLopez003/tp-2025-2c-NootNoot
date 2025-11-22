@@ -8,18 +8,6 @@
 
 #define MIN(a,b) ((a) < (b) ? (a) : (b))
 
-/*static void worker_mem_simulate_access(t_worker* worker, const char* dir, const t_instruccion* instr) {
-    if (!worker || !worker->config) return;
-    int retardo = worker->config->retardo_memoria;
-    if (retardo > 0) usleep((useconds_t)retardo * 1000);
-
-    log_info(worker->logger, "%s en memoria simulada (PC=%d) - %s:%s base=%u size=%u",
-             dir, instr->pc,
-             instr->file ?: "NULL",
-             instr->tag ?: "NULL",
-             instr->base, instr->size);
-}*/
-
 static int worker_storage_simulate_request(t_worker* worker, const char* op, const t_instruccion* instr) {
     log_info(worker->logger, "[SIM] Storage: %s (PC=%d) - %s:%s",
              op, instr->pc,
@@ -27,7 +15,6 @@ static int worker_storage_simulate_request(t_worker* worker, const char* op, con
              instr->tag ?: "NULL");
     return 0;
 }
-
 
 int worker_query_execute_instruction(t_worker* worker, t_instruccion* instr) {
     if (!worker || !instr) return -1;
@@ -38,7 +25,7 @@ int worker_query_execute_instruction(t_worker* worker, t_instruccion* instr) {
     }
 
     int rc = 0;
-    //uint32_t block_size = worker->block_size;
+    // uint32_t block_size = worker->block_size; // (Variable no usada por ahora en algunas ramas)
 
     switch (instr->tipo) {
         case INSTR_CREATE: {
@@ -79,118 +66,52 @@ int worker_query_execute_instruction(t_worker* worker, t_instruccion* instr) {
             }
             break;
         }
-        case INSTR_WRITE: {
-            log_info(worker->logger,
-                "EXEC WRITE (PC=%d) - %s:%s base=%u size=%u",
-                instr->pc, instr->file, instr->tag,
-                instr->base, instr->size);
+        case INSTR_WRITE:{
+            log_info(worker->logger, "EXEC WRITE (PC=%d) - %s:%s base=%u size=%u",
+                    instr->pc, instr->file, instr->tag, instr->base, instr->size);
 
-            uint32_t remaining = instr->size;
-            uint32_t cursor = 0;
+            // ⚠ Falta implementación real con memoria (lo integrará tu compañero luego)
+            uint32_t remaining_w = instr->size;
+            uint32_t cursor_w = 0;
 
-            while (remaining > 0) {
+            while (remaining_w > 0) {
+                uint32_t offset_in_page = (instr->base + cursor_w) % worker->block_size;
+                uint32_t can_write = MIN(worker->block_size - offset_in_page, remaining_w);
 
-                uint32_t logical_block = (instr->base + cursor) / worker->block_size;
-                uint32_t offset        = (instr->base + cursor) % worker->block_size;
-                uint32_t can_write     = MIN(worker->block_size - offset, remaining);
+                // TODO: buscar frame en memoria, si no existe -> pedir a storage
+                log_debug(worker->logger, "WRITE %u bytes en offset %u de %s:%s",
+                        can_write, offset_in_page, instr->file, instr->tag);
 
-                // 1. Buscar bloque en memoria
-                t_pagina* pagina = memoria_buscar_bloque(worker->memoria, logical_block);
-
-                if (!pagina) {
-                    // 2. No está → cargar desde Storage
-                    void* contenido = worker_storage_read_block(
-                                        worker,
-                                        instr->file,
-                                        instr->tag,
-                                        logical_block);
-
-                    if (!contenido) {
-                        log_error(worker->logger, "WRITE no pudo leer bloque inicial");
-                        return -1;
-                    }
-
-                    memoria_agregar_bloque(worker->memoria, logical_block, contenido);
-                    pagina = memoria_buscar_bloque(worker->memoria, logical_block);
-                }
-
-                // 3. Copiar el contenido del script WRITE
-                memcpy(pagina->contenido + offset,
-                    instr->contenido + cursor,
-                    can_write);
-
-                pagina->bit_modificado = true;
-                pagina->bit_uso = true;
-
-                cursor += can_write;
-                remaining -= can_write;
-
-                usleep(worker->config->retardo_memoria * 1000);
+                cursor_w += can_write;
+                remaining_w -= can_write;
             }
 
+            usleep(worker->config->retardo_memoria * 1000);
             break;
         }
         case INSTR_READ:{
-            log_info(worker->logger,
-                "EXEC READ (PC=%d) - %s:%s base=%u size=%u",
-                instr->pc, instr->file, instr->tag,
-                instr->base, instr->size);
+            log_info(worker->logger, "EXEC READ (PC=%d) - %s:%s base=%u size=%u",
+                    instr->pc, instr->file, instr->tag, instr->base, instr->size);
 
-            uint8_t* out = malloc(instr->size);
+            uint32_t remaining_r = instr->size;
+            uint32_t cursor_r = 0;
+            uint8_t* out_buffer = malloc(remaining_r);
 
-            uint32_t remaining = instr->size;
-            uint32_t cursor = 0;
+            while (remaining_r > 0) {
+                uint32_t offset_in_page = (instr->base + cursor_r) % worker->block_size;
+                uint32_t can_read = MIN(worker->block_size - offset_in_page, remaining_r);
 
-            while (remaining > 0) {
+                // TODO: buscar frame y leer
+                // void* data = memoria_read(...);
 
-                uint32_t logical_block = (instr->base + cursor) / worker->block_size;
-                uint32_t offset = (instr->base + cursor) % worker->block_size;
-                uint32_t can_read = MIN(worker->block_size - offset, remaining);
+                log_debug(worker->logger, "READ %u bytes en offset %u de %s:%s",
+                        can_read, offset_in_page, instr->file, instr->tag);
 
-                // 1. Buscar bloque en memoria
-                t_pagina* pagina = memoria_buscar_bloque(worker->memoria, logical_block);
-
-                if (!pagina) {
-                    // 2. No está → pedirlo a Storage
-                    void* contenido = worker_storage_read_block(
-                                        worker,
-                                        instr->file,
-                                        instr->tag,
-                                        logical_block);
-
-                    if (!contenido) {
-                        log_error(worker->logger, "READ falló. Corta query.");
-                        free(out);
-                        return -1;
-                    }
-
-                    memoria_agregar_bloque(worker->memoria, logical_block, contenido);
-                    pagina = memoria_buscar_bloque(worker->memoria, logical_block);
-                }
-
-                // 3. Leer del frame
-                memcpy(out + cursor,
-                    pagina->contenido + offset,
-                    can_read);
-
-                pagina->bit_uso = true;
-
-                cursor += can_read;
-                remaining -= can_read;
-
-                usleep(worker->config->retardo_memoria * 1000);
+                cursor_r += can_read;
+                remaining_r -= can_read;
             }
-
-            // IMPORTANTE: Mostrar en el log lo leído (como dice la consigna)
-            char* text = malloc(instr->size + 1);
-            memcpy(text, out, instr->size);
-            text[instr->size] = '\0';
-
-            log_info(worker->logger,
-                "## <QUERY_ID> - READ obtenido: %s", text);
-
-            free(text);
-            free(out);
+            usleep(worker->config->retardo_memoria * 1000);
+            free(out_buffer);
             break;
         }
         case INSTR_TAG: {
@@ -262,16 +183,8 @@ int worker_query_execute_instruction(t_worker* worker, t_instruccion* instr) {
             if (res == 0) {
                 log_info(worker->logger, "## <QUERY_ID> - File Eliminado %s:%s", instr->file, instr->tag);
 
-                // ñimpiar estructura local
-                pthread_mutex_lock(&worker->archivos_mutex);
-                for (int i = 0; i < list_size(worker->archivos); i++) {
-                    t_archivo_worker* a = list_get(worker->archivos, i);
-                    if (strcmp(a->file, instr->file) == 0 && strcmp(a->tag, instr->tag) == 0) {
-                        list_remove_and_destroy_element(worker->archivos, i, archivo_worker_destroy);
-                        break;
-                    }
-                }
-                pthread_mutex_unlock(&worker->archivos_mutex);
+                // Limpiar estructura local
+                worker_archivo_eliminar(worker, instr->file, instr->tag);
             } else {
                 log_error(worker->logger, "DELETE fallido: Storage no pudo eliminar %s:%s",
                         instr->file, instr->tag);
@@ -310,19 +223,26 @@ int worker_query_execute_all(t_worker* worker, t_list* instrucciones) {
         t_instruccion* instr = list_get(instrucciones, i);
         pc_actual = instr->pc;
 
-        // verifico si hay solicitud de desalojo pendiente
+        // VERIFICACIÓN DE DESALOJO
         pthread_mutex_lock(&worker->mutex_desalojo);
         bool solicitud_desalojo = worker->solicitud_desalojo_pendiente;
         pthread_mutex_unlock(&worker->mutex_desalojo);
 
         if (solicitud_desalojo) {
-            // guardar PC actual y salir del bucle
+            // Si hay desalojo, nos detenemos ANTES de ejecutar esta instrucción.
+            // El PC a retomar será el de la instrucción actual.
             pc_final = pc_actual;
+            
             pthread_mutex_lock(&worker->mutex_desalojo);
-            worker->pc_guardado_desalojo = pc_final; // Almacenar PC en estructura del worker
+            worker->pc_guardado_desalojo = pc_final; // Almacenar PC para que el hilo de escucha lo lea
             pthread_mutex_unlock(&worker->mutex_desalojo);
+            
             log_info(worker->logger, "Ejecución interrumpida por desalojo en PC: %d", pc_final);
-            break;
+            
+            // AVISAR al hilo de escucha que ya nos detuvimos
+            sem_post(&worker->sem_confirmacion_desalojo);
+            
+            return 0; // Salimos de la función (y por tanto muere el hilo detached)
         }
 
         log_info(worker->logger, "FETCH - PC=%d - %s",
@@ -387,14 +307,10 @@ int worker_archivo_eliminar(t_worker* w, const char* file, const char* tag) {
     for (int i = 0; i < list_size(w->archivos); i++) {
         t_archivo_worker* a = list_get(w->archivos, i);
         if (strcmp(a->file, file) == 0 && strcmp(a->tag, tag) == 0) {
-            // liberar páginas en memoria interna
+            // liberar páginas en memoria interna (opcional, depende de la lógica de memoria)
             void _free_page(char* key, void* value) {
-                int frame = *(int*)value;
-                if (frame >= 0 && frame < w->memoria->max_frames) {
-                    w->memoria->frames[frame].ocupado = false;
-                    w->memoria->frames[frame].bit_uso = false;
-                    w->memoria->frames[frame].bit_modificado = false;
-                }
+                // int frame = *(int*)value; 
+                // Podríamos limpiar bit de ocupado aquí si tuviéramos acceso directo
                 free(value);
             }
             dictionary_iterator(a->paginas, _free_page);
