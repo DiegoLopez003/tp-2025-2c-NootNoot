@@ -1,11 +1,27 @@
 #include "worker_conexiones.h"
 #include "conexiones_cliente.h"
 #include "handshake.h"
-#include "conexiones_cliente.h"
 #include "conexiones_servidor.h"
 #include "serializacion_envio.h"
+#include "worker_query.h" // Necesario para worker_query_execute_all
 #include <unistd.h>
 #include <string.h>
+#include <pthread.h>
+
+// Función del Hilo de Ejecución
+void* _ejecutar_query_thread(void* arg) {
+    t_args_ejecucion* args = (t_args_ejecucion*)arg;
+    t_worker* w = args->worker;
+    t_list* instrucciones = args->instrucciones;
+
+    // Ejecutar todas las instrucciones (o hasta desalojo)
+    worker_query_execute_all(w, instrucciones);
+
+    // Limpieza de recursos de este hilo
+    worker_instrucciones_destroy_list(instrucciones);
+    free(args);
+    return NULL;
+}
 
 int worker_conectar_master(ConfigWorker* cfg, const char* worker_id, t_log* logger) {
     int fd = crear_conexion_cliente_worker(cfg->ip_master, cfg->puerto_master, logger);
@@ -14,7 +30,6 @@ int worker_conectar_master(ConfigWorker* cfg, const char* worker_id, t_log* logg
         return -1;
     }
     log_info(logger, "Conectado al Master en %s:%d (fd=%d)", cfg->ip_master, cfg->puerto_master, fd);
-
 
     t_paquete* hs = crear_paquete_handshake("WORKER", worker_id);
     enviar_paquete(hs, fd);
@@ -77,103 +92,106 @@ void* worker_escuchar_master(void* arg) {
 
     while (1) {
         t_paquete* paquete = recibir_paquete(w->fd_master);
-        log_info(w->logger, "Llego un paquete con codigo: %d", paquete->codigo_operacion);
         if (!paquete) {
             log_error(w->logger, "Conexión con el Master perdida. Cerrando hilo de escucha.");
             break;
         }
+        
+        log_info(w->logger, "Llego un paquete con codigo: %d", paquete->codigo_operacion);
 
         switch (paquete->codigo_operacion) {
             case OP_EXEC_QUERY: {
                 log_info(w->logger, "Recibiendo Query...");
-                char* nombre_query = NULL; //Variable para el NOMBRE del archivo
-                char* path_query_construido = NULL; //Variable para la ruta construida
+                char* nombre_query = NULL; 
+                char* path_query_construido = NULL; 
                 int start_pc = 0;
 
                 void* stream = paquete->buffer->stream;
-                int nombre_len = 0; //Variable para el tamaño del NOMBRE
-                memcpy(&nombre_len, stream, sizeof(int)); //Recibe tamaño del NOMBRE
+                int nombre_len = 0; 
+                memcpy(&nombre_len, stream, sizeof(int)); 
                 stream += sizeof(int);
 
-                // Deserializar NOMBRE
-                nombre_query = malloc(nombre_len + 1); //Asigna memoria para NOMBRE
-                memcpy(nombre_query, stream, nombre_len); //Copia NOMBRE
+                nombre_query = malloc(nombre_len + 1); 
+                memcpy(nombre_query, stream, nombre_len); 
                 nombre_query[nombre_len] = '\0';
                 stream += nombre_len;
 
-                // Deserializar start_pc
                 memcpy(&start_pc, stream, sizeof(int));
 
-                log_info(w->logger, "Master solicita ejecutar Query: %s desde PC=%d",
-                nombre_query, start_pc); //Log con NOMBRE
+                log_info(w->logger, "Master solicita ejecutar Query: %s desde PC=%d", nombre_query, start_pc);
 
-
-                //Construir ruta completa
                 path_query_construido = string_new();
-
-                string_append(&path_query_construido, w->config->path_scripts); // Agregar path base
-                if (path_query_construido[strlen(path_query_construido) - 1] != '/') { // Asegurar separador '/'
+                string_append(&path_query_construido, w->config->path_scripts); 
+                if (path_query_construido[strlen(path_query_construido) - 1] != '/') { 
                     string_append(&path_query_construido, "/");
                 }
-                string_append(&path_query_construido, nombre_query); // Agregar nombre del archivo
+                string_append(&path_query_construido, nombre_query); 
 
                 log_info(w->logger, "Ruta construida para Query: %s", path_query_construido);
 
-                // Inicializar campos de desalojo antes de ejecutar
+                // --- PREPARAR NUEVA EJECUCIÓN ---
                 pthread_mutex_lock(&w->mutex_desalojo);
-                w->solicitud_desalojo_pendiente = false; // Restablecer flag antes de nueva ejecución
-                w->pc_guardado_desalojo = -1;          // Restablecer PC guardado
+                w->solicitud_desalojo_pendiente = false; 
+                w->pc_guardado_desalojo = -1;
+                // Drenar semáforo por si quedó sucio de ejecución anterior
+                while(sem_trywait(&w->sem_confirmacion_desalojo) == 0);          
                 pthread_mutex_unlock(&w->mutex_desalojo);
 
-                t_list* instrucciones = worker_instrucciones_cargar(path_query_construido, start_pc, w->logger); //Pasa RUTA_CONSTRUIDA
+                t_list* instrucciones = worker_instrucciones_cargar(path_query_construido, start_pc, w->logger); 
+                
                 if (instrucciones) {
-                    worker_query_execute_all(w, instrucciones);
-                    worker_instrucciones_destroy_list(instrucciones);
+                    // --- LANZAR HILO DE EJECUCIÓN ---
+                    t_args_ejecucion* args = malloc(sizeof(t_args_ejecucion));
+                    args->worker = w;
+                    args->instrucciones = instrucciones;
+
+                    pthread_t hilo_exec;
+                    if (pthread_create(&hilo_exec, NULL, _ejecutar_query_thread, args) != 0) {
+                        log_error(w->logger, "Error al crear hilo de ejecución.");
+                        free(args);
+                        worker_instrucciones_destroy_list(instrucciones);
+                    } else {
+                        pthread_detach(hilo_exec);
+                        log_info(w->logger, "Query lanzada en hilo secundario.");
+                    }
                 } else {
-                    log_error(w->logger, "Error al cargar las instrucciones del script: %s", path_query_construido); //Mensaje de error con RUTA_CONSTRUIDA
+                    log_error(w->logger, "Error al cargar instrucciones: %s", path_query_construido); 
                 }
 
-                free(nombre_query); //Libera NOMBRE
-                free(path_query_construido); //Libera RUTA_CONSTRUIDA
+                free(nombre_query); 
+                free(path_query_construido); 
                 break;
             }
 
             case OP_DESALOJO_QUERY: {
                 log_info(w->logger, "Recibiendo solicitud de desalojo del Master...");
-                // Indicar al bucle de ejecución que se debe detener
+                
+                // 1 Activa flag
                 pthread_mutex_lock(&w->mutex_desalojo);
                 w->solicitud_desalojo_pendiente = true;
                 pthread_mutex_unlock(&w->mutex_desalojo);
 
-                // 2. Esperar un breve momento o usar condicionales si se implementa con semáforos/condvars.
-                // En este ejemplo simple, asumimos que worker_query_execute_all
-                // chequea el flag y se detiene rápidamente.
-                // Si no se detiene inmediatamente, podrías necesitar un mecanismo de señalización más robusto.
+                // 2 ESPERA hilo de ejecución (Bloqueante)
+                log_warning(w->logger, "Esperando confirmación de detención del hilo de ejecución...");
+                sem_wait(&w->sem_confirmacion_desalojo);
 
-                // 3. Enviar el PC guardado al Master
-                // Importante: Esperar a que el PC se guarde efectivamente en w->pc_guardado_desalojo
-                // antes de enviarlo. Esto podría requerir un condvar o un pequeño delay si no es inmediato.
-                // Suponiendo que se guarda antes de que termine worker_query_execute_all:
+                // 3 Recupera PC
                 int pc_a_enviar = -1;
                 pthread_mutex_lock(&w->mutex_desalojo);
                 pc_a_enviar = w->pc_guardado_desalojo;
                 pthread_mutex_unlock(&w->mutex_desalojo);
 
+                // 4 Envia respuesta
                 t_paquete* respuesta_desalojo = crear_paquete(OP_RESPUESTA_DESALOJO);
-
-                // Crear y llenar el buffer con el PC
-                t_buffer* buffer_respuesta = buffer_create(sizeof(int)); // Tamaño para un int
+                t_buffer* buffer_respuesta = buffer_create(sizeof(int)); 
+                
                 if (buffer_respuesta != NULL) {
-                    buffer_add_int(buffer_respuesta, pc_a_enviar); // <-- Usar buffer_add_int
-
-                    // Asociar el buffer al paquete
+                    buffer_add_int(buffer_respuesta, pc_a_enviar); 
                     respuesta_desalojo->buffer = buffer_respuesta;
-
-                    // Enviar el paquete
-                    enviar_paquete(respuesta_desalojo, w->fd_master); // <-- enviar_paquete usa el socket
+                    enviar_paquete(respuesta_desalojo, w->fd_master); 
                     log_info(w->logger, "Enviando PC de desalojo al Master: %d", pc_a_enviar);
                 } else {
-                     log_error(w->logger, "Error al crear paquete de respuesta de desalojo.");
+                     log_error(w->logger, "Error al crear buffer de respuesta de desalojo.");
                 }
 
                 if (respuesta_desalojo != NULL) {
