@@ -73,8 +73,9 @@ int worker_query_execute_instruction(t_worker* worker, t_instruccion* instr) {
                 uint32_t offset        = (instr->base + cursor) % worker->block_size;
                 uint32_t can_write     = MIN(worker->block_size - offset, remaining);
 
-                // 1. Buscar bloque en memoria
-                t_pagina* pagina = memoria_buscar_bloque(worker->memoria, logical_block);
+                // 1. Buscar bloque en memoria (con File y Tag)
+                t_pagina* pagina = memoria_buscar_bloque(worker->memoria, instr->file, instr->tag, logical_block);
+                // antes:    t_pagina* pagina = memoria_buscar_bloque(worker->memoria, logical_block);
 
                 if (!pagina) {
                     // 2. No está → cargar desde Storage
@@ -89,8 +90,12 @@ int worker_query_execute_instruction(t_worker* worker, t_instruccion* instr) {
                         return -1;
                     }
 
+                    // Agregar bloque con File y Tag
+                    memoria_agregar_bloque(worker->memoria, instr->file, instr->tag, logical_block, contenido);
+                    pagina = memoria_buscar_bloque(worker->memoria, instr->file, instr->tag, logical_block);
+                    /* antes:
                     memoria_agregar_bloque(worker->memoria, logical_block, contenido);
-                    pagina = memoria_buscar_bloque(worker->memoria, logical_block);
+                    pagina = memoria_buscar_bloque(worker->memoria, logical_block);     */
                 }
 
                 // 3. Copiar el contenido del script WRITE
@@ -126,8 +131,9 @@ int worker_query_execute_instruction(t_worker* worker, t_instruccion* instr) {
                 uint32_t offset = (instr->base + cursor) % worker->block_size;
                 uint32_t can_read = MIN(worker->block_size - offset, remaining);
 
-                // 1. Buscar bloque en memoria
-                t_pagina* pagina = memoria_buscar_bloque(worker->memoria, logical_block);
+                // 1. Buscar bloque en memoria (con File y Tag)
+                t_pagina* pagina = memoria_buscar_bloque(worker->memoria, instr->file, instr->tag, logical_block);
+                // antes: t_pagina* pagina = memoria_buscar_bloque(worker->memoria, logical_block);
 
                 if (!pagina) {
                     // 2. No está → pedirlo a Storage
@@ -143,8 +149,11 @@ int worker_query_execute_instruction(t_worker* worker, t_instruccion* instr) {
                         return -1;
                     }
 
-                    memoria_agregar_bloque(worker->memoria, logical_block, contenido);
-                    pagina = memoria_buscar_bloque(worker->memoria, logical_block);
+                    // Agregar bloque con File y Tag
+                    memoria_agregar_bloque(worker->memoria, instr->file, instr->tag, logical_block, contenido);
+                    pagina = memoria_buscar_bloque(worker->memoria, instr->file, instr->tag, logical_block);
+                    /*antes: memoria_agregar_bloque(worker->memoria, instr->file, instr->tag, logical_block, contenido);
+                    pagina = memoria_buscar_bloque(worker->memoria, instr->file, instr->tag, logical_block);*/
                 }
 
                 // 3. Leer del frame
