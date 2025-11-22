@@ -4,14 +4,29 @@
 extern t_log* logger;  // Declarar que logger está definido en otro archivo
 
 // Carga el archivo en un dictionary
+////
 t_dictionary* cargar_blocks_hash_index(const char* punto_montaje) {
     char* ruta = string_from_format("%s/blocks_hash_index.config", punto_montaje);
     FILE* f = fopen(ruta, "r");
     t_dictionary* index = dictionary_create();
 
     if (f == NULL) {
-        log_warning(logger,"No se encontró blocks_hash_index.config. Creando nuevo índice vacío."); // Rompe esta linea
-        fclose(fopen(ruta, "w")); // crea vacío
+        log_warning(logger,"No se encontró blocks_hash_index.config. Creando nuevo índice vacío.");
+        // Crear archivo vacío
+        FILE* f_new = fopen(ruta, "w");
+        if (f_new) fclose(f_new);
+        free(ruta);
+        return index;
+    }
+
+    // Verificar si el archivo está vacío
+    fseek(f, 0, SEEK_END);
+    long file_size = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    
+    if (file_size == 0) {
+        log_info(logger, "blocks_hash_index.config está vacío");
+        fclose(f);
         free(ruta);
         return index;
     }
@@ -23,13 +38,16 @@ t_dictionary* cargar_blocks_hash_index(const char* punto_montaje) {
         if (strlen(linea) == 0) continue;
 
         char* igual = strchr(linea, '=');
-        if (igual == NULL) continue;
+        if (igual == NULL) {
+            log_warning(logger, "Línea inválida en blocks_hash_index: %s", linea);
+            continue;
+        }
 
         *igual = '\0';
-        char* hash = linea;
-        char* bloque = igual + 1;
+        char* hash = strdup(linea);  // Usar strdup en lugar de pointer directo
+        char* bloque = strdup(igual + 1);
 
-        dictionary_put(index, strdup(hash), strdup(bloque));
+        dictionary_put(index, hash, bloque);
     }
 
     free(linea);
@@ -37,6 +55,7 @@ t_dictionary* cargar_blocks_hash_index(const char* punto_montaje) {
     free(ruta);
     return index;
 }
+////
 
 // Guarda el dictionary al archivo (sobrescribe)
 void guardar_blocks_hash_index(const char* punto_montaje, t_dictionary* index) {
