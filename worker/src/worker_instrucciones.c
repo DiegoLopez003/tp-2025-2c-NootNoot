@@ -215,8 +215,8 @@ void worker_instrucciones_destroy_list(t_list* instrucciones) {
 int worker_storage_send_create(t_worker* worker, const char* file, const char* tag) {
     t_paquete* paquete = crear_paquete(OP_CREATE);
 
-    agregar_a_paquete(paquete, file, strlen(file) + 1);
-    agregar_a_paquete(paquete, tag, strlen(tag) + 1);
+    agregar_a_paquete(paquete, (void*)file, strlen(file) + 1);
+    agregar_a_paquete(paquete, (void*)tag, strlen(tag) + 1);
 
     enviar_paquete(paquete, worker->fd_storage);
     destruir_paquete(paquete);
@@ -233,8 +233,8 @@ int worker_storage_truncate(t_worker* worker, const char* file, const char* tag,
 
     t_paquete* paquete = crear_paquete(OP_TRUNCATE);
 
-    agregar_a_paquete(paquete, file, strlen(file) + 1);
-    agregar_a_paquete(paquete, tag, strlen(tag) + 1);
+    agregar_a_paquete(paquete, (void*)file, strlen(file) + 1);
+    agregar_a_paquete(paquete, (void*)tag, strlen(tag) + 1);
     agregar_a_paquete(paquete, &new_size, sizeof(uint32_t));
 
     enviar_paquete(paquete, worker->fd_storage);
@@ -269,10 +269,10 @@ int storage_send_commit(int fd, const char* file, const char* tag) {
     uint32_t lt = strlen(tag) + 1;
 
     agregar_a_paquete(p, &lf, sizeof(uint32_t));
-    agregar_a_paquete(p, file, lf);
+    agregar_a_paquete(p, (void*)file, lf);
 
     agregar_a_paquete(p, &lt, sizeof(uint32_t));
-    agregar_a_paquete(p, tag, lt);
+    agregar_a_paquete(p, (void*)tag, lt);
 
     enviar_paquete(p, fd);
     destruir_paquete(p);
@@ -285,8 +285,8 @@ int storage_send_commit(int fd, const char* file, const char* tag) {
 int worker_storage_flush(t_worker* worker, const char* file, const char* tag) {
     t_paquete* paquete = crear_paquete(OP_STORAGE_FLUSH);
 
-    agregar_a_paquete(paquete, file, strlen(file) + 1);
-    agregar_a_paquete(paquete, tag, strlen(tag) + 1);
+    agregar_a_paquete(paquete, (void*)file, strlen(file) + 1);
+    agregar_a_paquete(paquete, (void*)tag, strlen(tag) + 1);
 
     enviar_paquete(paquete, worker->fd_storage);
     destruir_paquete(paquete);
@@ -302,8 +302,8 @@ int worker_storage_delete(t_worker* worker, const char* file, const char* tag) {
     if (!worker || worker->fd_storage <= 0) return -1;
 
     t_paquete* paquete = crear_paquete(OP_STORAGE_DELETE);
-    agregar_a_paquete(paquete, file, strlen(file) + 1);
-    agregar_a_paquete(paquete, tag, strlen(tag) + 1);
+    agregar_a_paquete(paquete, (void*)file, strlen(file) + 1);
+    agregar_a_paquete(paquete, (void*)tag, strlen(tag) + 1);
     enviar_paquete(paquete, worker->fd_storage);
     destruir_paquete(paquete);
 
@@ -328,9 +328,9 @@ void* worker_storage_read_block(t_worker* worker, const char* file, const char* 
     uint32_t lt = strlen(tag) + 1;
 
     agregar_a_paquete(paquete, &lf, sizeof(uint32_t));
-    agregar_a_paquete(paquete, file, lf);
+    agregar_a_paquete(paquete, (void*)file, lf);
     agregar_a_paquete(paquete, &lt, sizeof(uint32_t));
-    agregar_a_paquete(paquete, tag, lt);
+    agregar_a_paquete(paquete, (void*)tag, lt);
     agregar_a_paquete(paquete, &block_index, sizeof(uint32_t));
 
     enviar_paquete(paquete, worker->fd_storage);
@@ -372,9 +372,9 @@ int worker_storage_write_block(t_worker* worker, const char* file, const char* t
     uint32_t lt = strlen(tag) + 1;
 
     agregar_a_paquete(p, &lf, sizeof(uint32_t));
-    agregar_a_paquete(p, file, lf);
+    agregar_a_paquete(p, (void*)file, lf);
     agregar_a_paquete(p, &lt, sizeof(uint32_t));
-    agregar_a_paquete(p, tag, lt);
+    agregar_a_paquete(p, (void*)tag, lt);
 
     agregar_a_paquete(p, &block_index, sizeof(uint32_t));
 

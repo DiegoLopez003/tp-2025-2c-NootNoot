@@ -160,6 +160,7 @@ void* worker_escuchar_master(void* arg) {
 
                 free(nombre_query); 
                 free(path_query_construido); 
+                log_info(w->logger, "HASTA ACA LLEG A ESZTA MRD");
                 break;
             }
 

@@ -8,14 +8,6 @@
 
 #define MIN(a,b) ((a) < (b) ? (a) : (b))
 
-static int worker_storage_simulate_request(t_worker* worker, const char* op, const t_instruccion* instr) {
-    log_info(worker->logger, "[SIM] Storage: %s (PC=%d) - %s:%s",
-             op, instr->pc,
-             instr->file ?: "NULL",
-             instr->tag ?: "NULL");
-    return 0;
-}
-
 int worker_query_execute_instruction(t_worker* worker, t_instruccion* instr) {
     if (!worker || !instr) return -1;
 
