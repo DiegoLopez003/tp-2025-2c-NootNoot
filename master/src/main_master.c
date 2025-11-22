@@ -110,12 +110,15 @@ void *iniciar_conexiones(void *socket_server)
 			break;
 		case HANDSHAKE_QUERY:
 			t_handshakeQuery *paquete_handshake_query = recibir_paquete_handshake_query(paquete_handshake);
-			log_info(logger, "El tipo de cliente recibido es: %s", paquete_handshake_query->modulo);
-			log_info(logger, "El nombre del archivo recibido es: %s", paquete_handshake_query->nombre_query);
-			log_info(logger, "La prioridad recibida de la query %s es %d", paquete_handshake_query->modulo, paquete_handshake_query->prioridad);
+			//log_info(logger, "El tipo de cliente recibido es: %s", paquete_handshake_query->modulo);
+			//log_info(logger, "El nombre del archivo recibido es: %s", paquete_handshake_query->nombre_query);
+			//log_info(logger, "La prioridad recibida de la query %s es %d", paquete_handshake_query->modulo, paquete_handshake_query->prioridad);
 
 			t_propQuery *query = crear_query_para_ready(paquete_handshake_query->nombre_query, paquete_handshake_query->prioridad, socket_cliente);
-			log_info(logger, "Query -> Nombre: %s | id_Query: %d | Estado actual: %s | Prioridad: %d", query->nombre_query, query->id_query, estado_a_string(query->estado_actual), query->prioridad);
+			//log_info(logger, "Query -> Nombre: %s | id_Query: %d | Estado actual: %s | Prioridad: %d", query->nombre_query, query->id_query, estado_a_string(query->estado_actual), query->prioridad);
+			
+			log_info(logger, "## Se conecta un Query Control para ejecutar la Query %s con prioridad %d - Id asignado: %d. Nivel multiprocesamiento %d",
+					 query->nombre_query, query->prioridad, query->id_query, contador_workers);
 
 			pthread_mutex_lock(&mutex_query);
 			list_add(cola_querys_ready, query);
@@ -136,8 +139,7 @@ void *iniciar_conexiones(void *socket_server)
 			eliminar_paquete(paquete_handshake);
 			break;
 		default:
-			log_error(logger, "Código de operación desconocido para recibir el identificador de IO");
-			//send(socket_cliente, &result_error, sizeof(int), 0);
+			log_error(logger, "Codigo de operacion desconocido...");
 			eliminar_paquete(paquete_handshake);
 			break;
 		}
@@ -157,28 +159,23 @@ void *atender_querys(void *query)
 	char buffer[64];
 	int respuesta_desconexion = recv(query_socket, buffer, sizeof(buffer), 0);
 
-	if (respuesta_desconexion == 0)
+	if (respuesta_desconexion == 0)// Si se desconecta
 	{
-		log_warning(logger, "Query Control (Socket %d) se ha desconectado. Cancelando Query ID %d...", query_socket, query_id);
-
-		t_propQuery *query_cancelada = buscar_y_remover_query(query_id);
-
-		if (query_cancelada)
-		{
-
-			t_estado_query estado_anterior = query_cancelada->estado_actual;
-
-			// La movemos a la cola de EXIT
-			enviar_a_exit(query_cancelada); //
-
-			// Log unificado
-			log_info(logger, "## Se desconecta un Query Control. Se finaliza la Query %d (estaba en %s) con prioridad %d. Nivel multiprocesamiento %d",
+		t_propQuery *query_cancelada = buscar_y_remover_query(query_id); // busco la query cancelada en las lista tanto ready como exec
+		
+		log_info(logger, "## Se desconecta un Query Control. Se finaliza la Query %d (estaba en %s) con prioridad %d. Nivel multiprocesamiento %d",
 					 query_cancelada->id_query,
-					 estado_a_string(estado_anterior), //
+					 estado_a_string(query_cancelada->estado_actual),
 					 query_cancelada->prioridad,
 					 contador_workers);
 
-			switch (estado_anterior)
+		if (query_cancelada)
+		{
+			//t_estado_query estado_anterior = query_cancelada->estado_actual;
+
+			enviar_a_exit(query_cancelada); 
+
+			switch (query_cancelada->estado_actual)
 			{
 			case READY:
 				// si estaba en ready destruimos su temporizador.
@@ -188,7 +185,6 @@ void *atender_querys(void *query)
 					query_cancelada->temporizador = NULL;
 				}
 				break;
-
 			case EXEC:
 				// si estaba en EXEC avisamos al worker que desaloje
 				liberar_worker(query_cancelada->id_query);
@@ -200,7 +196,7 @@ void *atender_querys(void *query)
 		}
 		else
 		{
-			log_warning(logger, "Query ID %d se desconectó, pero no se encontró en READY o EXEC (probablemente ya había finalizado).", query_id);
+			log_warning(logger, "Query ID %d se desconectó, pero no se encontró en READY o EXEC.", query_id);
 			close(query_socket); // Cerramos el socket que estábamos escuchando
 		}
 	}
@@ -229,7 +225,8 @@ void *atender_worker(void *args)
 		}
 	}
 
-	log_info(logger, "Finalizando hilo atender_worker para worker ID %d. Cerrando socket %d", worker->id_worker, worker->socket_cliente);
+	log_info(logger, "## Se desconecta el Worker %d - Se finaliza la Query %d - Cantidad total de Workers: %d",
+			 worker->id_worker, worker->id_worker, contador_workers);
 
 	close(worker->socket_cliente);
 	free(worker);

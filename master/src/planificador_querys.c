@@ -98,9 +98,12 @@ void algoritmo_fifo()
 void algoritmo_prioridades()
 {
     aplicar_aging_a_cola_ready();
-
+    printf("Muestro lista de querys antes de ordenar.\n");
+    mostrar_lista_querys(cola_querys_ready);
     pthread_mutex_lock(&mutex_ready);
     ordernar_segun_prioridad();
+    printf("Muestro lista de querys despues de ordenar.\n");
+    mostrar_lista_querys(cola_querys_ready);
     pthread_mutex_unlock(&mutex_ready);
 
     asignar_query_a_worker();
