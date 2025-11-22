@@ -102,8 +102,8 @@ void* worker_escuchar_master(void* arg) {
         switch (paquete->codigo_operacion) {
             case OP_EXEC_QUERY: {
                 log_info(w->logger, "Recibiendo Query...");
-                char* nombre_query = NULL; 
-                char* path_query_construido = NULL; 
+                char* nombre_query = NULL;
+                char* path_query_construido = NULL;
                 int start_pc = 0;
 
                 void* stream = paquete->buffer->stream;
@@ -111,6 +111,7 @@ void* worker_escuchar_master(void* arg) {
                 memcpy(&nombre_len, stream, sizeof(int)); 
                 stream += sizeof(int);
 
+                // Deserializar NOMBRE
                 nombre_query = malloc(nombre_len + 1); 
                 memcpy(nombre_query, stream, nombre_len); 
                 nombre_query[nombre_len] = '\0';
@@ -120,19 +121,20 @@ void* worker_escuchar_master(void* arg) {
 
                 log_info(w->logger, "Master solicita ejecutar Query: %s desde PC=%d", nombre_query, start_pc);
 
+                //Construir ruta completa
                 path_query_construido = string_new();
-                string_append(&path_query_construido, w->config->path_scripts); 
+                string_append(&path_query_construido, w->config->path_scripts); // Agregar path base
                 if (path_query_construido[strlen(path_query_construido) - 1] != '/') { 
                     string_append(&path_query_construido, "/");
                 }
-                string_append(&path_query_construido, nombre_query); 
+                string_append(&path_query_construido, nombre_query); // Agregar nombre del archivo
 
                 log_info(w->logger, "Ruta construida para Query: %s", path_query_construido);
 
-                // --- PREPARAR NUEVA EJECUCIÓN ---
+                // Inicializar campos de desalojo antes de ejecutar
                 pthread_mutex_lock(&w->mutex_desalojo);
-                w->solicitud_desalojo_pendiente = false; 
-                w->pc_guardado_desalojo = -1;
+                w->solicitud_desalojo_pendiente = false; // Restablecer flag antes de nueva ejecución
+                w->pc_guardado_desalojo = -1;          // Restablecer PC guardado
                 // Drenar semáforo por si quedó sucio de ejecución anterior
                 while(sem_trywait(&w->sem_confirmacion_desalojo) == 0);          
                 pthread_mutex_unlock(&w->mutex_desalojo);
