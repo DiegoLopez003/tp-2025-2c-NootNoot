@@ -30,7 +30,7 @@ int op_commit_file_tag(const char* file, const char* tag, int query_id);
 int op_eliminar_tag(const char* file, const char* tag, int query_id);
 
 int op_crear_tag(const char* file_origen, const char* tag_origen, const char* file_destino, const char* tag_destino, int query_id);
-
+int reemplazar_bloque_por_duplicado(const char* , const char* , int ,int , int , t_list* , int );
 /*
 // Estados de los tags
 typedef enum {

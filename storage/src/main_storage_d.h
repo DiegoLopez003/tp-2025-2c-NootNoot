@@ -62,4 +62,7 @@ void consulta_fresh();
 void crear_contenido_directorio_nuevo();
 void crear_primer_tag_file();
 void limpiar_recursos();
+int enviar_respuesta_segura(int , int , int );
+void inicializar_estructuras_criticas();
+
 #endif

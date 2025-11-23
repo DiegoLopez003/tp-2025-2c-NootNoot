@@ -75,6 +75,8 @@ int main(int argc, char *argv[])
     logger=NULL;
     ///////
 
+    inicializar_estructuras_criticas();
+
     char ruta_config[70];
     char *path_config = argv[1];
 
@@ -369,7 +371,8 @@ void *atender_worker_storage(void *args)
         if (paquete->buffer == NULL || paquete->buffer->stream == NULL) {
             log_error(logger, "##%d - Paquete inválido recibido", query_id);
             respuesta = -1;
-            send(socket, &respuesta, sizeof(int), 0);
+            //send(socket, &respuesta, sizeof(int), 0);
+            if (enviar_respuesta_segura(socket, respuesta, query_id) == -1) break;
             eliminar_paquete(paquete);
             continue;
         }
@@ -398,7 +401,8 @@ void *atender_worker_storage(void *args)
             } else {
                 log_error(logger, "##%d - Error creando File %s:%s", query_id, file, tag);
             }
-            send(socket, &respuesta, sizeof(int), 0);
+            //send(socket, &respuesta, sizeof(int), 0);
+            if (enviar_respuesta_segura(socket, respuesta, query_id) == -1) break;
             break;
 
         case OP_TRUNCATE:
@@ -416,7 +420,8 @@ void *atender_worker_storage(void *args)
             } else {
                 log_error(logger, "##%d - Error truncando File %s:%s", query_id, file, tag);
             }
-            send(socket, &respuesta, sizeof(int), 0);
+            //send(socket, &respuesta, sizeof(int), 0);
+            if (enviar_respuesta_segura(socket, respuesta, query_id) == -1) break;
             break;
 
         case OP_STORAGE_WRITE:
@@ -446,7 +451,8 @@ void *atender_worker_storage(void *args)
                     log_error(logger, "##%d - Error escribiendo bloque en %s:%s", query_id, file, tag);
                 }
 
-                send(socket, &respuesta, sizeof(int), 0);
+                //send(socket, &respuesta, sizeof(int), 0);
+                if (enviar_respuesta_segura(socket, respuesta, query_id) == -1) break;
                 break;
             }
 
@@ -474,7 +480,8 @@ void *atender_worker_storage(void *args)
                 } else {
                     respuesta = -1;
                     log_error(logger, "##%d - Error leyendo bloque de %s:%s", query_id, file, tag);
-                    send(socket, &respuesta, sizeof(int), 0);
+                    //send(socket, &respuesta, sizeof(int), 0);
+                    if (enviar_respuesta_segura(socket, respuesta, query_id) == -1) break;
                 }
                 break;
             }
@@ -491,7 +498,8 @@ void *atender_worker_storage(void *args)
                 } else {
                     log_error(logger, "##%d - Error en commit de %s:%s", query_id, file, tag);
                 }
-                send(socket, &respuesta, sizeof(int), 0);
+                //send(socket, &respuesta, sizeof(int), 0);
+                if (enviar_respuesta_segura(socket, respuesta, query_id) == -1) break;
                 break;
             }
 
@@ -506,7 +514,8 @@ void *atender_worker_storage(void *args)
             } else {
                 log_error(logger, "##%d - Error eliminando tag %s:%s", query_id, file, tag);
             }
-            send(socket, &respuesta, sizeof(int), 0);
+            //send(socket, &respuesta, sizeof(int), 0);
+            if (enviar_respuesta_segura(socket, respuesta, query_id) == -1) break;
             break;
 
         case OP_STORAGE_TAG:
@@ -531,14 +540,16 @@ void *atender_worker_storage(void *args)
                 } else {
                     log_error(logger, "##%d - Error creando tag %s:%s", query_id, file_destino, tag_destino);
                 }
-                send(socket, &respuesta, sizeof(int), 0);
+                //send(socket, &respuesta, sizeof(int), 0);
+                if (enviar_respuesta_segura(socket, respuesta, query_id) == -1) break;
                 // Los strings NO se liberan aquí - son parte del stream del paquete
                 break;
             }
         default:
             log_warning(logger, "##%d- Operación Desconocida: %d", query_id, paquete->codigo_operacion);
             respuesta = -1;
-            send(socket, &respuesta, sizeof(int), 0);
+            //send(socket, &respuesta, sizeof(int), 0);
+            if (enviar_respuesta_segura(socket, respuesta, query_id) == -1) break;
             break;
         }
 
@@ -589,6 +600,8 @@ void consulta_fresh()
 {
     char *punto_montaje = config_get_string_value(config, "PUNTO_MONTAJE");
     punto_montaje_global = strdup(punto_montaje); // guardamos para uso global
+
+    inicializar_estructuras_criticas();
 
     char *fresh_start = config_get_string_value(config, "FRESH_START");
 
@@ -1220,3 +1233,34 @@ void *atender_worker_storage(void *args)
     // return NULL;
 }
 */
+
+
+// En main_storage_d.c - Agregar esta función auxiliar
+int enviar_respuesta_segura(int socket, int respuesta, int query_id) {
+    int bytes_enviados = send(socket, &respuesta, sizeof(int), MSG_NOSIGNAL);
+    if (bytes_enviados <= 0) {
+        log_error(logger, "##%d - Error enviando respuesta al Worker: %s", 
+                 query_id, strerror(errno));
+        return -1;
+    }
+    return 0;
+}
+
+// Función para inicializar estructuras críticas
+void inicializar_estructuras_criticas() {
+    // Inicializar blocks_hash_index si es NULL
+    if (blocks_hash_index == NULL) {
+        blocks_hash_index = dictionary_create();
+        log_info(logger, "Inicializado blocks_hash_index en memoria");
+    }
+    
+    // Verificar que bitmap_global esté inicializado
+    if (bitmap_global == NULL) {
+        log_warning(logger, "bitmap_global no está inicializado");
+    }
+    
+    // Verificar que block_size_global tenga un valor válido
+    if (block_size_global <= 0) {
+        log_error(logger, "block_size_global no tiene un valor válido: %d", block_size_global);
+    }
+}
