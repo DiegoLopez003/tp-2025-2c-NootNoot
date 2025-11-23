@@ -10,6 +10,26 @@
 #include <errno.h>
 #include <commons/string.h>
 #include <string.h>
+#include "blocks_hash_index.h"
+
+
+// Declarar variables globales como extern
+extern t_config* config;
+extern t_dictionary* blocks_hash_index;
+
+// Declarar funciones auxiliares
+t_list* parsear_lista_bloques(const char* bloques_str);
+char* serializar_lista_bloques(t_list* bloques);
+
+// Operaciones
+int op_crear_file_tag(const char* file, const char* tag, int query_id);
+int op_truncar_file_tag(const char* file, const char* tag, uint32_t nuevo_tam, int query_id);
+int op_escribir_bloque(const char* file, const char* tag, uint32_t bloque_logico, void* contenido, int query_id);
+void* op_leer_bloque(const char* file, const char* tag, uint32_t bloque_logico, int query_id);
+int op_commit_file_tag(const char* file, const char* tag, int query_id);
+int op_eliminar_tag(const char* file, const char* tag, int query_id);
+
+int op_crear_tag(const char* file_origen, const char* tag_origen, const char* file_destino, const char* tag_destino, int query_id);
 
 /*
 // Estados de los tags
@@ -43,8 +63,6 @@ typedef struct {
     uint32_t block_size;
     uint32_t cant_bloques; // fs_size / block_size
 } t_superblock;
-*/
-
 
 // Operaciones
 //void op_crear_file(char* file, char* tag);
@@ -52,7 +70,6 @@ int op_crear_file_tag(const char* file, const char* tag, int query_id);
 int op_truncar_file_tag(const char* file, const char* tag, uint32_t nuevo_tam, int query_id);
 int op_eliminar_tag(const char* file, const char* tag, int query_id);
 
-/*
 void op_truncar(char* file, char* tag, int nuevo_tamanio);
 void op_crear_tag(char* file_origen, char* tag_origen, char* file_destino, char* tag_destino);
 void op_commit(char* file, char* tag);

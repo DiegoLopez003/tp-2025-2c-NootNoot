@@ -11,6 +11,8 @@
 #include<commons/config.h>
 #include"conexiones_cliente.h"
 
+uint32_t buffer_read_uint32(t_buffer *buffer);  // Agregar esta línea
+
 void crear_paquete_y_enviar_master(int socket_cliente,op_code codigo, t_buffer *buffer); // se saco el parametro codigo de operacion
 
 t_buffer *buffer_create(uint32_t size);

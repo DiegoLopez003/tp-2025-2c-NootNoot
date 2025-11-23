@@ -327,10 +327,11 @@ void* worker_storage_read_block(t_worker* worker, const char* file, const char* 
     uint32_t lf = strlen(file) + 1;
     uint32_t lt = strlen(tag) + 1;
 
-    agregar_a_paquete(paquete, &lf, sizeof(uint32_t));
+    //agregar_a_paquete(paquete, &lf, sizeof(uint32_t));
     agregar_a_paquete(paquete, (void*)file, lf);
-    agregar_a_paquete(paquete, &lt, sizeof(uint32_t));
+    //agregar_a_paquete(paquete, &lt, sizeof(uint32_t));
     agregar_a_paquete(paquete, (void*)tag, lt);
+    
     agregar_a_paquete(paquete, &block_index, sizeof(uint32_t));
 
     enviar_paquete(paquete, worker->fd_storage);
@@ -371,9 +372,9 @@ int worker_storage_write_block(t_worker* worker, const char* file, const char* t
     uint32_t lf = strlen(file) + 1;
     uint32_t lt = strlen(tag) + 1;
 
-    agregar_a_paquete(p, &lf, sizeof(uint32_t));
+    //agregar_a_paquete(p, &lf, sizeof(uint32_t));
     agregar_a_paquete(p, (void*)file, lf);
-    agregar_a_paquete(p, &lt, sizeof(uint32_t));
+    //agregar_a_paquete(p, &lt, sizeof(uint32_t));
     agregar_a_paquete(p, (void*)tag, lt);
 
     agregar_a_paquete(p, &block_index, sizeof(uint32_t));

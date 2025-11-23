@@ -43,3 +43,28 @@ void bitmap_liberar(t_bitmap* bm, int bit_index) {
     bitarray_clean_bit(ba, bit_index);
     bitarray_destroy(ba);
 }
+
+bool bitmap_esta_ocupado(t_bitmap* bm, int bit_index) {
+    if (bit_index < 0 || bit_index >= bm->total_bits) return false;
+    t_bitarray* ba = bitarray_create_with_mode(bm->data, bm->total_bits, LSB_FIRST);
+    bool ocupado = bitarray_test_bit(ba, bit_index);
+    bitarray_destroy(ba);
+    return ocupado;
+}
+
+void bitmap_destruir(t_bitmap* bm) {
+    if (bm && bm->data != MAP_FAILED) {
+        munmap(bm->data, bm->size_bytes);
+    }
+    free(bm->filepath);
+    free(bm);
+}
+
+int bitmap_buscar_libre(t_bitmap* bm) {
+    for(int i = 0; i < bm->total_bits; i++) {
+        if(!bitmap_esta_ocupado(bm, i)) {
+            return i;
+        }
+    }
+    return -1; // No hay bloques libres
+}
