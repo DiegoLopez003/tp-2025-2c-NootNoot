@@ -8,6 +8,7 @@
 #include<deserealizacion_master.h>
 #include"main_master.h"
 #include<commons/temporal.h>
+#include<semaphore.h>
 
 extern t_config *config;
 
@@ -35,6 +36,7 @@ typedef struct{
     int socket_cliente;
     t_propQuery* query_en_ejecucion;
     //t_motivo_desalojo *motivo;
+    sem_t sem_desalojo;
 }t_worker_conectada;
 
 typedef enum{

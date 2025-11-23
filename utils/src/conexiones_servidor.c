@@ -66,7 +66,7 @@ int esperar_cliente(int socket_servidor)
 		log_info(logger, "Ocurrio un error al aceptar un nuevo cliente");
 	}
 
-	log_info(logger, "Se conecto un cliente correctamente!");
+	//log_info(logger, "Se conecto un cliente correctamente!");
 
 	return socket_cliente;
 }
