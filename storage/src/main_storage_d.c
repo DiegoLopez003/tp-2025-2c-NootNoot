@@ -368,6 +368,8 @@ void *atender_worker_storage(void *args)
         // VERIFICACIÓN CRÍTICA: buffer y stream no pueden ser NULL
         if (paquete->buffer == NULL || paquete->buffer->stream == NULL) {
             log_error(logger, "##%d - Paquete inválido recibido", query_id);
+            respuesta = -1;
+            send(socket, &respuesta, sizeof(int), 0);
             eliminar_paquete(paquete);
             continue;
         }
@@ -379,6 +381,9 @@ void *atender_worker_storage(void *args)
         char* file = NULL;
         char* tag = NULL;
 
+        // RESETEAR RESPUESTA PARA CADA OPERACIÓN
+        respuesta = 0;
+
         switch (paquete->codigo_operacion)
         {
         case OP_CREATE:
@@ -387,8 +392,13 @@ void *atender_worker_storage(void *args)
             tag = (char*)stream;
             
             respuesta = op_crear_file_tag(file, tag, query_id);
+            // LOG MEJORADO
+            if (respuesta == 0) {
+                log_info(logger, "##%d - File Creado %s:%s", query_id, file, tag);
+            } else {
+                log_error(logger, "##%d - Error creando File %s:%s", query_id, file, tag);
+            }
             send(socket, &respuesta, sizeof(int), 0);
-            log_info(logger, "##%d- File Creado %s", query_id, file);
             break;
 
         case OP_TRUNCATE:
@@ -401,14 +411,16 @@ void *atender_worker_storage(void *args)
             memcpy(&nuevo_tamanio, stream, sizeof(uint32_t));
             
             respuesta = op_truncar_file_tag(file, tag, nuevo_tamanio, query_id);
+            if (respuesta == 0) {
+                log_info(logger, "##%d - File Truncado %s:%s - Tamaño: %u", query_id, file, tag, nuevo_tamanio);
+            } else {
+                log_error(logger, "##%d - Error truncando File %s:%s", query_id, file, tag);
+            }
             send(socket, &respuesta, sizeof(int), 0);
-            log_info(logger, "##%d- File Truncado", query_id);
             break;
 
         case OP_STORAGE_WRITE:
-            {
-                log_info(logger,"##%d- Bloque Lógico Escrito", query_id);
-                
+            {   
                 file = (char*)stream;
                 stream += (strlen(file) + 1);
                 tag = (char*)stream;
@@ -420,7 +432,7 @@ void *atender_worker_storage(void *args)
 
                 void* contenido = malloc(block_size_global);
                 if (contenido == NULL) {
-                    log_error(logger, "##%d - WRITE: No se pudo allocar memoria", query_id);
+                    log_error(logger, "##%d - WRITE: No se pudo alocar memoria", query_id);
                     respuesta = -1;
                 } else {
                     memcpy(contenido, stream, block_size_global);
@@ -428,14 +440,18 @@ void *atender_worker_storage(void *args)
                     free(contenido);
                 }
                 
+                if (respuesta == 0) {
+                    log_info(logger, "##%d - Bloque Lógico Escrito %s:%s - Número de Bloque: %u", query_id, file, tag, bloque_logico);
+                } else {
+                    log_error(logger, "##%d - Error escribiendo bloque en %s:%s", query_id, file, tag);
+                }
+
                 send(socket, &respuesta, sizeof(int), 0);
                 break;
             }
 
         case OP_STORAGE_READ:
             {
-                log_info(logger, "##%d- Bloque Lógico Leído", query_id);
-
                 file = (char*)stream;
                 stream += (strlen(file) + 1);
                 tag = (char*)stream;
@@ -447,29 +463,34 @@ void *atender_worker_storage(void *args)
 
                 void* contenido = op_leer_bloque(file, tag, bloque_logico, query_id);
                 
-                if(contenido) {
+                if(contenido!=NULL) {
                     t_paquete* paquete_respuesta = crear_paquete(OP_STORAGE_READ);
                     agregar_a_paquete(paquete_respuesta, contenido, block_size_global);
                     enviar_paquete(paquete_respuesta, socket);
                     destruir_paquete(paquete_respuesta);
                     free(contenido);
-                    respuesta = 0;
+                    log_info(logger, "##%d - Bloque Lógico Leído %s:%s - Número de Bloque: %u", query_id, file, tag, bloque_logico);
+                    //respuesta = 0; LINEA A ELIMINAR
                 } else {
                     respuesta = -1;
+                    log_error(logger, "##%d - Error leyendo bloque de %s:%s", query_id, file, tag);
                     send(socket, &respuesta, sizeof(int), 0);
                 }
                 break;
             }
 
         case OP_STORAGE_COMMIT:
-            {
-                log_info(logger, "##%d- Commit de File:Tag", query_id);
-                
+            {                
                 file = (char*)stream;
                 stream += (strlen(file) + 1);
                 tag = (char*)stream;
                 
                 respuesta = op_commit_file_tag(file, tag, query_id);
+                if (respuesta == 0) {
+                    log_info(logger, "##%d - Commit de File:Tag %s:%s", query_id, file, tag);
+                } else {
+                    log_error(logger, "##%d - Error en commit de %s:%s", query_id, file, tag);
+                }
                 send(socket, &respuesta, sizeof(int), 0);
                 break;
             }
@@ -480,13 +501,16 @@ void *atender_worker_storage(void *args)
             tag = (char*)stream;
             
             respuesta = op_eliminar_tag(file, tag, query_id);
+            if (respuesta == 0) {
+                log_info(logger, "##%d - Tag Eliminado %s:%s", query_id, file, tag);
+            } else {
+                log_error(logger, "##%d - Error eliminando tag %s:%s", query_id, file, tag);
+            }
             send(socket, &respuesta, sizeof(int), 0);
             break;
 
         case OP_STORAGE_TAG:
-            {
-                log_info(logger, "##%d- Operación TAG recibida", query_id);
-                
+            {   
                 void* stream = paquete->buffer->stream;
 
                 // Deserializar parámetros
@@ -502,13 +526,18 @@ void *atender_worker_storage(void *args)
                 char* tag_destino = (char*)stream;
                 
                 respuesta = op_crear_tag(file_origen, tag_origen, file_destino, tag_destino, query_id);
+                if (respuesta == 0) {
+                    log_info(logger, "##%d - Tag creado %s:%s", query_id, file_destino, tag_destino);
+                } else {
+                    log_error(logger, "##%d - Error creando tag %s:%s", query_id, file_destino, tag_destino);
+                }
                 send(socket, &respuesta, sizeof(int), 0);
-                
                 // Los strings NO se liberan aquí - son parte del stream del paquete
                 break;
             }
         default:
             log_warning(logger, "##%d- Operación Desconocida: %d", query_id, paquete->codigo_operacion);
+            respuesta = -1;
             send(socket, &respuesta, sizeof(int), 0);
             break;
         }
