@@ -302,7 +302,9 @@ t_worker_conectada *encontrar_worker_por_id(t_list *lista, int id_worker)
 
 void pedido_desalojo(int fd_cliente)
 {
+    int valor_c = 1;
     t_paquete *paquete = crear_paquete(OP_DESALOJO_QUERY);
+    agregar_a_paquete(paquete, &valor_c, sizeof(int));
     enviar_paquete(paquete, fd_cliente);
     destruir_paquete(paquete);
 }

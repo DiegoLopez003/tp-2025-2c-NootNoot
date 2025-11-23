@@ -149,7 +149,7 @@ void* worker_escuchar_master(void* arg) {
 
                     pthread_t hilo_exec;
                     if (pthread_create(&hilo_exec, NULL, _ejecutar_query_thread, args) != 0) {
-                        log_error(w->logger, "Error al crear hilo de ejecución.");
+                        log_error(w->logger, "Error al crear hilo de ejecucion.");
                         free(args);
                         worker_instrucciones_destroy_list(instrucciones);
                     } else {
@@ -167,6 +167,15 @@ void* worker_escuchar_master(void* arg) {
 
             case OP_DESALOJO_QUERY: {
                 log_info(w->logger, "Recibiendo solicitud de desalojo del Master...");
+
+                int handshake_recibido = 0;
+    
+                if (paquete->buffer != NULL && paquete->buffer->size >= sizeof(int)) {
+                memcpy(&handshake_recibido, paquete->buffer->stream, sizeof(int));
+                log_info(w->logger, "Validacion de desalojo - Handshake/ID recibido: %d", handshake_recibido);
+                } else {
+                    log_warning(w->logger, "Solicitud de desalojo recibida sin Handshake (payload vacio).");
+                }
                 
                 // 1 Activa flag
                 pthread_mutex_lock(&w->mutex_desalojo);
@@ -174,7 +183,7 @@ void* worker_escuchar_master(void* arg) {
                 pthread_mutex_unlock(&w->mutex_desalojo);
 
                 // 2 ESPERA hilo de ejecución (Bloqueante)
-                log_warning(w->logger, "Esperando confirmación de detención del hilo de ejecución...");
+                log_warning(w->logger, "Esperando confirmacion de detención del hilo de ejecucion...");
                 sem_wait(&w->sem_confirmacion_desalojo);
 
                 // 3 Recupera PC
@@ -203,7 +212,7 @@ void* worker_escuchar_master(void* arg) {
             }
 
             default:
-                log_warning(w->logger, "Operación desconocida del Master: %d", paquete->codigo_operacion);
+                log_warning(w->logger, "Operacion desconocida del Master: %d", paquete->codigo_operacion);
                 break;
         }
 
