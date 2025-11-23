@@ -83,13 +83,25 @@ t_instruccion* worker_instruccion_parsear_linea(const char* linea_orig, t_log* l
         char* filetag = strtok_r(NULL, " \t\n", &saveptr);
         char* base_s  = strtok_r(NULL, " \t\n", &saveptr);
         char* contenido = strtok_r(NULL, "\n", &saveptr);
-        if (!filetag || !base_s || !contenido || split_file_tag(filetag, &instr->file, &instr->tag) != 0) {
+
+        if (!filetag || !base_s || !contenido ||
+            split_file_tag(filetag, &instr->file, &instr->tag) != 0)
+        {
             log_error(logger, "Parse error WRITE en linea %d", pc);
             instr->tipo = INSTR_INVALID;
         } else {
             instr->base = strtoll(base_s, NULL, 10);
+
             char* cont_trim = str_trim(contenido);
+
+            // Quitar comillas si existen
+            if (cont_trim[0] == '"' && cont_trim[strlen(cont_trim)-1] == '"') {
+                cont_trim[strlen(cont_trim)-1] = '\0'; // quitar comilla final
+                cont_trim++; // saltar comilla inicial
+            }
+
             instr->contenido = strdup(cont_trim);
+            instr->size = strlen(instr->contenido);
         }
     }
     else if (strcasecmp(token, "READ") == 0) {
