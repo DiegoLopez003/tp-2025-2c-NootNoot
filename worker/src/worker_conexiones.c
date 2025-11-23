@@ -102,8 +102,8 @@ void* worker_escuchar_master(void* arg) {
         switch (paquete->codigo_operacion) {
             case OP_EXEC_QUERY: {
                 log_info(w->logger, "Recibiendo Query...");
-                char* nombre_query = NULL; 
-                char* path_query_construido = NULL; 
+                char* nombre_query = NULL;
+                char* path_query_construido = NULL;
                 int start_pc = 0;
 
                 void* stream = paquete->buffer->stream;
@@ -111,6 +111,7 @@ void* worker_escuchar_master(void* arg) {
                 memcpy(&nombre_len, stream, sizeof(int)); 
                 stream += sizeof(int);
 
+                // Deserializar NOMBRE
                 nombre_query = malloc(nombre_len + 1); 
                 memcpy(nombre_query, stream, nombre_len); 
                 nombre_query[nombre_len] = '\0';
@@ -120,19 +121,20 @@ void* worker_escuchar_master(void* arg) {
 
                 log_info(w->logger, "Master solicita ejecutar Query: %s desde PC=%d", nombre_query, start_pc);
 
+                //Construir ruta completa
                 path_query_construido = string_new();
-                string_append(&path_query_construido, w->config->path_scripts); 
+                string_append(&path_query_construido, w->config->path_scripts); // Agregar path base
                 if (path_query_construido[strlen(path_query_construido) - 1] != '/') { 
                     string_append(&path_query_construido, "/");
                 }
-                string_append(&path_query_construido, nombre_query); 
+                string_append(&path_query_construido, nombre_query); // Agregar nombre del archivo
 
                 log_info(w->logger, "Ruta construida para Query: %s", path_query_construido);
 
-                // --- PREPARAR NUEVA EJECUCIÓN ---
+                // Inicializar campos de desalojo antes de ejecutar
                 pthread_mutex_lock(&w->mutex_desalojo);
-                w->solicitud_desalojo_pendiente = false; 
-                w->pc_guardado_desalojo = -1;
+                w->solicitud_desalojo_pendiente = false; // Restablecer flag antes de nueva ejecución
+                w->pc_guardado_desalojo = -1;          // Restablecer PC guardado
                 // Drenar semáforo por si quedó sucio de ejecución anterior
                 while(sem_trywait(&w->sem_confirmacion_desalojo) == 0);          
                 pthread_mutex_unlock(&w->mutex_desalojo);
@@ -147,7 +149,7 @@ void* worker_escuchar_master(void* arg) {
 
                     pthread_t hilo_exec;
                     if (pthread_create(&hilo_exec, NULL, _ejecutar_query_thread, args) != 0) {
-                        log_error(w->logger, "Error al crear hilo de ejecución.");
+                        log_error(w->logger, "Error al crear hilo de ejecucion.");
                         free(args);
                         worker_instrucciones_destroy_list(instrucciones);
                     } else {
@@ -160,12 +162,20 @@ void* worker_escuchar_master(void* arg) {
 
                 free(nombre_query); 
                 free(path_query_construido); 
-                log_info(w->logger, "HASTA ACA LLEG A ESZTA MRD");
                 break;
             }
 
             case OP_DESALOJO_QUERY: {
                 log_info(w->logger, "Recibiendo solicitud de desalojo del Master...");
+
+                int handshake_recibido = 0;
+    
+                if (paquete->buffer != NULL && paquete->buffer->size >= sizeof(int)) {
+                memcpy(&handshake_recibido, paquete->buffer->stream, sizeof(int));
+                log_info(w->logger, "Validacion de desalojo - Handshake/ID recibido: %d", handshake_recibido);
+                } else {
+                    log_warning(w->logger, "Solicitud de desalojo recibida sin Handshake (payload vacio).");
+                }
                 
                 // 1 Activa flag
                 pthread_mutex_lock(&w->mutex_desalojo);
@@ -173,7 +183,7 @@ void* worker_escuchar_master(void* arg) {
                 pthread_mutex_unlock(&w->mutex_desalojo);
 
                 // 2 ESPERA hilo de ejecución (Bloqueante)
-                log_warning(w->logger, "Esperando confirmación de detención del hilo de ejecución...");
+                log_warning(w->logger, "Esperando confirmacion de detención del hilo de ejecucion...");
                 sem_wait(&w->sem_confirmacion_desalojo);
 
                 // 3 Recupera PC
@@ -202,7 +212,7 @@ void* worker_escuchar_master(void* arg) {
             }
 
             default:
-                log_warning(w->logger, "Operación desconocida del Master: %d", paquete->codigo_operacion);
+                log_warning(w->logger, "Operacion desconocida del Master: %d", paquete->codigo_operacion);
                 break;
         }
 

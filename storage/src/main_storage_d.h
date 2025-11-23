@@ -17,8 +17,14 @@
 // main_storage_d.h
 //#include "blocks_hash_index.h" // <-- añadir esta línea
 
-extern t_dictionary* blocks_hash_index; // <-- índice en memoria
-extern char* punto_montaje_global;      // <-- para acceso global
+// Declaraciones extern de variables globales
+extern t_dictionary *blocks_hash_index; // <-- índice en memoria
+extern char *punto_montaje_global; // <-- para acceso global
+extern t_bitmap* bitmap_global;
+extern int block_size_global;
+extern t_config* config;
+extern t_log *logger;
+extern t_config *config_superblock;
 
 typedef struct
 {
@@ -55,5 +61,5 @@ int evaluar_valor(char* valor_string);
 void consulta_fresh();
 void crear_contenido_directorio_nuevo();
 void crear_primer_tag_file();
-
+void limpiar_recursos();
 #endif

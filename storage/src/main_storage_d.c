@@ -1,19 +1,102 @@
-#include <main_storage_d.h>
+//#include <main_storage_d.h>
+//#include <errno.h>
+//#include "bitmap.h"
+//#include "physical_blocks.h"
+#include "serializacion_envio.h"
+//#include <commons/buffer.h>  // Para las funciones de buffer
+
+#include "main_storage_d.h"
+#include "physical_blocks.h"  // Agregar esta línea
+#include "bitmap.h"           // Agregar esta línea si no está
 #include <errno.h>
 
-// main_storage_d.c (arriba, con otras globales)
+
+// Variables globales CORREGIDAS
 t_dictionary *blocks_hash_index = NULL;
 char *punto_montaje_global = NULL;
 t_bitmap* bitmap_global = NULL;
 int block_size_global = 0;
 
-t_log *logger;
-t_config *config;
-t_config *config_superblock;
+t_config* config = NULL;
+t_log *logger = NULL;
+t_config *config_superblock = NULL;
 
 void prueba_bitmap(char *ptom);
 void crear_initial_file(const char *punto_montaje, int block_size);
 
+
+// main_storage_d.c
+#include "main_storage_d.h"
+#include "physical_blocks.h"
+#include "bitmap.h"
+#include "serializacion_envio.h"
+#include <errno.h>
+
+
+
+void limpiar_recursos() {
+    log_info(logger, "Limpiando recursos...");
+    
+    if (bitmap_global) {
+        bitmap_destruir(bitmap_global);
+        bitmap_global = NULL;
+    }
+    
+    if (blocks_hash_index) {
+        dictionary_destroy_and_destroy_elements(blocks_hash_index, free);
+        blocks_hash_index = NULL;
+    }
+    
+    if (punto_montaje_global) {
+        free(punto_montaje_global);
+        punto_montaje_global = NULL;
+    }
+    
+    if (config) {
+        config_destroy(config);
+        config = NULL;
+    }
+    
+    if (logger) {
+        log_destroy(logger);
+        logger = NULL;
+    }
+}
+
+int main(int argc, char *argv[])
+{   
+    // todo esto para evitar el race condition
+    // INICIALIZACIÓN GLOBAL ANTES DE CUALQUIER OPERACIÓN
+    blocks_hash_index = dictionary_create();
+    punto_montaje_global = NULL;
+    bitmap_global = NULL;
+    block_size_global = 0;
+    config=NULL;
+    logger=NULL;
+    ///////
+
+    char ruta_config[70];
+    char *path_config = argv[1];
+
+    
+    logger = log_create("logger_storage.log", "Storage", 1, LOG_LEVEL_INFO);
+    sprintf(ruta_config, "/home/utnso/tp-2025-2c-NootNoot/storage/%s.config", path_config);
+    config = config_create(ruta_config);
+
+    char *puerto = config_get_string_value(config, "PUERTO_ESCUCHA");
+
+    int server_fd = iniciar_servidor(puerto);
+    log_info(logger, "Servidor listo para recibir al cliente");
+
+    consulta_fresh();
+
+    iniciar_conexiones_worker(server_fd);
+    limpiar_recursos();
+    return EXIT_SUCCESS;
+}
+
+// ... (el resto de tus funciones se mantienen igual, solo asegúrate de que no haya otra limpiar_recursos)
+/*
 int main(int argc, char *argv[])
 {
     char ruta_config[70];
@@ -31,10 +114,10 @@ int main(int argc, char *argv[])
     consulta_fresh();
 
     iniciar_conexiones_worker(server_fd);
-
+    limpiar_recursos();
     return EXIT_SUCCESS;
 }
-
+*/
 void inicializar_fs_fresh(const char *punto_montaje)
 {
     char *ruta_superblock = string_from_format("%s/superblock.config", punto_montaje);
@@ -260,13 +343,15 @@ t_workerStorage *paquete_deserializar_s(t_buffer *buffer)
     return worker;
 }
 
+
+//FUNCION ATENDER WORKER STORAGE VERSION LIMPIA
+
 void *atender_worker_storage(void *args)
 {
     t_workerStorage *worker = (t_workerStorage *)args;
     int socket = worker->socket_cliente;
     int query_id = worker->query_id;
 
-    // falta tener la cantidad de workers en este log
     log_info(logger, "##Se conecta el Worker %s", worker->id_worker);
 
     int respuesta = 0;
@@ -276,153 +361,170 @@ void *atender_worker_storage(void *args)
         t_paquete *paquete = recibir_paquete(socket);
         if (paquete == NULL)
         {
-            // falta tener la cantidad de workers en este log
             log_info(logger, "##Se desconecta el Worker %s", worker->id_worker);
             break;
+        }
+
+        // VERIFICACIÓN CRÍTICA: buffer y stream no pueden ser NULL
+        if (paquete->buffer == NULL || paquete->buffer->stream == NULL) {
+            log_error(logger, "##%d - Paquete inválido recibido", query_id);
+            eliminar_paquete(paquete);
+            continue;
         }
 
         int retardo_op = config_get_int_value(config, "RETARDO_OPERACION");
         usleep(1000*retardo_op);
 
+        void* stream = paquete->buffer->stream;
+        char* file = NULL;
+        char* tag = NULL;
+
         switch (paquete->codigo_operacion)
         {
         case OP_CREATE:
-            void *stream = paquete->buffer->stream;
-            int len_file;
-            memcpy(&len_file, stream, sizeof(int));
-            stream += sizeof(int);
-
-            char *file = malloc(len_file);
-            memcpy(file, stream, len_file);
-            stream += len_file;
-
-            int len_tag;
-            memcpy(&len_tag, stream, sizeof(int));
-            stream += sizeof(int);
-
-            char *tag = malloc(len_tag);
-            memcpy(tag, stream, len_tag);
-
+            file = (char*)stream;
+            stream += (strlen(file) + 1);
+            tag = (char*)stream;
+            
             respuesta = op_crear_file_tag(file, tag, query_id);
-
             send(socket, &respuesta, sizeof(int), 0);
-
             log_info(logger, "##%d- File Creado %s", query_id, file);
-
-            free(file);
-            free(tag);
             break;
+
         case OP_TRUNCATE:
-            //void* stream = paquete->buffer->stream;
-            stream = paquete->buffer->stream;
-            //int len_file;
-            memcpy(&len_file, stream, sizeof(int));
-            stream += sizeof(int);
-
-            //char* file = malloc(len_file);
-            file = malloc(len_file + 1);
-            memcpy(file, stream, len_file);
-            file[len_file] = '\0';
-            stream += len_file;
-
-            //int len_tag;
-            memcpy(&len_tag, stream, sizeof(int));
-            stream += sizeof(int);
-
-            //char* tag = malloc(len_tag);
-            tag = malloc(len_tag +1);
-            memcpy(tag, stream, len_tag);
-            tag[len_tag] = '\0';
-            stream += len_tag;
-
+            file = (char*)stream;
+            stream += (strlen(file) + 1);
+            tag = (char*)stream;
+            stream += (strlen(tag) + 1);
+            
             uint32_t nuevo_tamanio;
             memcpy(&nuevo_tamanio, stream, sizeof(uint32_t));
-
+            
             respuesta = op_truncar_file_tag(file, tag, nuevo_tamanio, query_id);
-
             send(socket, &respuesta, sizeof(int), 0);
-
-            free(file);
-            free(tag);
             log_info(logger, "##%d- File Truncado", query_id);
             break;
+
         case OP_STORAGE_WRITE:
-            log_info(logger, "##%d- Bloque Lógico Escrito (No implementado)", query_id);
-            // mock inicial de respuesta
-            send(socket, &respuesta, sizeof(int), 0);
-            break;
+            {
+                log_info(logger,"##%d- Bloque Lógico Escrito", query_id);
+                
+                file = (char*)stream;
+                stream += (strlen(file) + 1);
+                tag = (char*)stream;
+                stream += (strlen(tag) + 1);
+                
+                uint32_t bloque_logico;
+                memcpy(&bloque_logico, stream, sizeof(uint32_t));
+                stream += sizeof(uint32_t);
+
+                void* contenido = malloc(block_size_global);
+                if (contenido == NULL) {
+                    log_error(logger, "##%d - WRITE: No se pudo allocar memoria", query_id);
+                    respuesta = -1;
+                } else {
+                    memcpy(contenido, stream, block_size_global);
+                    respuesta = op_escribir_bloque(file, tag, bloque_logico, contenido, query_id);
+                    free(contenido);
+                }
+                
+                send(socket, &respuesta, sizeof(int), 0);
+                break;
+            }
+
         case OP_STORAGE_READ:
-            log_info(logger, "##%d- Bloque Lógico Leído (No implementado)", query_id);
-            // mock inicial de respuesta
-            send(socket, &respuesta, sizeof(int), 0);
-            break;
-        case OP_STORAGE_TAG:
-            log_info(logger, "##%d- Tag Creado (No implementado)", query_id);
-            // mock inicial de respuesta
-            send(socket, &respuesta, sizeof(int), 0);
-            break;
+            {
+                log_info(logger, "##%d- Bloque Lógico Leído", query_id);
+
+                file = (char*)stream;
+                stream += (strlen(file) + 1);
+                tag = (char*)stream;
+                stream += (strlen(tag) + 1);
+                
+                uint32_t bloque_logico;
+                memcpy(&bloque_logico, stream, sizeof(uint32_t));
+                stream += sizeof(uint32_t);
+
+                void* contenido = op_leer_bloque(file, tag, bloque_logico, query_id);
+                
+                if(contenido) {
+                    t_paquete* paquete_respuesta = crear_paquete(OP_STORAGE_READ);
+                    agregar_a_paquete(paquete_respuesta, contenido, block_size_global);
+                    enviar_paquete(paquete_respuesta, socket);
+                    destruir_paquete(paquete_respuesta);
+                    free(contenido);
+                    respuesta = 0;
+                } else {
+                    respuesta = -1;
+                    send(socket, &respuesta, sizeof(int), 0);
+                }
+                break;
+            }
+
         case OP_STORAGE_COMMIT:
-            log_info(logger, "##%d- Commit de File:Tag (No implementado)", query_id);
-            // mock inicial de respuesta
-            send(socket, &respuesta, sizeof(int), 0);
-            break;
+            {
+                log_info(logger, "##%d- Commit de File:Tag", query_id);
+                
+                file = (char*)stream;
+                stream += (strlen(file) + 1);
+                tag = (char*)stream;
+                
+                respuesta = op_commit_file_tag(file, tag, query_id);
+                send(socket, &respuesta, sizeof(int), 0);
+                break;
+            }
+
         case OP_STORAGE_DELETE:
-            stream = paquete->buffer->stream;
-            //memcpy(&len_file, stream, sizeof(int));
-            //stream += sizeof(int);
-
             file = (char*)stream;
-            len_file = strlen(file);
-
-            stream += (len_file +1);
-
-            //file = malloc(len_file + 1);
-            //memcpy(file, stream, len_file);
-            //file[len_file] = '\0';
-            //stream += len_file;
-
-            //memcpy(&len_tag, stream, sizeof(int));
-            //stream += sizeof(int);
-
+            stream += (strlen(file) + 1);
             tag = (char*)stream;
-            len_tag = strlen(tag);
-            stream += (len_tag +1 );
-            //tag = malloc(len_tag +1);
-            //memcpy(tag, stream, len_tag);
-            //tag[len_tag] = '\0';
             
-            //int respuesta = op_eliminar_tag(file, tag, query_id);
             respuesta = op_eliminar_tag(file, tag, query_id);
-
             send(socket, &respuesta, sizeof(int), 0);
-
-            free(file);
-            //free(tag);
-
-            //log_info(logger, "##%d- Tag Eliminado (No implementado)", query_id);
-            // mock inicial de respuesta
-            //send(socket, &respuesta, sizeof(int), 0);
             break;
+
+        case OP_STORAGE_TAG:
+            {
+                log_info(logger, "##%d- Operación TAG recibida", query_id);
+                
+                void* stream = paquete->buffer->stream;
+
+                // Deserializar parámetros
+                char* file_origen = (char*)stream;
+                stream += (strlen(file_origen) + 1);
+
+                char* tag_origen = (char*)stream;
+                stream += (strlen(tag_origen) + 1);
+
+                char* file_destino = (char*)stream;
+                stream += (strlen(file_destino) + 1);
+
+                char* tag_destino = (char*)stream;
+                
+                respuesta = op_crear_tag(file_origen, tag_origen, file_destino, tag_destino, query_id);
+                send(socket, &respuesta, sizeof(int), 0);
+                
+                // Los strings NO se liberan aquí - son parte del stream del paquete
+                break;
+            }
         default:
-            log_warning(logger, "##%d- Operación Desconocida: %d: ", query_id, paquete->codigo_operacion);
-            // mock inicial de respuesta
+            log_warning(logger, "##%d- Operación Desconocida: %d", query_id, paquete->codigo_operacion);
             send(socket, &respuesta, sizeof(int), 0);
             break;
         }
 
-        //eliminar_paquete(paquete);
+        eliminar_paquete(paquete);
     }
 
-    free(worker->id_worker);
+    // Liberar recursos del worker
+    if (worker->id_worker) free(worker->id_worker);
+    if (worker->modulo) free(worker->modulo);
     free(worker);
+    
     return NULL;
-
-    // atender_worker_individual(worker);
-    // int retardo_op = config_get_int_value(config, "RETARDO_OPERACION");
-    // usleep(retardo_op * 1000); // ms -> us
-
-    // return NULL;
 }
+
+
 /*
 void atender_worker_individual(t_worker worker_r)
 {
@@ -464,6 +566,7 @@ void consulta_fresh()
     switch (evaluar_valor(fresh_start))
     {
     case 1:
+    ////
     {
         log_info(logger, "FRESH_START=TRUE, inicializando filesystem desde cero");
         borrar_contenido_directorio(punto_montaje);
@@ -471,6 +574,25 @@ void consulta_fresh()
         // --- Crear estructura base ---
         mkdir(string_from_format("%s/files", punto_montaje), 0755);
         mkdir(string_from_format("%s/physical_blocks", punto_montaje), 0755);
+
+        // --- CREAR SUPERBLOCK.CONFIG SI NO EXISTE ---
+        char *ruta_superblock = string_from_format("%s/superblock.config", punto_montaje);
+        FILE *f_superblock = fopen(ruta_superblock, "r");
+        if (!f_superblock) {
+            // No existe, crearlo con valores por defecto
+            f_superblock = fopen(ruta_superblock, "w");
+            if (f_superblock) {
+                fprintf(f_superblock, "FS_SIZE=4096\nBLOCK_SIZE=128\n");
+                fclose(f_superblock);
+                log_info(logger, "Creado superblock.config con valores por defecto");
+            } else {
+                log_error(logger, "No se pudo crear superblock.config");
+                free(ruta_superblock);
+                return;
+            }
+        } else {
+            fclose(f_superblock);
+        }
 
         // --- Crear blocks_hash_index.config (vacío) ---
         char *ruta_hash = string_from_format("%s/blocks_hash_index.config", punto_montaje);
@@ -482,14 +604,19 @@ void consulta_fresh()
         // --- Inicializar índice en memoria (vacío) ---
         blocks_hash_index = dictionary_create();
 
-        // --- Leer superblock ---
-        char *ruta_superblock = string_from_format("%s/superblock.config", punto_montaje);
+        // --- Leer superblock --- (USA LA MISMA ruta_superblock, NO LA DECLARES DE NUEVO)
+        // ELIMINA ESTA LÍNEA: char *ruta_superblock = string_from_format("%s/superblock.config", punto_montaje);
         t_config *superblock = config_create(ruta_superblock);
+        if (!superblock) {
+            log_error(logger, "No se pudo cargar superblock.config incluso después de crearlo");
+            free(ruta_superblock);
+            return;
+        }
         int fs_size = config_get_int_value(superblock, "FS_SIZE");
         int block_size = config_get_int_value(superblock, "BLOCK_SIZE");
         int total_blocks = fs_size / block_size;
         config_destroy(superblock);
-        free(ruta_superblock);
+        free(ruta_superblock);  // Liberar la variable que declaraste al principio
 
         // --- Inicializar submódulos existentes ---
         t_bitmap *bm = bitmap_crear(punto_montaje, total_blocks);
@@ -506,7 +633,7 @@ void consulta_fresh()
             bitmap_global = bm;
             //-------------------------------------------//
 
-        bitmap_destruir(bm);
+        //bitmap_destruir(bm);<--modificado recien para no destruir el bitmap global
 
         if (physical_blocks_crear_todos(punto_montaje, fs_size, block_size) != 0)
         {
@@ -547,10 +674,28 @@ void consulta_fresh()
     }
     case 2:
         log_info(logger, "FRESH_START=FALSE, manteniendo filesystem existente");
-
+        blocks_hash_index = cargar_blocks_hash_index(punto_montaje);
         // Cargar índice desde archivo
         // blocks_hash_index = cargar_blocks_hash_index(punto_montaje);
+        // También cargar el bitmap desde archivo existente
 
+        // VERIFICACIÓN DE SEGURIDAD
+        if (blocks_hash_index == NULL) {
+            log_error(logger, "ERROR: cargar_blocks_hash_index retornó NULL - inicializando diccionario vacío");
+            blocks_hash_index = dictionary_create();
+        }
+
+        // Cargar el bitmap desde archivo existente
+        char* ruta_superblock = string_from_format("%s/superblock.config", punto_montaje);
+
+        t_config* superblock = config_create(ruta_superblock);
+        int fs_size = config_get_int_value(superblock, "FS_SIZE");
+        int block_size = config_get_int_value(superblock, "BLOCK_SIZE");
+        int total_blocks = fs_size / block_size;
+        config_destroy(superblock);
+        free(ruta_superblock);
+
+        bitmap_global = bitmap_crear(punto_montaje, total_blocks);
         break;
     default:
         log_warning(logger, "FRESH_START inválido. Use TRUE o FALSE.");
@@ -660,7 +805,389 @@ void iterator(char* value) {
 
 //-------
 
-void bitmap_destruir(t_bitmap *bm)
+
+
+
+//ATENDER WORKER STORAGE VERSION USADA:
+/*
+void *atender_worker_storage(void *args)
 {
-    return;
+    t_workerStorage *worker = (t_workerStorage *)args;
+    int socket = worker->socket_cliente;
+    int query_id = worker->query_id;
+
+    // falta tener la cantidad de workers en este log
+    log_info(logger, "##Se conecta el Worker %s", worker->id_worker);
+
+    int respuesta = 0;
+
+    while (1)
+    {
+        t_paquete *paquete = recibir_paquete(socket);
+        if (paquete == NULL)
+        {
+            // falta tener la cantidad de workers en este log
+            log_info(logger, "##Se desconecta el Worker %s", worker->id_worker);
+            break;
+        }
+
+        // VERIFICACIÓN CRÍTICA: buffer y stream no pueden ser NULL
+        if (paquete->buffer == NULL || paquete->buffer->stream == NULL) {
+            log_error(logger, "##%d - Paquete inválido recibido", query_id);
+            eliminar_paquete(paquete);
+            continue;
+        }
+
+        int retardo_op = config_get_int_value(config, "RETARDO_OPERACION");
+        usleep(1000*retardo_op);
+
+        switch (paquete->codigo_operacion)
+        {
+        case OP_CREATE:
+
+       
+            void* stream = paquete->buffer->stream;
+
+            char* file = (char*)stream;
+            int len_file = strlen(file);
+
+            stream += (len_file +1);
+
+            char* tag = (char*)stream;
+            int len_tag = strlen(tag);
+            stream += (len_tag +1 );
+        
+            SERIALIZACION VIEJA
+            void *stream = paquete->buffer->stream;
+            int len_file;
+            memcpy(&len_file, stream, sizeof(int));
+            stream += sizeof(int);
+
+            char *file = malloc(len_file);
+            memcpy(file, stream, len_file);
+            stream += len_file;
+
+            int len_tag;
+            memcpy(&len_tag, stream, sizeof(int));
+            stream += sizeof(int);
+
+            char *tag = malloc(len_tag);
+            memcpy(tag, stream, len_tag);
+            
+            respuesta = op_crear_file_tag(file, tag, query_id);
+
+            send(socket, &respuesta, sizeof(int), 0);
+
+            log_info(logger, "##%d- File Creado %s", query_id, file);
+
+            free(file);
+            //free(tag);
+            break;
+        case OP_TRUNCATE:
+        
+            stream = paquete->buffer->stream;
+
+            file = (char*)stream;
+            len_file = strlen(file);
+
+            stream += (len_file +1);
+
+            tag = (char*)stream;
+            len_tag = strlen(tag);
+            stream += (len_tag +1 );
+        
+        
+            //void* stream = paquete->buffer->stream;
+            stream = paquete->buffer->stream;
+            //int len_file;
+            memcpy(&len_file, stream, sizeof(int));
+            stream += sizeof(int);
+
+            //char* file = malloc(len_file);
+            file = malloc(len_file + 1);
+            memcpy(file, stream, len_file);
+            file[len_file] = '\0';
+            stream += len_file;
+
+            //int len_tag;
+            memcpy(&len_tag, stream, sizeof(int));
+            stream += sizeof(int);
+
+            //char* tag = malloc(len_tag);
+            tag = malloc(len_tag +1);
+            memcpy(tag, stream, len_tag);
+            tag[len_tag] = '\0';
+            stream += len_tag;
+            
+            uint32_t nuevo_tamanio;
+            memcpy(&nuevo_tamanio, stream, sizeof(uint32_t));
+
+            respuesta = op_truncar_file_tag(file, tag, nuevo_tamanio, query_id);
+
+            send(socket, &respuesta, sizeof(int), 0);
+
+            free(file);
+            //free(tag);
+            log_info(logger, "##%d- File Truncado", query_id);
+            break;
+        case OP_STORAGE_WRITE:
+        {
+            log_info(logger,"##%d- Bloque Lógico Escrito", query_id);
+            
+            stream = paquete->buffer->stream;
+
+            // Deserializar file
+            file = (char*)stream;
+            len_file = strlen(file);
+            stream += (len_file + 1);
+
+            // Deserializar tag
+            tag = (char*)stream;
+            len_tag = strlen(tag);
+            stream += (len_tag + 1);
+            
+            // Deserializar bloque_logico
+            uint32_t bloque_logico;
+            memcpy(&bloque_logico, stream, sizeof(uint32_t));
+            stream += sizeof(uint32_t);
+
+            // Deserializar contenido
+            void* contenido = malloc(block_size_global);
+            if (contenido == NULL) {
+                log_error(logger, "##%d - WRITE: No se pudo allocar memoria para contenido", query_id);
+                respuesta = -1;
+            } else {
+                memcpy(contenido, stream, block_size_global);
+                respuesta = op_escribir_bloque(file, tag, bloque_logico, contenido, query_id);
+                free(contenido);
+            }
+            
+            send(socket, &respuesta, sizeof(int), 0);
+            free(file);
+            break;
+        }
+        case OP_STORAGE_WRITE:
+            {
+                log_info(logger,"##%d- Bloque Lógico Escrito", query_id);
+                
+                    stream = paquete->buffer->stream;
+
+                    file = (char*)stream;
+                    len_file = strlen(file);
+
+                    stream += (len_file +1);
+
+                    tag = (char*)stream;
+                    len_tag = strlen(tag);
+                    stream += (len_tag +1 );
+                    
+                    uint32_t bloque_logico;
+                    memcpy(&bloque_logico, stream, sizeof(uint32_t));
+                    stream += (len_tag +1 );
+
+                    void* contenido = malloc(block_size_global);
+                    memcpy(contenido, stream, block_size_global);
+                    //memcpy(&contenido, stream, sizeof(&contenido));
+                
+
+                // t_buffer* buffer = buffer_create(paquete->buffer->size);
+                // buffer->stream = malloc(paquete->buffer->size);
+                // memcpy(buffer->stream, paquete->buffer->stream, paquete->buffer->size);
+                
+                // // CAMBIAR: usar uint32_t en lugar de int
+                // uint32_t len_file = buffer_read_uint32(buffer);  // Cambiar int por uint32_t
+                // char* file = buffer_read_string(buffer, &len_file);
+                
+                // uint32_t len_tag = buffer_read_uint32(buffer);   // Cambiar int por uint32_t
+                // char* tag = buffer_read_string(buffer, &len_tag);
+                
+                // uint32_t bloque_logico = buffer_read_uint32(buffer);
+                
+                // void* contenido = malloc(block_size_global);
+                // memcpy(contenido, buffer->stream + buffer->offset, block_size_global);
+                
+                respuesta = op_escribir_bloque(file, tag, bloque_logico, contenido, query_id);
+                
+                send(socket, &respuesta, sizeof(int), 0);
+                
+                free(file);
+                //free(tag);
+                free(contenido);
+                //buffer_destroy(buffer);
+                break;
+            }
+        case OP_STORAGE_READ:
+        {
+            log_info(logger, "##%d- Bloque Lógico Leído", query_id);
+
+            stream = paquete->buffer->stream;
+
+            // Deserializar file
+            file = (char*)stream;
+            len_file = strlen(file);
+            stream += (len_file + 1);
+
+            // Deserializar tag
+            tag = (char*)stream;
+            len_tag = strlen(tag);
+            stream += (len_tag + 1);
+            
+            // Deserializar bloque_logico
+            uint32_t bloque_logico;
+            memcpy(&bloque_logico, stream, sizeof(uint32_t));
+            stream += sizeof(uint32_t);
+
+            void* contenido = op_leer_bloque(file, tag, bloque_logico, query_id);
+            
+            if(contenido) {
+                // Enviar contenido leído
+                t_paquete* paquete_respuesta = crear_paquete(OP_STORAGE_READ);
+                agregar_a_paquete(paquete_respuesta, contenido, block_size_global);
+                enviar_paquete(paquete_respuesta, socket);
+                destruir_paquete(paquete_respuesta);
+                free(contenido);
+            } else {
+                respuesta = -1;
+                send(socket, &respuesta, sizeof(int), 0);
+            }
+            
+            free(file);
+            break;
+        }
+        case OP_STORAGE_READ:
+            {
+                log_info(logger, "##%d- Bloque Lógico Leído", query_id);
+
+                                
+                    stream = paquete->buffer->stream;
+
+                    file = (char*)stream;
+                    len_file = strlen(file);
+
+                    stream += (len_file +1);
+
+                    tag = (char*)stream;
+                    len_tag = strlen(tag);
+                    stream += (len_tag +1 );
+                    
+                    uint32_t bloque_logico;
+                    memcpy(&bloque_logico, stream, sizeof(uint32_t));
+                    stream += (len_tag +1 );
+
+                    //void* contenido = malloc(block_size_global);
+                    //memcpy(&contenido, stream, sizeof(&contenido));
+                
+
+                // t_buffer* buffer = buffer_create(paquete->buffer->size);
+                // buffer->stream = malloc(paquete->buffer->size);
+                // memcpy(buffer->stream, paquete->buffer->stream, paquete->buffer->size);
+                
+                // // CAMBIAR: usar uint32_t en lugar de int
+                // uint32_t len_file = buffer_read_uint32(buffer);  // Cambiar int por uint32_t
+                // char* file = buffer_read_string(buffer, &len_file);
+                
+                // uint32_t len_tag = buffer_read_uint32(buffer);   // Cambiar int por uint32_t
+                // char* tag = buffer_read_string(buffer, &len_tag);
+                
+                // uint32_t bloque_logico = buffer_read_uint32(buffer);
+                
+                 void* contenido = op_leer_bloque(file, tag, bloque_logico, query_id);
+                
+                if(contenido) {
+                    // Enviar contenido leído
+                    t_paquete* paquete_respuesta = crear_paquete(OP_STORAGE_READ);
+                    agregar_a_paquete(paquete_respuesta, contenido, block_size_global);
+                    enviar_paquete(paquete_respuesta, socket);
+                    destruir_paquete(paquete_respuesta);
+                    free(contenido);
+                } else {
+                    send(socket, &respuesta, sizeof(int), 0);
+                }
+                
+                free(file);
+                //free(tag);
+                //buffer_destroy(buffer);
+                break;
+            }
+        case OP_STORAGE_TAG:
+            log_info(logger, "##%d- Tag Creado (No implementado)", query_id);
+            // mock inicial de respuesta
+            send(socket, &respuesta, sizeof(int), 0);
+            break;
+        case OP_STORAGE_COMMIT:
+            {
+                log_info(logger, "##%d- Commit de File:Tag", query_id);
+                t_buffer* buffer = buffer_create(paquete->buffer->size);
+                buffer->stream = malloc(paquete->buffer->size);
+                memcpy(buffer->stream, paquete->buffer->stream, paquete->buffer->size);
+                
+                // CAMBIAR: usar uint32_t en lugar de int
+                uint32_t len_file = buffer_read_uint32(buffer);  // Cambiar int por uint32_t
+                char* file = buffer_read_string(buffer, &len_file);
+                
+                uint32_t len_tag = buffer_read_uint32(buffer);   // Cambiar int por uint32_t
+                char* tag = buffer_read_string(buffer, &len_tag);
+                
+                respuesta = op_commit_file_tag(file, tag, query_id);
+                
+                send(socket, &respuesta, sizeof(int), 0);
+                
+                free(file);
+                //free(tag);
+                buffer_destroy(buffer);
+                break;
+            }
+        case OP_STORAGE_DELETE:
+            stream = paquete->buffer->stream;
+
+            file = (char*)stream;
+            len_file = strlen(file);
+
+            stream += (len_file +1);
+
+            tag = (char*)stream;
+            len_tag = strlen(tag);
+            
+            stream += (len_tag +1 );
+
+            respuesta = op_eliminar_tag(file, tag, query_id);
+
+            send(socket, &respuesta, sizeof(int), 0);
+
+            free(file);
+            //free(tag);
+
+            //log_info(logger, "##%d- Tag Eliminado (No implementado)", query_id);
+            // mock inicial de respuesta
+            //send(socket, &respuesta, sizeof(int), 0);
+            break;
+        
+        default:
+            log_warning(logger, "##%d- Operación Desconocida: %d: ", query_id, paquete->codigo_operacion);
+            // mock inicial de respuesta
+            send(socket, &respuesta, sizeof(int), 0);
+            break;
+        }
+
+        //eliminar_paquete(paquete);
+    }
+    
+    //free(worker->id_worker);
+    //free(worker);
+    //return NULL;
+    
+
+    // Liberar recursos del worker
+    if (worker->id_worker) free(worker->id_worker);
+    if (worker->modulo) free(worker->modulo);
+    free(worker);
+    
+    return NULL;
+
+    // atender_worker_individual(worker);
+    // int retardo_op = config_get_int_value(config, "RETARDO_OPERACION");
+    // usleep(retardo_op * 1000); // ms -> us
+
+    // return NULL;
 }
+*/

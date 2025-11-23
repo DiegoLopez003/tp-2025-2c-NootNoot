@@ -47,7 +47,7 @@ typedef enum{
 
 
 
-void *ciclo_planificador_corto_plazo();
+void *ciclo_planificador_corto_plazo(void *arg);
 void iniciar_planificador_corto_plazo();
 void algoritmo_fifo();
 void algoritmo_prioridades();
