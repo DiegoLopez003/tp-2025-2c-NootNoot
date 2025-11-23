@@ -181,25 +181,28 @@ int worker_query_execute_instruction(t_worker* worker, t_instruccion* instr) {
             free(out);
             break;
         }
-        case INSTR_TAG: {
-            log_info(worker->logger,
-                "EXEC TAG (PC=%d) - %s:%s -> %s:%s",
-                instr->pc, instr->file, instr->tag, instr->file_destino, instr->tag_destino);
+        case INSTR_TAG:
+            log_info(worker->logger, "EXEC TAG (PC=%d) - %s:%s -> %s:%s",
+                    instr->pc,
+                    instr->file, instr->tag,
+                    instr->file_destino, instr->tag_destino);
 
-            int res = storage_send_tag(worker->fd_storage,
-                                    instr->file, instr->tag,
-                                    instr->file_destino, instr->tag_destino);
+            int r = storage_send_tag(
+                worker->fd_storage,
+                instr->file, instr->tag,
+                instr->file_destino, instr->tag_destino
+            );
 
-            if (res == 0)
-                log_info(worker->logger,
-                    "## <QUERY_ID> - TAG creado: %s:%s -> %s:%s",
-                    instr->file, instr->tag, instr->file_destino, instr->tag_destino);
+            if (r == 0)
+                log_info(worker->logger, "## <QUERY_ID> - TAG creado %s:%s -> %s:%s",
+                        instr->file, instr->tag,
+                        instr->file_destino, instr->tag_destino);
             else
-                log_error(worker->logger,
-                    "TAG fallido: %s:%s -> %s:%s",
-                    instr->file, instr->tag, instr->file_destino, instr->tag_destino);
+                log_error(worker->logger, "## <QUERY_ID> - ERROR TAG %s:%s -> %s:%s",
+                        instr->file, instr->tag,
+                        instr->file_destino, instr->tag_destino);
+
             break;
-        }
 
         case INSTR_COMMIT: {
             log_info(worker->logger,
