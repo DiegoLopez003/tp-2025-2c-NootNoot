@@ -13,7 +13,7 @@
 //#include <deserializar_storage.h>
 #include "operaciones.h"
 #include "bitmap.h"
-
+#include <limits.h>  // Para PATH_MAX
 // main_storage_d.h
 //#include "blocks_hash_index.h" // <-- añadir esta línea
 

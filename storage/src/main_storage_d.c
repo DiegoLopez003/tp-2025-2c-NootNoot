@@ -65,30 +65,59 @@ void limpiar_recursos() {
 
 int main(int argc, char *argv[])
 {   
-    // todo esto para evitar el race condition
     // INICIALIZACIÓN GLOBAL ANTES DE CUALQUIER OPERACIÓN
     blocks_hash_index = dictionary_create();
     punto_montaje_global = NULL;
     bitmap_global = NULL;
     block_size_global = 0;
-    config=NULL;
-    logger=NULL;
-    ///////
+    config = NULL;
+    logger = NULL;
+    config_superblock = NULL;
 
+    // Validar argumentos
+    if (argc < 2) {
+        printf("Uso: %s <archivo_config>\n", argv[0]);
+        return EXIT_FAILURE;
+    }
+
+    // Crear logger
+    logger = log_create("logger_storage.log", "Storage", 1, LOG_LEVEL_INFO);
+    if (!logger) {
+        printf("Error creando logger\n");
+        return EXIT_FAILURE;
+    }
+
+    // Cargar configuración - SOLO UNA DECLARACIÓN
+    char ruta_config[PATH_MAX];  // Cambié 70 por PATH_MAX
+    char *path_config = argv[1];
+    
+    sprintf(ruta_config, "/home/utnso/tp-2025-2c-NootNoot/storage/%s.config", path_config);
+    
+    config = config_create(ruta_config);
+    if (!config) {
+        log_error(logger, "No se pudo cargar archivo de configuracion: %s", ruta_config);
+        log_destroy(logger);
+        return EXIT_FAILURE;
+    }
+
+    // Inicializar estructuras críticas
     inicializar_estructuras_criticas();
 
-    char ruta_config[70];
-    char *path_config = argv[1];
-
-    
-    logger = log_create("logger_storage.log", "Storage", 1, LOG_LEVEL_INFO);
-    sprintf(ruta_config, "/home/utnso/tp-2025-2c-NootNoot/storage/%s.config", path_config);
-    config = config_create(ruta_config);
-
     char *puerto = config_get_string_value(config, "PUERTO_ESCUCHA");
+    if (!puerto) {
+        log_error(logger, "No se encontró PUERTO_ESCUCHA en la configuracion");
+        limpiar_recursos();
+        return EXIT_FAILURE;
+    }
 
     int server_fd = iniciar_servidor(puerto);
-    log_info(logger, "Servidor listo para recibir al cliente");
+    if (server_fd == -1) {
+        log_error(logger, "No se pudo iniciar el servidor en el puerto %s", puerto);
+        limpiar_recursos();
+        return EXIT_FAILURE;
+    }
+
+    log_info(logger, "Servidor listo para recibir al cliente en el puerto %s", puerto);
 
     consulta_fresh();
 
@@ -599,8 +628,15 @@ void atender_worker_individual(t_worker worker_r)
 void consulta_fresh()
 {
     char *punto_montaje = config_get_string_value(config, "PUNTO_MONTAJE");
+    if (!punto_montaje) {
+        log_error(logger, "PUNTO_MONTAJE no encontrado en config");
+        return;
+    }
     punto_montaje_global = strdup(punto_montaje); // guardamos para uso global
-
+    if (!punto_montaje_global) {
+        log_error(logger, "No se pudo duplicar string PUNTO_MONTAJE");
+        return;
+    }
     inicializar_estructuras_criticas();
 
     char *fresh_start = config_get_string_value(config, "FRESH_START");
@@ -731,13 +767,23 @@ void consulta_fresh()
         char* ruta_superblock = string_from_format("%s/superblock.config", punto_montaje);
 
         t_config* superblock = config_create(ruta_superblock);
+        if (!superblock) {
+        log_error(logger, "No se pudo cargar superblock.config");
+        free(ruta_superblock);
+        break;
+        }
+        
         int fs_size = config_get_int_value(superblock, "FS_SIZE");
         int block_size = config_get_int_value(superblock, "BLOCK_SIZE");
+        block_size_global = block_size; 
         int total_blocks = fs_size / block_size;
         config_destroy(superblock);
         free(ruta_superblock);
 
         bitmap_global = bitmap_crear(punto_montaje, total_blocks);
+        if (!bitmap_global) {
+        log_error(logger, "No se pudo crear bitmap desde archivo existente");
+        }
         break;
     default:
         log_warning(logger, "FRESH_START inválido. Use TRUE o FALSE.");
@@ -1254,13 +1300,16 @@ void inicializar_estructuras_criticas() {
         log_info(logger, "Inicializado blocks_hash_index en memoria");
     }
     
-    // Verificar que bitmap_global esté inicializado
-    if (bitmap_global == NULL) {
-        log_warning(logger, "bitmap_global no está inicializado");
+    // Verificar que las variables críticas estén inicializadas
+    if (punto_montaje_global == NULL) {
+        log_error(logger, "ERROR: punto_montaje_global es NULL");
     }
     
-    // Verificar que block_size_global tenga un valor válido
+    if (bitmap_global == NULL) {
+        log_error(logger, "ERROR: bitmap_global es NULL - esto causará segmentation fault");
+    }
+    
     if (block_size_global <= 0) {
-        log_error(logger, "block_size_global no tiene un valor válido: %d", block_size_global);
+        log_error(logger, "ERROR: block_size_global no tiene valor válido: %d", block_size_global);
     }
 }

@@ -16,6 +16,7 @@
 #include <stdlib.h>
 
 typedef struct {
+    t_bitarray* bitarray;
     char* data;          
     size_t size_bytes;   
     int total_bits;      

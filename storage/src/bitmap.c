@@ -26,40 +26,44 @@ t_bitmap* bitmap_crear(const char* punto_montaje, int total_blocks) {
     }
 
     //Inicializacion en 0 del bitmap
+    bm->bitarray = bitarray_create_with_mode(bm->data, bm->total_bits, LSB_FIRST);
+    if (!bm->bitarray) {
+        munmap(bm->data, bm->size_bytes);
+        free(bm->filepath);
+        free(bm);
+        return NULL;
+    }
     memset(bm->data, 0, bm->size_bytes);
     return bm;
 }
 
 void bitmap_ocupar(t_bitmap* bm, int bit_index) {
-    if (bit_index < 0 || bit_index >= bm->total_bits) return;
-    t_bitarray* ba = bitarray_create_with_mode(bm->data, bm->total_bits, LSB_FIRST);
-    bitarray_set_bit(ba, bit_index);
-    bitarray_destroy(ba);
+    if (!bm || !bm->bitarray || bit_index < 0 || bit_index >= bm->total_bits) return;
+    bitarray_set_bit(bm->bitarray, bit_index);
 }
 
 void bitmap_liberar(t_bitmap* bm, int bit_index) {
-    if (bit_index < 0 || bit_index >= bm->total_bits) return;
-    t_bitarray* ba = bitarray_create_with_mode(bm->data, bm->total_bits, LSB_FIRST);
-    bitarray_clean_bit(ba, bit_index);
-    bitarray_destroy(ba);
+    if (!bm || !bm->bitarray || bit_index < 0 || bit_index >= bm->total_bits) return;
+    bitarray_clean_bit(bm->bitarray, bit_index);
 }
 
 bool bitmap_esta_ocupado(t_bitmap* bm, int bit_index) {
-    if (bit_index < 0 || bit_index >= bm->total_bits) return false;
-    t_bitarray* ba = bitarray_create_with_mode(bm->data, bm->total_bits, LSB_FIRST);
-    bool ocupado = bitarray_test_bit(ba, bit_index);
-    bitarray_destroy(ba);
-    return ocupado;
+    if (!bm || !bm->bitarray || bit_index < 0 || bit_index >= bm->total_bits) return false;
+    return bitarray_test_bit(bm->bitarray, bit_index);
 }
 
 void bitmap_destruir(t_bitmap* bm) {
-    if (bm && bm->data != MAP_FAILED) {
-        munmap(bm->data, bm->size_bytes);
+    if (bm) {
+        if (bm->bitarray) {
+            bitarray_destroy(bm->bitarray);
+        }
+        if (bm->data != MAP_FAILED) {
+            munmap(bm->data, bm->size_bytes);
+        }
+        free(bm->filepath);
+        free(bm);
     }
-    free(bm->filepath);
-    free(bm);
 }
-
 int bitmap_buscar_libre(t_bitmap* bm) {
     for(int i = 0; i < bm->total_bits; i++) {
         if(!bitmap_esta_ocupado(bm, i)) {
