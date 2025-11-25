@@ -262,14 +262,20 @@ int op_truncar_file_tag(const char *file, const char *tag, uint32_t nuevo_tam, i
 
         for (int i = bloques_actuales_necesarios; i < bloques_nuevos_necesarios; i++) {
             // RESERVAR BLOQUE LIBRE - NO usar bloque 0
-            int nuevo_bloque = bitmap_buscar_libre(bitmap_global);
+            /*int nuevo_bloque = bitmap_buscar_libre(bitmap_global);
             if (nuevo_bloque == -1) {
                 log_error(logger, "##%d - Error: Espacio insuficiente en filesystem", query_id);
                 return -1;
             }
             
             bitmap_ocupar(bitmap_global, nuevo_bloque);
-            log_info(logger, "##%d - Bloque Físico Reservado - Número de Bloque: %d", query_id, nuevo_bloque);
+            log_info(logger, "##%d - Bloque Físico Reservado - Número de Bloque: %d", query_id, nuevo_bloque);*/
+
+            int nuevo_bloque = 0; // Siempre usar bloque 0 según enunciado
+            // NO llamar bitmap_ocupar - el bloque 0 ya está ocupado desde la inicialización
+    
+            log_info(logger, "##%d - %s:%s Asignado bloque físico 0 (COW) para bloque lógico %d", 
+                    query_id, file, tag, i);
 
             char *nombre_bloque_logico = string_from_format("%06d.dat", i);
             char *ruta_bloque_logico = string_from_format("%s/%s", ruta_logical_blocks_dir, nombre_bloque_logico);
