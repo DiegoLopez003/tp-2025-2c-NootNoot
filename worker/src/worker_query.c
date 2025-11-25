@@ -282,11 +282,11 @@ int worker_query_execute_instruction(t_worker* worker, t_instruccion* instr) {
         case INSTR_FLUSH: {
             log_info(worker->logger, "EXEC FLUSH (PC=%d) - %s:%s",
                     instr->pc, instr->file, instr->tag);
-
-            // aplicar retardo porque implica escritura en Storage
+            // Retardo simulado por enunciado
             usleep(worker->config->retardo_memoria * 1000);
 
-            int res = worker_storage_flush(worker, instr->file, instr->tag);
+            // lógica de persistencia
+            int res = worker_realizar_flush_completo(worker, instr->file, instr->tag);
 
             if (res == 0) {
                 log_info(worker->logger,
