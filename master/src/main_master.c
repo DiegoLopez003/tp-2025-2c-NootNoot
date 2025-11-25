@@ -161,7 +161,7 @@ void *atender_querys(void *query)
 	char buffer[64];
 	int respuesta_desconexion = recv(query_socket, buffer, sizeof(buffer), 0);
 
-	if (respuesta_desconexion == 0)// Si se desconecta
+	if (respuesta_desconexion <= 0)// Si se desconecta
 	{
 		t_propQuery *query_cancelada = buscar_y_remover_query(query_id); // busco la query cancelada en las lista tanto ready como exec
 		
@@ -179,11 +179,11 @@ void *atender_querys(void *query)
 
 		if (query_cancelada)
 		{
-			//t_estado_query estado_anterior = query_cancelada->estado_actual;
+			t_estado_query estado_anterior = query_cancelada->estado_actual;
 
 			enviar_a_exit(query_cancelada); 
 
-			switch (query_cancelada->estado_actual)
+			switch (estado_anterior)
 			{
 			case READY:
 				// si estaba en ready destruimos su temporizador.
@@ -272,15 +272,30 @@ void liberar_worker(int idQ)
 	if (worker_encontrada)
 	{
 		log_info(logger, "Se encontro el worker a liberar con id: %d", worker_encontrada->id_worker);
+		
+		pedido_desalojo(worker_encontrada->socket_cliente);
+		pthread_mutex_unlock(&mutex_worker);
+
+		log_info(logger, "Esperando confirmación de desalojo del Worker %d...", worker_encontrada->id_worker);
+        sem_wait(&worker_encontrada->sem_desalojo);
+
+		pthread_mutex_lock(&mutex_worker);
+
+		log_info(logger, "Worker %d confirmado detenido. Liberando recursos.", worker_encontrada->id_worker);
 
 		worker_encontrada->libre = true;
 		worker_encontrada->query_en_ejecucion = NULL;
 		contador_workers_libres++;
-		log_info(logger, "Master -> enviando pedido_desalojo al worker socket=%d (worker id=%d)", worker_encontrada->socket_cliente, worker_encontrada->id_worker);
-		pedido_desalojo(worker_encontrada->socket_cliente);
-		log_info(logger, "Master -> pedido_desalojo enviado (retorno).");
-		// NOTA: pedido_desalojo debería enviar al socket del worker para que libere recursos,
-		// pero la notificación al módulo query se debe hacer al socket de la query (si aplica).
+		//log_info(logger, "Master -> enviando pedido_desalojo al worker socket=%d (worker id=%d)", worker_encontrada->socket_cliente, worker_encontrada->id_worker);
+		//log_info(logger, "Master -> pedido_desalojo enviado (retorno).");
+
+		sem_post(&sem_hay_workers);
+        sem_post(&sem_evento_planificador);
+
+		pthread_mutex_unlock(&mutex_worker);
 	}
-	pthread_mutex_unlock(&mutex_worker);
+	else
+	{
+		pthread_mutex_unlock(&mutex_worker);
+	}
 }
