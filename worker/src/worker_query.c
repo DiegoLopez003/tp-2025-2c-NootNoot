@@ -8,6 +8,64 @@
 
 #define MIN(a,b) ((a) < (b) ? (a) : (b))
 
+int worker_realizar_flush_completo(t_worker* worker, const char* file, const char* tag) {
+    log_info(worker->logger, "Iniciando FLUSH para %s:%s...", file, tag);
+    
+    t_memoria_worker* memoria = worker->memoria;
+    int bloques_escritos = 0;
+    int errores = 0;
+
+    // Bloquear memoria para iterar de forma segura sobre los marcos
+    pthread_mutex_lock(&memoria->mutex);
+
+    for (int i = 0; i < memoria->max_frames; i++) {
+        t_pagina* frame = &memoria->frames[i];
+
+        // CRITERIO: marco ocupado, pertenecer al mismo File y Tag, y estar Modificado
+        if (frame->ocupado && frame->bit_modificado &&
+            frame->path_archivo && strcmp(frame->path_archivo, file) == 0 &&
+            frame->tag_archivo && strcmp(frame->tag_archivo, tag) == 0) {
+            
+            log_info(worker->logger, "Flush: Guardando Bloque Lógico %d (Marco %d) modificado.", frame->id_bloque, i);
+
+            // Liberamos mutex momentáneamente - I/O de red
+            // evita que el Worker se congele si el Storage tarda
+            // re-verificamos mínimamente o confiamos en que somos el único hilo ejecutando la query??
+            pthread_mutex_unlock(&memoria->mutex);
+
+            // Llamada a Storage para persistir el bloque
+            int res = worker_storage_write_block(worker, file, tag, frame->id_bloque, frame->contenido);
+
+            pthread_mutex_lock(&memoria->mutex); // Volvemos a tomar el control de la memoria
+
+            if (res == 0) {
+                // Si el Storage confirmó, limpio bit de modificado. Write-Back completo
+                frame->bit_modificado = false; 
+                bloques_escritos++;
+            } else {
+                log_error(worker->logger, "Error al escribir bloque %d en Storage.", frame->id_bloque);
+                errores++;
+            }
+        }
+    }
+    pthread_mutex_unlock(&memoria->mutex);
+
+    if (errores > 0) {
+        return -1; // Si falló al menos un bloque, el flush no es confiable
+    }
+
+    // Enviar señal de FLUSH explícito al Storage para persistir cambios en sus estructuras/disco
+    int res_storage = worker_storage_flush(worker, file, tag);
+    
+    if (res_storage == 0) {
+        log_info(worker->logger, "FLUSH finalizado con éxito. Bloques persistidos: %d", bloques_escritos);
+    } else {
+        log_error(worker->logger, "Fallo en la operación FLUSH del Storage.");
+    }
+    
+    return res_storage;
+}
+
 int worker_query_execute_instruction(t_worker* worker, t_instruccion* instr) {
     if (!worker || !instr) return -1;
 
