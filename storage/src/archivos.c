@@ -12,7 +12,7 @@ t_archivo* crear_archivo(const char* nombre, const char* tipo, const char* propi
     archivo->metadata.propietario = strdup(propietario);
     archivo->metadata.tamanio = 0;
     archivo->metadata.ubicacion = strdup(ubicacion);
-    archivo->datos = NULL; // Inicialmente vacío
+    archivo->datos = NULL;
 
     list_add(archivos_storage, archivo);
     dictionary_put(archivos_por_nombre, archivo->metadata.nombre, archivo);
