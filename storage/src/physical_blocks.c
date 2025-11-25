@@ -9,7 +9,7 @@ extern t_log* logger;
 int physical_blocks_crear_todos(const char* punto_montaje, int fs_size, int block_size) {
     // Validacion de parametros
     if (block_size <= 0 || fs_size <= 0 || fs_size % block_size != 0) {
-        log_error(logger, "Parámetros inválidos para crear bloques físicos");
+        log_error(logger, "Parametros invalidos para crear bloques físicos");
         return -1;
     }
 
@@ -31,6 +31,9 @@ int physical_blocks_crear_todos(const char* punto_montaje, int fs_size, int bloc
         FILE* f = fopen(ruta_bloque, "wb");
         if (!f) {
             log_error(logger, "No se pudo crear %s", nombre_bloque);
+            free(nombre_bloque);
+            free(ruta_bloque);
+            free(ruta_physical);
             return -1;
         }
 
@@ -47,9 +50,12 @@ int physical_blocks_crear_todos(const char* punto_montaje, int fs_size, int bloc
 
         
         fclose(f);
+        free(nombre_bloque);
+        free(ruta_bloque);
     }
 
     log_info(logger, "Creados %d bloques físicos en %s", total_blocks, ruta_physical);
     free(ruta_physical);
+    
     return 0;
-    }   
+}   

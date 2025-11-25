@@ -254,6 +254,7 @@ t_workerStorage *recibir_id_worker(int fd_cliente)
     agregar_a_paquete(paquete, &result_ok, sizeof(int));
 
     enviar_paquete(paquete, fd_cliente);
+    eliminar_paquete(paquete);
 
     // falta agregar el condicional para ver si se recibio bien el handshake.
     // send(fd_cliente, &result_ok, sizeof(int), 0);

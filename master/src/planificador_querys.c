@@ -457,20 +457,23 @@ void paquete_worker(t_worker_conectada *worker, t_paquete *paquete)
     case OP_RESULTADO_LECTURA:
         if (query_asociada)
         {
-            log_info(logger, "## Se envía un mensaje de lectura de la Query %d en el Worker %d al Query Control", query_asociada->id_query, worker->id_worker); // [cite: 164]
+            int desplazamiento = 0;
+            char* lectura_query = deserializar_string(paquete->buffer->stream, &desplazamiento);
+            uint32_t len_lectura_query = strlen(lectura_query) + 1;
 
             t_paquete *paquete_para_qc = crear_paquete(LECTURA_QUERY);
 
-            agregar_a_paquete(paquete_para_qc, paquete->buffer->stream, paquete->buffer->size);
+            agregar_a_paquete(paquete_para_qc, &len_lectura_query, sizeof(uint32_t));
+            agregar_a_paquete(paquete_para_qc, lectura_query, len_lectura_query);
 
             enviar_paquete(paquete_para_qc, query_asociada->fd_socket);
 
             eliminar_paquete(paquete_para_qc);
+            
+            log_info(logger, "## Se envía un mensaje de lectura de la Query %d en el Worker %d al Query Control", query_asociada->id_query, worker->id_worker); // [cite: 164]
         }
         break;
     case OP_QUERY_END:
-
-        log_info(logger, "## Se terminó la Query %d en el Worker %d", query_asociada->id_query, worker->id_worker);
 
         pthread_mutex_lock(&mutex_exec);
         list_remove_element(querys_exec, query_asociada);
@@ -479,8 +482,8 @@ void paquete_worker(t_worker_conectada *worker, t_paquete *paquete)
         enviar_a_exit(query_asociada);
 
         t_paquete *paquete_fin = crear_paquete(FIN_QUERY);
-        char *motivo = "EXITO";                   // O "SUCCESS"
-        uint32_t len_motivo = strlen(motivo) + 1; // +1 para el \0
+        char *motivo = "EXITO";
+        uint32_t len_motivo = strlen(motivo) + 1;
 
         agregar_a_paquete(paquete_fin, &len_motivo, sizeof(uint32_t));
         agregar_a_paquete(paquete_fin, motivo, len_motivo);
@@ -488,7 +491,7 @@ void paquete_worker(t_worker_conectada *worker, t_paquete *paquete)
         enviar_paquete(paquete_fin, query_asociada->fd_socket);
         eliminar_paquete(paquete_fin);
 
-        //close(query_asociada->fd_socket);
+        close(query_asociada->fd_socket);
 
         pthread_mutex_lock(&mutex_worker);
         worker->query_en_ejecucion = NULL;
@@ -496,6 +499,7 @@ void paquete_worker(t_worker_conectada *worker, t_paquete *paquete)
 
         contador_workers_libres++;
         pthread_mutex_unlock(&mutex_worker);
+        log_info(logger, "## Se terminó la Query %d en el Worker %d", query_asociada->id_query, worker->id_worker);
 
         sem_post(&sem_hay_workers);
         sem_post(&sem_evento_planificador);
