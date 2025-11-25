@@ -67,7 +67,7 @@ int main(int argc, char *argv[])
 {   
     // todo esto para evitar el race condition
     // INICIALIZACIÓN GLOBAL ANTES DE CUALQUIER OPERACIÓN
-    blocks_hash_index = dictionary_create();
+    blocks_hash_index = NULL;
     punto_montaje_global = NULL;
     bitmap_global = NULL;
     block_size_global = 0;
@@ -573,8 +573,12 @@ void consulta_fresh()
         borrar_contenido_directorio(punto_montaje);
 
         // --- Crear estructura base ---
-        mkdir(string_from_format("%s/files", punto_montaje), 0755);
-        mkdir(string_from_format("%s/physical_blocks", punto_montaje), 0755);
+        char* ruta_files_dir = string_from_format("%s/files", punto_montaje);
+        mkdir(ruta_files_dir, 0755);
+        free(ruta_files_dir);
+        char* ruta_pb_dir = string_from_format("%s/physical_blocks", punto_montaje);
+        mkdir(ruta_pb_dir, 0755);
+        free(ruta_pb_dir);
 
         // --- CREAR SUPERBLOCK.CONFIG SI NO EXISTE ---
         char *ruta_superblock = string_from_format("%s/superblock.config", punto_montaje);

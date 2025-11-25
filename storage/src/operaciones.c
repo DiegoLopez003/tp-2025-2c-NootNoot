@@ -329,7 +329,9 @@ int op_truncar_file_tag(const char *file, const char *tag, uint32_t nuevo_tam, i
         }
         string_append(&bloques_str_nueva, "]");
 
-        config_set_value(metadata, "TAMAÑO", string_itoa(nuevo_tam));
+        char* nuevo_tam_str = string_itoa(nuevo_tam);
+        config_set_value(metadata, "TAMAÑO", nuevo_tam_str);
+        free(nuevo_tam_str);
         config_set_value(metadata, "BLOCKS", bloques_str_nueva);
 
         if (!config_save(metadata))
@@ -342,6 +344,7 @@ int op_truncar_file_tag(const char *file, const char *tag, uint32_t nuevo_tam, i
             log_info(logger, "##%d - File Truncado %s:%s - Tamaño: %u", query_id, file, tag, nuevo_tam);
         }
         free(bloques_str_nueva);
+        list_destroy(bloques_actualizados);
     }
 
     config_destroy(metadata);
