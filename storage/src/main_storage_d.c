@@ -8,15 +8,18 @@
 pthread_mutex_t mutex_bitmap;
 pthread_mutex_t mutex_hash_index;
 
-// Variables globales CORREGIDAS
+// Variables globales CORREGIDAS - INICIALIZACIÓN GLOBAL ANTES DE CUALQUIER OPERACIÓN
 t_dictionary *blocks_hash_index = NULL;
 char *punto_montaje_global = NULL;
 t_bitmap* bitmap_global = NULL;
 int block_size_global = 0;
-
 t_config* config = NULL;
 t_log *logger = NULL;
 t_config *config_superblock = NULL;
+
+
+
+
 
 void crear_initial_file(const char *punto_montaje, int block_size);
 
@@ -34,7 +37,7 @@ int enviar_respuesta_segura(int socket, int respuesta, int query_id) {
 }
 
 // Función para inicializar estructuras críticas
-void inicializar_estructuras_criticas(){
+/*void inicializar_estructuras_criticas(){
     // Inicializar blocks_hash_index si es NULL
     if (blocks_hash_index == NULL) {
         blocks_hash_index = dictionary_create();
@@ -53,13 +56,10 @@ void inicializar_estructuras_criticas(){
     if (block_size_global <= 0) {
         log_error(logger, "ERROR: block_size_global no tiene valor válido: %d", block_size_global);
     }
-    // Inicializando mutex
-    pthread_mutex_init(&mutex_bitmap, NULL);
-    pthread_mutex_init(&mutex_hash_index, NULL);
     
-    log_info(logger, "Mutex inicializados para concurrencia");
-
-}
+    // LOS MUTEX YA SE INICIALIZARON EN MAIN - NO INICIALIZARLOS DE NUEVO AQUÍ
+    log_info(logger, "Estructuras críticas verificadas");
+}*/
 
 
 void limpiar_recursos() {
@@ -97,14 +97,14 @@ void limpiar_recursos() {
 
 int main(int argc, char *argv[])
 {   
-    // INICIALIZACIÓN GLOBAL ANTES DE CUALQUIER OPERACIÓN
+    /* INICIALIZACIÓN GLOBAL ANTES DE CUALQUIER OPERACIÓN
     blocks_hash_index = NULL;
     punto_montaje_global = NULL;
     bitmap_global = NULL;
     block_size_global = 0;
     config = NULL;
     logger = NULL;
-    config_superblock = NULL;
+    config_superblock = NULL;*/
 
     // Validar argumentos
     if (argc < 2) {
@@ -122,7 +122,6 @@ int main(int argc, char *argv[])
     // Cargar configuración - SOLO UNA DECLARACIÓN
     char ruta_config[PATH_MAX];  // Cambié 70 por PATH_MAX
     char *path_config = argv[1];
-    
     sprintf(ruta_config, "/home/utnso/tp-2025-2c-NootNoot/storage/%s.config", path_config);
     
     config = config_create(ruta_config);
@@ -132,8 +131,12 @@ int main(int argc, char *argv[])
         return EXIT_FAILURE;
     }
 
+    // Inicializar mutex primero
+    pthread_mutex_init(&mutex_bitmap, NULL);
+    pthread_mutex_init(&mutex_hash_index, NULL);
+
     // Inicializar estructuras críticas
-    inicializar_estructuras_criticas();
+    //inicializar_estructuras_criticas();
 
     char *puerto = config_get_string_value(config, "PUERTO_ESCUCHA");
     if (!puerto) {
@@ -141,6 +144,23 @@ int main(int argc, char *argv[])
         limpiar_recursos();
         return EXIT_FAILURE;
     }
+
+    consulta_fresh();
+
+    // VERIFICAR que las variables críticas se inicializaron
+    if (bitmap_global == NULL) {
+        log_error(logger, "CRÍTICO: bitmap_global no se inicializó - Saliendo");
+        limpiar_recursos();
+        return EXIT_FAILURE;
+    }
+
+    if (block_size_global <= 0) {
+        log_error(logger, "CRÍTICO: block_size_global no tiene valor válido: %d - Saliendo", block_size_global);
+        limpiar_recursos();
+        return EXIT_FAILURE;
+    }
+
+    log_info(logger, "Storage inicializado correctamente - Block Size: %d", block_size_global);
 
     int server_fd = iniciar_servidor(puerto);
     if (server_fd == -1) {
@@ -150,15 +170,13 @@ int main(int argc, char *argv[])
     }
 
     log_info(logger, "Servidor listo para recibir al cliente en el puerto %s", puerto);
-
-    consulta_fresh();
-
     iniciar_conexiones_worker(server_fd);
+
     limpiar_recursos();
     return EXIT_SUCCESS;
 }
 
-void inicializar_fs_fresh(const char *punto_montaje)
+/*void inicializar_fs_fresh(const char *punto_montaje)
 {
     char *ruta_superblock = string_from_format("%s/superblock.config", punto_montaje);
     t_config *superblock = config_create(ruta_superblock);
@@ -202,14 +220,14 @@ void inicializar_fs_fresh(const char *punto_montaje)
     crear_initial_file(punto_montaje, block_size);
 
     return;
-}
+}*/
 
 void crear_initial_file(const char *punto_montaje, int block_size)
 {
     char *ruta_file = string_from_format("%s/files/initial_file", punto_montaje);
     char *ruta_tag = string_from_format("%s/files/initial_file/BASE", punto_montaje);
     char *ruta_logical = string_from_format("%s/files/initial_file/BASE/logical_blocks", punto_montaje);
-    int errno;
+    //int errno;
 
     mkdir(ruta_file, 0755);
     mkdir(ruta_tag, 0755);
@@ -308,8 +326,8 @@ t_workerStorage *recibir_paquete_id(int socket_worker)
     int result_error = -1;
     // int result_ok = 0;
 
-    int errno;
-    errno = recv(socket_worker, &(paquete->codigo_operacion), sizeof(int), 0); // esto se volvio a descomentar -- en revision si volverlo a comentar
+    //int errno;
+     errno = recv(socket_worker, &(paquete->codigo_operacion), sizeof(int), 0); // esto se volvio a descomentar -- en revision si volverlo a comentar
 
     if (errno != 0)
     {
@@ -650,13 +668,14 @@ void consulta_fresh()
         log_error(logger, "No se pudo duplicar string PUNTO_MONTAJE");
         return;
     }
-    inicializar_estructuras_criticas();
+
+    //inicializar_estructuras_criticas();
 
     char *fresh_start = config_get_string_value(config, "FRESH_START");
 
     switch (evaluar_valor(fresh_start))
     {
-    case 1:
+    case 1:  // FRESH_START = TRUE
     ////
     {
         log_info(logger, "FRESH_START=TRUE, inicializando filesystem desde cero");
@@ -666,6 +685,7 @@ void consulta_fresh()
         char* ruta_files_dir = string_from_format("%s/files", punto_montaje);
         mkdir(ruta_files_dir, 0755);
         free(ruta_files_dir);
+
         char* ruta_pb_dir = string_from_format("%s/physical_blocks", punto_montaje);
         mkdir(ruta_pb_dir, 0755);
         free(ruta_pb_dir);
@@ -689,104 +709,75 @@ void consulta_fresh()
             fclose(f_superblock);
         }
 
+        // Leer superblock para obtener parámetros
+        t_config *superblock = config_create(ruta_superblock);
+        if (!superblock) {
+            log_error(logger, "No se pudo cargar superblock.config");
+            free(ruta_superblock);
+            return;
+        }
+
+        // --- Leer superblock --- (USA LA MISMA ruta_superblock, NO LA DECLARES DE NUEVO)
+        // ELIMINA ESTA LÍNEA: char *ruta_superblock = string_from_format("%s/superblock.config", punto_montaje);
+        /*t_config *superblock = config_create(ruta_superblock);
+        if (!superblock) {
+            log_error(logger, "No se pudo cargar superblock.config incluso después de crearlo");
+            free(ruta_superblock);
+            return;
+        }*/
+        int fs_size = config_get_int_value(superblock, "FS_SIZE");
+        int block_size = config_get_int_value(superblock, "BLOCK_SIZE");
+        block_size_global = block_size; //ASIGNAR GLOBAL
+        int total_blocks = fs_size / block_size;
+        config_destroy(superblock);
+        free(ruta_superblock);  // Liberar la variable que declaraste al principio
+
+       // Inicializar bitmap PRIMERO
+        bitmap_global = bitmap_crear(punto_montaje_global, total_blocks);
+        if (!bitmap_global) {
+            log_error(logger, "Falló la creación del bitmap");
+            return;
+        }
+        bitmap_ocupar(bitmap_global, 0); // bloque 0 ocupado
+
+        // Inicializar blocks_hash_index
+        blocks_hash_index = dictionary_create();
+
         // --- Crear blocks_hash_index.config (vacío) ---
         char *ruta_hash = string_from_format("%s/blocks_hash_index.config", punto_montaje);
         FILE *f_hash = fopen(ruta_hash, "w");
         if (f_hash)
             fclose(f_hash);
         free(ruta_hash);
-
-        // --- Inicializar índice en memoria (vacío) ---
-        blocks_hash_index = dictionary_create();
-
-        // --- Leer superblock --- (USA LA MISMA ruta_superblock, NO LA DECLARES DE NUEVO)
-        // ELIMINA ESTA LÍNEA: char *ruta_superblock = string_from_format("%s/superblock.config", punto_montaje);
-        t_config *superblock = config_create(ruta_superblock);
-        if (!superblock) {
-            log_error(logger, "No se pudo cargar superblock.config incluso después de crearlo");
-            free(ruta_superblock);
-            return;
-        }
-        int fs_size = config_get_int_value(superblock, "FS_SIZE");
-        int block_size = config_get_int_value(superblock, "BLOCK_SIZE");
-        int total_blocks = fs_size / block_size;
-        config_destroy(superblock);
-        free(ruta_superblock);  // Liberar la variable que declaraste al principio
-
-        // --- Inicializar submódulos existentes ---
-        t_bitmap *bm = bitmap_crear(punto_montaje, total_blocks);
-        if (!bm)
-        {
-            log_error(logger, "Falló la creación del bitmap");
-            return;
-        }
-        bitmap_ocupar(bm, 0); // bloque 0 ocupado por initial_file:BASE
-
             //---IMPORTANTE ESTO HAY QUE REFACTORIZARLO---//
             //hago esto solo momentaneamente para que funcione globalmente
-            block_size_global = block_size;
-            bitmap_global = bm;
+            //block_size_global = block_size;
+            //bitmap_global = bm;
             //-------------------------------------------//
 
         //bitmap_destruir(bm);<--modificado recien para no destruir el bitmap global
-
+        
+        // Crear bloques físicos
         if (physical_blocks_crear_todos(punto_montaje, fs_size, block_size) != 0)
         {
             log_error(logger, "Falló la creación de bloques físicos");
             return;
         }
 
-        // --- Crear initial_file:BASE con HARD LINK ---
-        char *ruta_file = string_from_format("%s/files/initial_file", punto_montaje);
-        char *ruta_tag = string_from_format("%s/files/initial_file/BASE", punto_montaje);
-        char *ruta_logical = string_from_format("%s/files/initial_file/BASE/logical_blocks", punto_montaje);
-        mkdir(ruta_file, 0755);
-        mkdir(ruta_tag, 0755);
-        mkdir(ruta_logical, 0755);
-        
-        // Declarar ruta_meta correctamente
-        char *ruta_meta = string_from_format("%s/files/initial_file/BASE/metadata.config", punto_montaje);
-
-        FILE *meta = fopen(ruta_meta, "w");
-        if (meta)
-        {
-            fprintf(meta, "TAMAÑO=%d\nBLOCKS=[0]\nESTADO=WORK_IN_PROGRESS\n", block_size);
-            fclose(meta);
-        }
-        free(ruta_meta);
-
-        char *ruta_hard = string_from_format("%s/files/initial_file/BASE/logical_blocks/000000.dat", punto_montaje);
-        char *ruta_bloque_fisico = string_from_format("%s/physical_blocks/block0000.dat", punto_montaje);
-        
-        if (link(ruta_bloque_fisico, ruta_hard) == -1)
-        {
-            log_error(logger, "Falló hard link para initial_file:BASE - %s", strerror(errno));
-        }
-        free(ruta_file);
-        free(ruta_tag);
-        free(ruta_logical);
-        free(ruta_hard);
-        free(ruta_bloque_fisico);
-
+        // Crear initial_file:BASE
+        crear_initial_file(punto_montaje_global, block_size);
         break;
     }
     case 2:
     {
         log_info(logger, "FRESH_START=FALSE, manteniendo filesystem existente");
-        blocks_hash_index = cargar_blocks_hash_index(punto_montaje);
+        
         // Cargar índice desde archivo
         // blocks_hash_index = cargar_blocks_hash_index(punto_montaje);
         // También cargar el bitmap desde archivo existente
 
-        // VERIFICACIÓN DE SEGURIDAD
-        if (blocks_hash_index == NULL) {
-            log_error(logger, "ERROR: No se pudo cargar blocks_hash_index -cargar_blocks_hash_index retornó NULL - inicializando diccionario vacío");
-            blocks_hash_index = dictionary_create();
-        }
-
         // Cargar el bitmap desde archivo existente
         char* ruta_superblock = string_from_format("%s/superblock.config", punto_montaje);
-
         t_config* superblock = config_create(ruta_superblock);
         if (!superblock) {
             log_error(logger, "No se pudo cargar superblock.config");
@@ -813,6 +804,14 @@ void consulta_fresh()
         if (!bitmap_global) {
             log_error(logger, "No se pudo crear bitmap desde archivo existente");
         }
+
+        // VERIFICACIÓN DE SEGURIDAD
+        blocks_hash_index = cargar_blocks_hash_index(punto_montaje);
+        if (blocks_hash_index == NULL) {
+            log_error(logger, "ERROR: No se pudo cargar blocks_hash_index -cargar_blocks_hash_index retornó NULL - inicializando diccionario vacío");
+            blocks_hash_index = dictionary_create();
+        }
+
         break;    
     }
     default:

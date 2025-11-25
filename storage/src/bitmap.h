@@ -16,6 +16,15 @@
 #include <stdlib.h>
 #include <pthread.h>
 
+#include <stdbool.h>
+
+#include <commons/log.h>  // Necesario para t_log y funciones de log
+#include <errno.h>        // Necesario para errno
+#include <string.h>       // Necesario para strerror
+
+// Declarar extern para usar el logger global
+extern t_log* logger;
+
 extern pthread_mutex_t mutex_bitmap;
 typedef struct {
     t_bitarray* bitarray;

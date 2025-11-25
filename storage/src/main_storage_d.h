@@ -20,6 +20,10 @@
 //#include "blocks_hash_index.h" // <-- añadir esta línea
 
 
+// Declarar mutex como extern
+extern pthread_mutex_t mutex_bitmap;
+extern pthread_mutex_t mutex_hash_index;
+
 typedef struct
 {
     char* id_worker;
@@ -53,10 +57,10 @@ t_workerStorage *paquete_deserializar_s(t_buffer *buffer);
 void borrar_contenido_directorio(char* path);
 int evaluar_valor(char* valor_string);
 void consulta_fresh();
-void crear_contenido_directorio_nuevo();
-void crear_primer_tag_file();
+//void crear_contenido_directorio_nuevo();
+//void crear_primer_tag_file();
 void limpiar_recursos();
 int enviar_respuesta_segura(int , int , int );
-void inicializar_estructuras_criticas();
+//void inicializar_estructuras_criticas();
 
 #endif
