@@ -298,8 +298,8 @@ t_workerStorage *paquete_deserializar_s(t_buffer *buffer)
 
     memcpy(&(worker->query_id), stream, sizeof(int));
 
-    worker->modulo = NULL; // lo comentado de arriba, despues veo de borrarlo
-    worker->len_modulo = 0;
+    //worker->modulo = NULL; // lo comentado de arriba, despues veo de borrarlo
+    //worker->len_modulo = 0;
 
     return worker;
 }
