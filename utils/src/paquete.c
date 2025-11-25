@@ -40,7 +40,6 @@ void enviar_paquete(t_paquete* paquete, int socket) {
     // send(socket, a_enviar, bytes, 0); <-- IGNORE ---
     // SOLUCIÓN: MSG_NOSIGNAL evita el SIGPIPE, no necesitamos verificar el resultado
     send(socket, a_enviar, bytes, MSG_NOSIGNAL);
-    
     free(a_enviar);
 }
 
