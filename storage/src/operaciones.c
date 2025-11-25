@@ -724,7 +724,7 @@ int op_commit_file_tag(const char* file, const char* tag, int query_id) {
                 free(ruta_logical_actual);
                 free(ruta_fisica_existente);
             }
-            free(bloque_existente);
+            //free(bloque_existente);
         } else {
             // Agregar nuevo hash al índice
             char* nombre_bloque = string_from_format("block%04d", bloque_fisico_actual);
