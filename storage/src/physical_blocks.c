@@ -3,6 +3,7 @@
 #include <commons/string.h>
 #include <errno.h>
 #include <sys/stat.h> 
+#include <string.h>
 extern t_log* logger;
 
 
@@ -29,9 +30,17 @@ int physical_blocks_crear_todos(const char* punto_montaje, int fs_size, int bloc
         char* ruta_bloque = string_from_format("%s/%s", ruta_physical, nombre_bloque);
     
         FILE* f = fopen(ruta_bloque, "wb");
-        if (!f) {
+        /*if (!f) {
             log_error(logger, "No se pudo crear %s", nombre_bloque);
             return -1;
+        }*/
+
+        if (!f) {
+            log_error(logger, "No se pudo crear %s - Error: %s", nombre_bloque, strerror(errno));
+            free(nombre_bloque);
+            free(ruta_bloque);
+            free(ruta_physical);
+            return -1;  // FALLA TEMPRANA
         }
 
         if (i == 0) {
@@ -47,9 +56,11 @@ int physical_blocks_crear_todos(const char* punto_montaje, int fs_size, int bloc
 
         
         fclose(f);
+        free(nombre_bloque);
+        free(ruta_bloque);
     }
 
     log_info(logger, "Creados %d bloques físicos en %s", total_blocks, ruta_physical);
     free(ruta_physical);
     return 0;
-    }   
+}   

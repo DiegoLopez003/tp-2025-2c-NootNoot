@@ -14,7 +14,9 @@
 #include <string.h>
 #include <math.h>
 #include <stdlib.h>
+#include <pthread.h>
 
+extern pthread_mutex_t mutex_bitmap;
 typedef struct {
     t_bitarray* bitarray;
     char* data;          

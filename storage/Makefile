@@ -57,6 +57,11 @@ TEST_OBJS = $(filter-out $(TEST_EXCLUDE), $(TESTS_C)) $(patsubst src/%.c,obj/%.o
 # Set test binary targets
 TEST = bin/$(NAME)_tests
 
+# Regla específica para blocks_hash_index.o con -z noexecstack
+obj/blocks_hash_index.o: src/blocks_hash_index.c src/blocks_hash_index.h | $(dir obj/blocks_hash_index.o)
+	@echo "Compilando blocks_hash_index (con noexecstack)..."
+	$(CC) $(CFLAGS) -z noexecstack -c -o "$@" $< $(IDIRS:%=-I%)
+
 .PHONY: all
 all: debug
 
@@ -78,7 +83,8 @@ clean:
 	-for dir in $(SHARED_LIBPATHS) $(STATIC_LIBPATHS); do $(MAKE) -C $$dir clean; done
 
 $(OUT): $(OBJS) | $(dir $(OUT))
-	$(call compile_out)
+	@echo "Enlazando $(NAME) (con noexecstack)..."
+	$(CC) $(CFLAGS) -z noexecstack -o "$@" $^ $(IDIRS:%=-I%) $(LIBDIRS:%=-L%) $(RUNDIRS:%=-Wl,-rpath,%) $(LIBS:%=-l%)
 
 $(TEST): $(TEST_OBJS) $(DEPS) | $(dir $(TEST))
 	$(CC) $(CFLAGS) -o "$@" $^ $(IDIRS:%=-I%) $(LIBDIRS:%=-L%) $(RUNDIRS:%=-Wl,-rpath,%) $(LIBS:%=-l%) -lcspecs

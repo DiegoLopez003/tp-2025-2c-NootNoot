@@ -39,17 +39,24 @@ t_bitmap* bitmap_crear(const char* punto_montaje, int total_blocks) {
 
 void bitmap_ocupar(t_bitmap* bm, int bit_index) {
     if (!bm || !bm->bitarray || bit_index < 0 || bit_index >= bm->total_bits) return;
+    pthread_mutex_lock(&mutex_bitmap);
     bitarray_set_bit(bm->bitarray, bit_index);
+    pthread_mutex_unlock(&mutex_bitmap);
 }
 
 void bitmap_liberar(t_bitmap* bm, int bit_index) {
     if (!bm || !bm->bitarray || bit_index < 0 || bit_index >= bm->total_bits) return;
+    pthread_mutex_lock(&mutex_bitmap);
     bitarray_clean_bit(bm->bitarray, bit_index);
+    pthread_mutex_unlock(&mutex_bitmap);
 }
 
 bool bitmap_esta_ocupado(t_bitmap* bm, int bit_index) {
     if (!bm || !bm->bitarray || bit_index < 0 || bit_index >= bm->total_bits) return false;
-    return bitarray_test_bit(bm->bitarray, bit_index);
+    pthread_mutex_lock(&mutex_bitmap);
+    bool resultado = bitarray_test_bit(bm->bitarray, bit_index);
+    pthread_mutex_unlock(&mutex_bitmap);
+    return resultado;
 }
 
 void bitmap_destruir(t_bitmap* bm) {
@@ -65,10 +72,14 @@ void bitmap_destruir(t_bitmap* bm) {
     }
 }
 int bitmap_buscar_libre(t_bitmap* bm) {
+    pthread_mutex_lock(&mutex_bitmap);
+    int libre = -1;
     for(int i = 0; i < bm->total_bits; i++) {
-        if(!bitmap_esta_ocupado(bm, i)) {
-            return i;
+        if(!bitarray_test_bit(bm->bitarray, i)) {
+            libre = i;
+            break;
         }
     }
-    return -1; // No hay bloques libres
+    pthread_mutex_unlock(&mutex_bitmap);
+    return libre; // No hay bloques libres
 }

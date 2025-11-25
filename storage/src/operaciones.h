@@ -11,7 +11,8 @@
 #include <commons/string.h>
 #include <string.h>
 #include "blocks_hash_index.h"
-
+#include "main_storage_d.h"
+#include "bitmap.h"
 
 // Declarar variables globales como extern
 extern t_config* config;

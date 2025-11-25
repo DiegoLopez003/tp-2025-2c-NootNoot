@@ -37,7 +37,9 @@ void agregar_a_paquete(t_paquete* paquete, void* valor, int tamanio) {
 void enviar_paquete(t_paquete* paquete, int socket) {
     int bytes;
     void* a_enviar = serializar_paquete(paquete, &bytes);
-    send(socket, a_enviar, bytes, 0);
+    // send(socket, a_enviar, bytes, 0); <-- IGNORE ---
+    // SOLUCIÓN: MSG_NOSIGNAL evita el SIGPIPE, no necesitamos verificar el resultado
+    send(socket, a_enviar, bytes, MSG_NOSIGNAL);
     
     free(a_enviar);
 }

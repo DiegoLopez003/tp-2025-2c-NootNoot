@@ -161,7 +161,16 @@ bool bloque_fisico_tiene_otras_refs(const char *bloque_fisico_nombre, const char
 }
 
 int op_truncar_file_tag(const char *file, const char *tag, uint32_t nuevo_tam, int query_id)
-{
+{   
+    ////File/Tag Inexistente
+    char* ruta_tag_dir = string_from_format("%s/files/%s/%s", punto_montaje_global, file, tag);
+    if(access(ruta_tag_dir, F_OK) == -1) {
+        log_error(logger, "##%d - OPERACIÓN: File:Tag %s:%s no existe", query_id, file, tag);
+        free(ruta_tag_dir);
+        return -1;
+    }
+    free(ruta_tag_dir);
+    ////
     log_info(logger, "##%d - Iniciando TRUNCATE para %s:%s a tamaño %u", query_id, file, tag, nuevo_tam);
 
     if (!file || !tag || query_id < 0)
@@ -170,7 +179,7 @@ int op_truncar_file_tag(const char *file, const char *tag, uint32_t nuevo_tam, i
         return -1;
     }
 
-    char *ruta_tag_dir = string_from_format("%s/files/%s/%s", punto_montaje_global, file, tag);
+    /*char *ruta_tag_dir = string_from_format("%s/files/%s/%s", punto_montaje_global, file, tag);
     struct stat st;
     if (stat(ruta_tag_dir, &st) != 0)
     {
@@ -178,7 +187,7 @@ int op_truncar_file_tag(const char *file, const char *tag, uint32_t nuevo_tam, i
         free(ruta_tag_dir);
         return -1;
     }
-    free(ruta_tag_dir);
+    free(ruta_tag_dir);*/
 
     char *ruta_meta = string_from_format("%s/files/%s/%s/metadata.config", punto_montaje_global, file, tag);
     t_config *metadata = config_create(ruta_meta);
@@ -192,9 +201,9 @@ int op_truncar_file_tag(const char *file, const char *tag, uint32_t nuevo_tam, i
     char *estado_str = config_get_string_value(metadata, "ESTADO");
     if (estado_str && strcmp(estado_str, "COMMITED") == 0)
     {
-        log_error(logger, "##%d - TRUNCATE: File:Tag %s:%s está en estado COMMITED, no se puede truncar", query_id, file, tag);
+        log_error(logger, "##%d - Operación no permitida: File:Tag %s:%s está COMMITED", query_id, file, tag);
         config_destroy(metadata);
-        free(ruta_meta);
+        //free(ruta_meta);
         return -1;
     }
 
@@ -233,9 +242,8 @@ int op_truncar_file_tag(const char *file, const char *tag, uint32_t nuevo_tam, i
             // RESERVAR BLOQUE LIBRE - NO usar bloque 0
             int nuevo_bloque = bitmap_buscar_libre(bitmap_global);
             if (nuevo_bloque == -1) {
-                log_error(logger, "##%d - TRUNCATE: Espacio insuficiente en filesystem", query_id);
-                resultado = -1;
-                break;
+                log_error(logger, "##%d - Error: Espacio insuficiente en filesystem", query_id);
+                return -1;
             }
             
             bitmap_ocupar(bitmap_global, nuevo_bloque);
@@ -354,20 +362,31 @@ int op_truncar_file_tag(const char *file, const char *tag, uint32_t nuevo_tam, i
 
 int op_eliminar_tag(const char* file, const char* tag, int query_id){
     
-    log_info(logger, "##%d - Iniciando Eliminación del Tag %s:%s", query_id, file, tag);
-    
     if(!file || !tag || query_id < 0){
         log_error(logger, "##%d - DELETE: Parámetros inválidos", query_id);
         return -1;
     }
 
+    ////File/Tag Inexistente
     char* ruta_tag_dir = string_from_format("%s/files/%s/%s", punto_montaje_global, file, tag);
+    if(access(ruta_tag_dir, F_OK) == -1) {
+        log_error(logger, "##%d - OPERACIÓN: File:Tag %s:%s no existe", query_id, file, tag);
+        free(ruta_tag_dir);
+        return -1;
+    }
+    
+    ////
+
+    log_info(logger, "##%d - Iniciando Eliminación del Tag %s:%s", query_id, file, tag);
+    
+
+    /*char* ruta_tag_dir = string_from_format("%s/files/%s/%s", punto_montaje_global, file, tag);
     struct stat st;
     if (stat(ruta_tag_dir, &st) != 0){
         log_error(logger, "##%d - DELETE: File:Tag %s:%s no existe", query_id, file, tag);
         free(ruta_tag_dir);
         return -1;
-    }
+    }*/
 
     char* ruta_meta = string_from_format("%s/metadata.config", ruta_tag_dir);
     t_config* metadata = config_create(ruta_meta);
@@ -430,7 +449,7 @@ int op_eliminar_tag(const char* file, const char* tag, int query_id){
 
     log_info(logger, "##%d- Tag Eliminado %s:%s", query_id, file, tag);
     free(ruta_tag_dir);
-
+    
     return 0;
 }
 
@@ -497,6 +516,16 @@ int op_escribir_bloque(const char* file, const char* tag, uint32_t bloque_logico
         return -1;
     }
 
+    ////File/Tag Inexistente
+    char* ruta_tag_dir = string_from_format("%s/files/%s/%s", punto_montaje_global, file, tag);
+    if(access(ruta_tag_dir, F_OK) == -1) {
+        log_error(logger, "##%d - OPERACIÓN: File:Tag %s:%s no existe", query_id, file, tag);
+        free(ruta_tag_dir);
+        return -1;
+    }
+    free(ruta_tag_dir);
+    ////
+
     // 1. Verificar que el File:Tag existe y no está COMMITED
     char* ruta_meta = string_from_format("%s/files/%s/%s/metadata.config", punto_montaje_global, file, tag);
     t_config* metadata = config_create(ruta_meta);
@@ -508,9 +537,9 @@ int op_escribir_bloque(const char* file, const char* tag, uint32_t bloque_logico
 
     char* estado = config_get_string_value(metadata, "ESTADO");
     if(estado && strcmp(estado, "COMMITED") == 0) {
-        log_error(logger, "##%d - WRITE: No se puede escribir en tag COMMITED", query_id);
+        log_error(logger, "##%d - Operación no permitida: File:Tag %s:%s está COMMITED", query_id, file, tag);
         config_destroy(metadata);
-        free(ruta_meta);
+        //free(ruta_meta);
         return -1;
     }
 
@@ -599,6 +628,16 @@ int op_commit_file_tag(const char* file, const char* tag, int query_id) {
         return -1;
     }
 
+    ////File/Tag Inexistente
+    char* ruta_tag_dir = string_from_format("%s/files/%s/%s", punto_montaje_global, file, tag);
+    if(access(ruta_tag_dir, F_OK) == -1) {
+        log_error(logger, "##%d - OPERACIÓN: File:Tag %s:%s no existe", query_id, file, tag);
+        free(ruta_tag_dir);
+        return -1;
+    }
+    free(ruta_tag_dir);
+    ////
+
     // VERIFICACIÓN CRÍTICA MEJORADA - Inicializar si es NULL
     if (blocks_hash_index == NULL) {
         log_warning(logger, "##%d - COMMIT: blocks_hash_index es NULL - inicializando", query_id);
@@ -609,14 +648,19 @@ int op_commit_file_tag(const char* file, const char* tag, int query_id) {
         }
     }
 
+    if (bitmap_global == NULL) {
+        log_error(logger, "##%d - COMMIT: bitmap_global es NULL", query_id);
+        return -1;
+    }
+
     // Verificar que el File:Tag existe
-    char* ruta_tag_dir = string_from_format("%s/files/%s/%s", punto_montaje_global, file, tag);
+    /*char* ruta_tag_dir = string_from_format("%s/files/%s/%s", punto_montaje_global, file, tag);
     if(access(ruta_tag_dir, F_OK) == -1) {
         log_error(logger, "##%d - COMMIT: File:Tag %s:%s no existe", query_id, file, tag);
         free(ruta_tag_dir);
         return -1;
     }
-    free(ruta_tag_dir);
+    free(ruta_tag_dir);*/
 
     char* ruta_meta = string_from_format("%s/files/%s/%s/metadata.config", punto_montaje_global, file, tag);
     t_config* metadata = config_create(ruta_meta);
@@ -700,8 +744,10 @@ int op_commit_file_tag(const char* file, const char* tag, int query_id) {
         }
         
         // Buscar bloque duplicado
+        pthread_mutex_lock(&mutex_hash_index);
         char* bloque_existente = bloque_fisico_por_hash(blocks_hash_index, hash);
-        
+        pthread_mutex_unlock(&mutex_hash_index);
+
         if(bloque_existente != NULL) {
             // Extraer número del bloque existente
             int bloque_fisico_existente;
@@ -730,7 +776,9 @@ int op_commit_file_tag(const char* file, const char* tag, int query_id) {
         } else {
             // Agregar nuevo hash al índice
             char* nombre_bloque = string_from_format("block%04d", bloque_fisico_actual);
+            pthread_mutex_lock(&mutex_hash_index);
             agregar_bloque_hash(blocks_hash_index, hash, nombre_bloque);
+            pthread_mutex_unlock(&mutex_hash_index);
             free(nombre_bloque);
         }
         
@@ -760,7 +808,9 @@ int op_commit_file_tag(const char* file, const char* tag, int query_id) {
             resultado = -1;
         } else {
             // Persistir índice de hash actualizado
+            pthread_mutex_lock(&mutex_hash_index);
             guardar_blocks_hash_index(punto_montaje_global, blocks_hash_index);
+            pthread_mutex_unlock(&mutex_hash_index);
             log_info(logger, "##%d - Commit de File:Tag %s:%s", query_id, file, tag);
         }
     }
@@ -864,14 +914,25 @@ void* op_leer_bloque(const char* file, const char* tag, uint32_t bloque_logico, 
         return NULL;
     }
 
-    // Validar que el File:Tag existe ANTES de intentar leer metadata
+    ////File/Tag Inexistente
     char* ruta_tag_dir = string_from_format("%s/files/%s/%s", punto_montaje_global, file, tag);
+    if(access(ruta_tag_dir, F_OK) == -1) {
+        log_error(logger, "##%d - OPERACIÓN: File:Tag %s:%s no existe", query_id, file, tag);
+        free(ruta_tag_dir);
+        return NULL;
+    }
+    free(ruta_tag_dir);
+    ////
+
+
+    // Validar que el File:Tag existe ANTES de intentar leer metadata
+    /*char* ruta_tag_dir = string_from_format("%s/files/%s/%s", punto_montaje_global, file, tag);
     if(access(ruta_tag_dir, F_OK) == -1) {
         log_error(logger, "##%d - READ: File:Tag %s:%s no existe", query_id, file, tag);
         free(ruta_tag_dir);
         return NULL;
     }
-    free(ruta_tag_dir);
+    free(ruta_tag_dir);*/
 
     char* ruta_meta = string_from_format("%s/files/%s/%s/metadata.config", punto_montaje_global, file, tag);
     t_config* metadata = config_create(ruta_meta);

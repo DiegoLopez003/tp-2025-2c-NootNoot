@@ -13,18 +13,12 @@
 //#include <deserializar_storage.h>
 #include "operaciones.h"
 #include "bitmap.h"
+#include "blocks_hash_index.h"  // <- AGREGAR ESTE INCLUDE
 #include <limits.h>  // Para PATH_MAX
+
 // main_storage_d.h
 //#include "blocks_hash_index.h" // <-- añadir esta línea
 
-// Declaraciones extern de variables globales
-extern t_dictionary *blocks_hash_index; // <-- índice en memoria
-extern char *punto_montaje_global; // <-- para acceso global
-extern t_bitmap* bitmap_global;
-extern int block_size_global;
-extern t_config* config;
-extern t_log *logger;
-extern t_config *config_superblock;
 
 typedef struct
 {
