@@ -1,13 +1,7 @@
-//#include <main_storage_d.h>
-//#include <errno.h>
-//#include "bitmap.h"
-//#include "physical_blocks.h"
 #include "serializacion_envio.h"
-//#include <commons/buffer.h>  // Para las funciones de buffer
-
 #include "main_storage_d.h"
-#include "physical_blocks.h"  // Agregar esta línea
-#include "bitmap.h"           // Agregar esta línea si no está
+#include "physical_blocks.h"  
+#include "bitmap.h"
 #include <errno.h>
 
 
@@ -21,21 +15,10 @@ t_config* config = NULL;
 t_log *logger = NULL;
 t_config *config_superblock = NULL;
 
-void prueba_bitmap(char *ptom);
 void crear_initial_file(const char *punto_montaje, int block_size);
 
-
-// main_storage_d.c
-#include "main_storage_d.h"
-#include "physical_blocks.h"
-#include "bitmap.h"
-#include "serializacion_envio.h"
-#include <errno.h>
-
-
-
 void limpiar_recursos() {
-    log_info(logger, "Limpiando recursos...");
+    log_debug(logger, "Limpiando recursos.");
     
     if (bitmap_global) {
         bitmap_destruir(bitmap_global);
@@ -95,29 +78,6 @@ int main(int argc, char *argv[])
     return EXIT_SUCCESS;
 }
 
-// ... (el resto de tus funciones se mantienen igual, solo asegúrate de que no haya otra limpiar_recursos)
-/*
-int main(int argc, char *argv[])
-{
-    char ruta_config[70];
-    char *path_config = argv[1];
-
-    logger = log_create("logger_storage.log", "Storage", 1, LOG_LEVEL_INFO);
-    sprintf(ruta_config, "/home/utnso/tp-2025-2c-NootNoot/storage/%s.config", path_config);
-    config = config_create(ruta_config);
-
-    char *puerto = config_get_string_value(config, "PUERTO_ESCUCHA");
-
-    int server_fd = iniciar_servidor(puerto);
-    log_info(logger, "Servidor listo para recibir al cliente");
-
-    consulta_fresh();
-
-    iniciar_conexiones_worker(server_fd);
-    limpiar_recursos();
-    return EXIT_SUCCESS;
-}
-*/
 void inicializar_fs_fresh(const char *punto_montaje)
 {
     char *ruta_superblock = string_from_format("%s/superblock.config", punto_montaje);
@@ -321,12 +281,12 @@ t_workerStorage *paquete_deserializar_s(t_buffer *buffer)
 
     void *stream = buffer->stream;
 
-    // memcpy(&(worker->len_modulo), stream, sizeof(int));
-    // stream += sizeof(int);
+    memcpy(&(worker->len_modulo), stream, sizeof(int));
+    stream += sizeof(int);
 
-    // worker->modulo = malloc(worker->len_modulo);
-    // memcpy(worker->modulo, stream, worker->len_modulo);
-    // stream += worker->len_modulo;
+    worker->modulo = malloc(worker->len_modulo);
+    memcpy(worker->modulo, stream, worker->len_modulo);
+    stream += worker->len_modulo;
 
     // Deserializamos los campos que tenemos en el buffer
     memcpy(&(worker->len_id), stream, sizeof(int));
