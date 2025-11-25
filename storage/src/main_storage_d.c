@@ -532,19 +532,22 @@ void *atender_worker_storage(void *args)
 
                     void* contenido = op_leer_bloque(file, tag, bloque_logico, query_id);
                     
-                    if(contenido!=NULL) {
+                    if(contenido != NULL) {
+                        // ÉXITO: Enviar paquete con el contenido
                         t_paquete* paquete_respuesta = crear_paquete(OP_STORAGE_READ);
                         agregar_a_paquete(paquete_respuesta, contenido, block_size_global);
                         enviar_paquete(paquete_respuesta, socket);
                         destruir_paquete(paquete_respuesta);
                         free(contenido);
                         log_info(logger, "##%d - Bloque Lógico Leído %s:%s - Número de Bloque: %u", query_id, file, tag, bloque_logico);
-                        //respuesta = 0; LINEA A ELIMINAR
                     } else {
-                        respuesta = -1;
+                        // ERROR: Enviar paquete vacío con tamaño 0
                         log_error(logger, "##%d - Error leyendo bloque de %s:%s", query_id, file, tag);
-                        //send(socket, &respuesta, sizeof(int), 0);
-                        if (enviar_respuesta_segura(socket, respuesta, query_id) == -1) break;
+                        
+                        t_paquete* paquete_error = crear_paquete(OP_STORAGE_READ);
+                        paquete_error->buffer->size = 0; // Buffer vacío
+                        enviar_paquete(paquete_error, socket);
+                        destruir_paquete(paquete_error);
                     }
                     break;
                 }
