@@ -797,7 +797,7 @@ void consulta_fresh()
 
         // VERIFICACIÓN DE SEGURIDAD
         if (blocks_hash_index == NULL) {
-            log_error(logger, "ERROR: cargar_blocks_hash_index retornó NULL - inicializando diccionario vacío");
+            log_error(logger, "ERROR: No se pudo cargar blocks_hash_index -cargar_blocks_hash_index retornó NULL - inicializando diccionario vacío");
             blocks_hash_index = dictionary_create();
         }
 

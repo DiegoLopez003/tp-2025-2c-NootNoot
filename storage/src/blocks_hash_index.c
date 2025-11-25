@@ -59,6 +59,7 @@ t_dictionary* cargar_blocks_hash_index(const char* punto_montaje) {
 
 // Guarda el dictionary al archivo (sobrescribe)
 void guardar_blocks_hash_index(const char* punto_montaje, t_dictionary* index) {
+    pthread_mutex_lock(&mutex_hash_index);
     char* ruta = string_from_format("%s/blocks_hash_index.config", punto_montaje);
     FILE* f = fopen(ruta, "w");
     if (!f) {
@@ -74,16 +75,23 @@ void guardar_blocks_hash_index(const char* punto_montaje, t_dictionary* index) {
 
     fclose(f);
     free(ruta);
+    pthread_mutex_unlock(&mutex_hash_index);
 }
 
 // Busca bloque físico por hash
 char* bloque_fisico_por_hash(t_dictionary* index, const char* hash) {
-    return dictionary_get(index, (char*)hash);
+    pthread_mutex_lock(&mutex_hash_index);
+    char* resultado = dictionary_get(index, (char*)hash);
+    pthread_mutex_unlock(&mutex_hash_index);
+
+    return resultado;
 }
 
 // Agrega una entrada nueva
 void agregar_bloque_hash(t_dictionary* index, const char* hash, const char* bloque_fisico) {
+    pthread_mutex_lock(&mutex_hash_index);
     dictionary_put(index, strdup(hash), strdup(bloque_fisico));
+    pthread_mutex_unlock(&mutex_hash_index);
 }
 
 // Calcula el hash MD5 de un bloque

@@ -80,7 +80,7 @@ int op_crear_file_tag(const char *file, const char *tag, int query_id)
     return 0;
 }
 
-bool bloque_fisico_tiene_otras_refs(const char *bloque_fisico_nombre, const char *file_actual, const char *tag_actual)
+/*bool bloque_fisico_tiene_otras_refs(const char *bloque_fisico_nombre, const char *file_actual, const char *tag_actual)
 {
     char *ruta_files = string_from_format("%s/files", punto_montaje_global);
     DIR *dir_files = opendir(ruta_files);
@@ -158,6 +158,28 @@ bool bloque_fisico_tiene_otras_refs(const char *bloque_fisico_nombre, const char
     free(ruta_files);
     closedir(dir_files);
     return encontrado_otro;
+}*/
+//VERSION MEJORADA PARA QUE UTILICE ST_NLINK
+bool bloque_fisico_tiene_otras_refs(const char *bloque_fisico_nombre, const char *file_actual, const char *tag_actual) {
+    char *ruta_fisica = string_from_format("%s/physical_blocks/%s", punto_montaje_global, bloque_fisico_nombre);
+    
+    struct stat st;
+    bool tiene_otras = false;
+    
+    if (stat(ruta_fisica, &st) == 0) {
+        // st_nlink = número de hard links al archivo
+        // 1 = solo en physical_blocks (nadie lo usa)
+        // 2 = physical_blocks + 1 archivo lógico  
+        // >2 = compartido por múltiples archivos lógicos
+        if (st.st_nlink > 2) { 
+            tiene_otras = true;
+        }
+    } else {
+        log_error(logger, "Error haciendo stat al bloque %s: %s", bloque_fisico_nombre, strerror(errno));
+    }
+    
+    free(ruta_fisica);
+    return tiene_otras;
 }
 
 int op_truncar_file_tag(const char *file, const char *tag, uint32_t nuevo_tam, int query_id)
