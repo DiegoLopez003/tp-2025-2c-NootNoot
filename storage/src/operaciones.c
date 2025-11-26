@@ -13,6 +13,7 @@ extern int block_size_global;
 
 bool bloque_fisico_tiene_otras_refs(const char* bloque_fisico_nombre, const char* file_actual, const char* tag_actual);
 int borrar_directorio_recursivo(const char* dir_path);
+void error_cleanup();
 
 int op_crear_file_tag(const char *file, const char *tag, int query_id)
 {
@@ -873,15 +874,33 @@ void* op_leer_bloque(const char* file, const char* tag, uint32_t bloque_logico, 
 int op_crear_tag(const char* file_origen, const char* tag_origen, 
                  const char* file_destino, const char* tag_destino, int query_id) {
     
+    t_config* metadata_origen = NULL;
+    char* ruta_meta_origen = NULL;
+    char* ruta_tag_destino = NULL;
+    char* ruta_file_destino = NULL;
+    char* ruta_logical_destino = NULL;
+    char* ruta_meta_destino = NULL;
+    t_list* bloques = NULL;
+
+    void error_cleanup(){
+        // Limpieza en caso de error
+        if (metadata_origen) config_destroy(metadata_origen);
+        if (metadata_origen) free(ruta_meta_origen);
+        if (metadata_origen) free(ruta_tag_destino);
+        if (metadata_origen) free(ruta_file_destino);
+        if (metadata_origen) free(ruta_logical_destino);
+        if (metadata_origen) free(ruta_meta_destino);
+    }
+
     if(!file_origen || !tag_origen || !file_destino || !tag_destino || query_id < 0) {
         log_error(logger, "##%d - TAG: Parámetros inválidos", query_id);
         return -1;
     }
 
     // Verificar que origen existe
-    char* ruta_meta_origen = string_from_format("%s/files/%s/%s/metadata.config", 
+    ruta_meta_origen = string_from_format("%s/files/%s/%s/metadata.config", 
                                                punto_montaje_global, file_origen, tag_origen);
-    t_config* metadata_origen = config_create(ruta_meta_origen);
+    metadata_origen = config_create(ruta_meta_origen);
     if(!metadata_origen) {
         log_error(logger, "##%d - TAG: File:Tag origen %s:%s no existe", query_id, file_origen, tag_origen);
         free(ruta_meta_origen);
@@ -889,7 +908,7 @@ int op_crear_tag(const char* file_origen, const char* tag_origen,
     }
 
     // Verificar que destino NO existe
-    char* ruta_tag_destino = string_from_format("%s/files/%s/%s", 
+    ruta_tag_destino = string_from_format("%s/files/%s/%s", 
                                                punto_montaje_global, file_destino, tag_destino);
     if(access(ruta_tag_destino, F_OK) == 0) {
         log_error(logger, "##%d - TAG: File:Tag destino %s:%s ya existe", query_id, file_destino, tag_destino);
@@ -900,26 +919,29 @@ int op_crear_tag(const char* file_origen, const char* tag_origen,
     }
 
     // Crear estructura de directorios destino
-    char* ruta_file_destino = string_from_format("%s/files/%s", punto_montaje_global, file_destino);
-    char* ruta_logical_destino = string_from_format("%s/logical_blocks", ruta_tag_destino);
+    ruta_file_destino = string_from_format("%s/files/%s", punto_montaje_global, file_destino);
+    ruta_logical_destino = string_from_format("%s/logical_blocks", ruta_tag_destino);
 
     // Crear directorios (file puede existir, tag no)
     mkdir(ruta_file_destino, 0755);  // Si existe, no importa
     if(mkdir(ruta_tag_destino, 0755) == -1) {
         log_error(logger, "##%d - TAG: No se pudo crear directorio tag destino", query_id);
-        goto error_cleanup;
+        error_cleanup();
+        return -1;
     }
     if(mkdir(ruta_logical_destino, 0755) == -1) {
         log_error(logger, "##%d - TAG: No se pudo crear logical_blocks destino", query_id);
-        goto error_cleanup;
+        error_cleanup();
+        return -1;
     }
 
     // Copiar metadata con estado WORK_IN_PROGRESS
-    char* ruta_meta_destino = string_from_format("%s/metadata.config", ruta_tag_destino);
+    ruta_meta_destino = string_from_format("%s/metadata.config", ruta_tag_destino);
     FILE* meta_dest = fopen(ruta_meta_destino, "w");
     if(!meta_dest) {
         log_error(logger, "##%d - TAG: No se pudo crear metadata destino", query_id);
-        goto error_cleanup;
+        error_cleanup();
+        return -1;
     }
 
     uint32_t tamanio = config_get_int_value(metadata_origen, "TAMAÑO");
@@ -931,7 +953,7 @@ int op_crear_tag(const char* file_origen, const char* tag_origen,
     fclose(meta_dest);
 
     // Copiar hard links de logical_blocks
-    t_list* bloques = parsear_lista_bloques(bloques_str);
+    bloques = parsear_lista_bloques(bloques_str);
     for(int i = 0; i < list_size(bloques); i++) {
         char* nombre_bloque_logico = string_from_format("%06d.dat", i);
         char* ruta_bloque_logico_origen = string_from_format("%s/files/%s/%s/logical_blocks/%s", 
@@ -947,7 +969,8 @@ int op_crear_tag(const char* file_origen, const char* tag_origen,
             free(ruta_bloque_logico_origen);
             free(ruta_bloque_logico_destino);
             list_destroy(bloques);
-            goto error_cleanup;
+            error_cleanup();
+            return -1;
         }
 
         free(nombre_bloque_logico);
@@ -967,13 +990,4 @@ int op_crear_tag(const char* file_origen, const char* tag_origen,
     log_info(logger, "##%d - Tag creado %s:%s", query_id, file_destino, tag_destino);
     return 0;
 
-error_cleanup:
-    // Limpieza en caso de error
-    config_destroy(metadata_origen);
-    free(ruta_meta_origen);
-    free(ruta_tag_destino);
-    free(ruta_file_destino);
-    free(ruta_logical_destino);
-    free(ruta_meta_destino);
-    return -1;
 }

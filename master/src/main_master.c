@@ -7,17 +7,30 @@ int contador_workers_libres = 0;
 int contador_workers = 0;
 int tiempo_aging;
 
+void liberar_y_salir(int s){
+	log_info(logger, "Cierre recibida (%d). Terminando Master...", s);
+    sem_post(&sem_avanzar);
+}
+
 int main(int argc, char *argv[])
 {
+	if(argc != 2)
+	{
+		fprintf(stderr, "Falta algun argumento.\n");
+		return EXIT_FAILURE;
+	}
+
 	char ruta_config[70];
 	char *path_config = argv[1];
 
 	logger = log_create("/home/utnso/tp-2025-2c-NootNoot/master/logger_master.log", "master", 1, LOG_LEVEL_INFO);
-	// logger = log_create("logger_master.log", "master", 1, LOG_LEVEL_INFO);
+
 	sprintf(ruta_config, "/home/utnso/tp-2025-2c-NootNoot/master/%s.config", path_config);
 	config = config_create(ruta_config);
-	
-	char *puerto = config_get_string_value(config, "PUERTO_ESCUCHA");
+
+	signal(SIGINT, liberar_y_salir);
+
+	int puerto = config_get_int_value(config, "PUERTO_ESCUCHA");
 
 	tiempo_aging = config_get_int_value(config, "TIEMPO_AGING");
 
@@ -35,16 +48,26 @@ int main(int argc, char *argv[])
 	pthread_create(&conexiones, NULL, iniciar_conexiones, socketParaHilo);
 	pthread_detach(conexiones);
 
-	inicializar_estructuras_master();
-
-	sem_init(&sem_inicio_planificacion, 0, 0);
-	sem_init(&avanzar, 0, 0);
-
 	log_info(logger, "[MAIN_MASTER] Iniciando estructuras necesarias...");
+	inicializar_estructuras_master();	
+
+	log_info(logger, "[MAIN_MASTER] Iniciando planificador...");
 	iniciar_planificador_corto_plazo();
 
 	sem_post(&sem_inicio_planificacion);
-	sem_wait(&avanzar);
+
+	log_info(logger, "Master iniciado correctamente.");
+	sem_wait(&sem_avanzar);
+
+	log_info(logger, "Liberando recursos del Master...");
+
+	destruir_estructuras_master();
+
+	config_destroy(config);
+    log_destroy(logger);
+	free(socketParaHilo);
+
+	printf("[MAIN_MASTER] Master finalizado con exito.\n");
 
 	return EXIT_SUCCESS;
 }
@@ -271,6 +294,13 @@ void liberar_worker(int idQ)
 	t_worker_conectada *worker_encontrada = encontrar_worker_con_query(workers_conectados, idQ);
 	if (worker_encontrada)
 	{
+
+		log_info(logger, "## Se desaloja la Query %d (%d) del Worker %d - Motivo: %s",
+                     worker_encontrada->query_en_ejecucion->id_query, 
+                     worker_encontrada->query_en_ejecucion->prioridad, 
+                     worker_encontrada->id_worker,
+					 motivo_to_string(DESCONEXION));
+
 		log_info(logger, "Se encontro el worker a liberar con id: %d", worker_encontrada->id_worker);
 		
 		pedido_desalojo(worker_encontrada->socket_cliente);
@@ -286,8 +316,6 @@ void liberar_worker(int idQ)
 		worker_encontrada->libre = true;
 		worker_encontrada->query_en_ejecucion = NULL;
 		contador_workers_libres++;
-		//log_info(logger, "Master -> enviando pedido_desalojo al worker socket=%d (worker id=%d)", worker_encontrada->socket_cliente, worker_encontrada->id_worker);
-		//log_info(logger, "Master -> pedido_desalojo enviado (retorno).");
 
 		sem_post(&sem_hay_workers);
         sem_post(&sem_evento_planificador);

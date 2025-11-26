@@ -471,6 +471,7 @@ void paquete_worker(t_worker_conectada *worker, t_paquete *paquete)
             eliminar_paquete(paquete_para_qc);
             
             log_info(logger, "## Se envía un mensaje de lectura de la Query %d en el Worker %d al Query Control", query_asociada->id_query, worker->id_worker); // [cite: 164]
+            free(lectura_query);
         }
         break;
     case OP_QUERY_END:
@@ -544,7 +545,7 @@ void desconexion_worker(t_worker_conectada *worker)
         // Notificamos al Query Control que su query falló (Lógica de tu main_master.c [cite: 188-199])
         t_paquete *paquete_fin = crear_paquete(FIN_QUERY);
         char *motivo_fin_query = motivo_to_string(DESCONEXION);
-        uint32_t len_motivo_fin_query = strlen(motivo_fin_query);
+        uint32_t len_motivo_fin_query = strlen(motivo_fin_query) + 1;
 
         agregar_a_paquete(paquete_fin, &len_motivo_fin_query, sizeof(uint32_t));
         agregar_a_paquete(paquete_fin, (void *)motivo_fin_query, len_motivo_fin_query);
