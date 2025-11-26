@@ -124,10 +124,9 @@ void memoria_destruir_cache(t_memoria_worker* memoria) {
 // ===================== OPERACIONES ======================
 
 t_pagina* memoria_buscar_bloque(t_memoria_worker* memoria, const char* file, const char* tag, int id_bloque) {
-    // Si necesitas lock externo, descomenta:
-    // pthread_mutex_lock(&memoria->mutex);
+    pthread_mutex_lock(&memoria->mutex);
     t_pagina* ret = memoria_buscar_bloque_sin_lock(memoria, file, tag, id_bloque);
-    // pthread_mutex_unlock(&memoria->mutex);
+    pthread_mutex_unlock(&memoria->mutex);
     return ret;
 }
 
