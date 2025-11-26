@@ -66,7 +66,7 @@ int main(int argc, char *argv[])
     sprintf(ruta_config, "/home/utnso/tp-2025-2c-NootNoot/storage/%s.config", path_config);
     config = config_create(ruta_config);
 
-    char *puerto = config_get_string_value(config, "PUERTO_ESCUCHA");
+    int puerto = config_get_int_value(config, "PUERTO_ESCUCHA");
 
     int server_fd = iniciar_servidor(puerto);
     log_info(logger, "Servidor listo para recibir al cliente");

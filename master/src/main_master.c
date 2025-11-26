@@ -17,7 +17,9 @@ int main(int argc, char *argv[])
 	sprintf(ruta_config, "/home/utnso/tp-2025-2c-NootNoot/master/%s.config", path_config);
 	config = config_create(ruta_config);
 	
-	char *puerto = config_get_string_value(config, "PUERTO_ESCUCHA");
+	//char *puerto = config_get_string_value(config, "PUERTO_ESCUCHA");
+
+	int puerto = config_get_int_value(config, "PUERTO_ESCUCHA");
 
 	tiempo_aging = config_get_int_value(config, "TIEMPO_AGING");
 
@@ -271,6 +273,13 @@ void liberar_worker(int idQ)
 	t_worker_conectada *worker_encontrada = encontrar_worker_con_query(workers_conectados, idQ);
 	if (worker_encontrada)
 	{
+
+		log_info(logger, "## Se desaloja la Query %d (%d) del Worker %d - Motivo: %s",
+                     worker_encontrada->query_en_ejecucion->id_query, 
+                     worker_encontrada->query_en_ejecucion->prioridad, 
+                     worker_encontrada->id_worker,
+					 motivo_to_string(DESCONEXION));
+
 		log_info(logger, "Se encontro el worker a liberar con id: %d", worker_encontrada->id_worker);
 		
 		pedido_desalojo(worker_encontrada->socket_cliente);
@@ -286,8 +295,6 @@ void liberar_worker(int idQ)
 		worker_encontrada->libre = true;
 		worker_encontrada->query_en_ejecucion = NULL;
 		contador_workers_libres++;
-		//log_info(logger, "Master -> enviando pedido_desalojo al worker socket=%d (worker id=%d)", worker_encontrada->socket_cliente, worker_encontrada->id_worker);
-		//log_info(logger, "Master -> pedido_desalojo enviado (retorno).");
 
 		sem_post(&sem_hay_workers);
         sem_post(&sem_evento_planificador);

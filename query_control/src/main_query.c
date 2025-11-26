@@ -8,7 +8,7 @@ int main(int argc, char *argv[])
 
     int socket_conexion;
     char *ip;
-    char *puerto;
+    int puerto;
 
     char ruta_config[70];
     char *path_config = argv[1];
@@ -18,11 +18,12 @@ int main(int argc, char *argv[])
     logger = iniciar_logger();
 
     ip = config_get_string_value(config, "IP_MASTER");
-    puerto = config_get_string_value(config, "PUERTO_MASTER");
+    //puerto = config_get_string_value(config, "PUERTO_MASTER");
+    puerto = config_get_int_value(config, "PUERTO_MASTER");
 
     socket_conexion = crear_conexion_cliente(ip, puerto);
 
-    log_info(logger, "## Conexión al Master exitosa. IP: %s, Puerto: %s", ip, puerto);
+    log_info(logger, "## Conexión al Master exitosa. IP: %s, Puerto: %d", ip, puerto);
 
     t_datosHandshake *datos_enviar = malloc(sizeof(t_datosHandshake));
 
