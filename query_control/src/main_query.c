@@ -40,6 +40,8 @@ int main(int argc, char *argv[])
 
     atender_mensajes_master(socket_conexion);
 
+    free(datos_enviar);
+
     terminar_programa(socket_conexion, logger, config);
 
     return 0;
@@ -66,6 +68,12 @@ void atender_mensajes_master(int conexion)
     while (1)
     {
         t_paquete* paquete = recibir_paquete(conexion);
+
+        if(!paquete)
+        {
+            log_error(logger, "Conexión con el Master perdida. Cerrando hilo de escucha.");
+            break;
+        }
 
         switch(paquete->codigo_operacion)
         {

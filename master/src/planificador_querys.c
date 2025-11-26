@@ -471,6 +471,7 @@ void paquete_worker(t_worker_conectada *worker, t_paquete *paquete)
             eliminar_paquete(paquete_para_qc);
             
             log_info(logger, "## Se envía un mensaje de lectura de la Query %d en el Worker %d al Query Control", query_asociada->id_query, worker->id_worker); // [cite: 164]
+            free(lectura_query);
         }
         break;
     case OP_QUERY_END:
