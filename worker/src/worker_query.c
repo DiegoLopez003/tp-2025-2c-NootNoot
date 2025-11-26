@@ -81,13 +81,16 @@ int worker_query_execute_instruction(t_worker* worker, t_instruccion* instr) {
         case INSTR_CREATE: {
             log_info(worker->logger, "EXEC CREATE - %s:%s", instr->file, instr->tag);
 
-            // Enviar solicitud al Storage
             int resultado = worker_storage_send_create(worker, instr->file, instr->tag);
 
             if (resultado == 0) {
                 log_info(worker->logger, "## <QUERY_ID> - File creado correctamente: %s:%s",
                         instr->file, instr->tag);
-            } else {
+
+                t_archivo_worker* nuevo = archivo_worker_create(instr->file, instr->tag);
+                worker_archivo_agregar(worker, nuevo);
+            }
+            else {
                 log_error(worker->logger, "CREATE fallido en Storage para %s:%s",
                         instr->file, instr->tag);
                 rc = -1;
@@ -239,7 +242,7 @@ int worker_query_execute_instruction(t_worker* worker, t_instruccion* instr) {
             free(out);
             break;
         }
-        case INSTR_TAG:
+        case INSTR_TAG:{
             log_info(worker->logger, "EXEC TAG (PC=%d) - %s:%s -> %s:%s",
                     instr->pc,
                     instr->file, instr->tag,
@@ -251,41 +254,64 @@ int worker_query_execute_instruction(t_worker* worker, t_instruccion* instr) {
                 instr->file_destino, instr->tag_destino
             );
 
-            if (r == 0)
+            if (r == 0) {
                 log_info(worker->logger, "## <QUERY_ID> - TAG creado %s:%s -> %s:%s",
                         instr->file, instr->tag,
                         instr->file_destino, instr->tag_destino);
-            else
+
+                t_archivo_worker* nuevo = archivo_worker_create(
+                    instr->file_destino,
+                    instr->tag_destino
+                );
+                worker_archivo_agregar(worker, nuevo);
+            }
+            else {
                 log_error(worker->logger, "## <QUERY_ID> - ERROR TAG %s:%s -> %s:%s",
                         instr->file, instr->tag,
                         instr->file_destino, instr->tag_destino);
+                rc = -1;
+            }
 
             break;
-
+        }
         case INSTR_COMMIT: {
             log_info(worker->logger,
-                "EXEC COMMIT (PC=%d) - %s:%s",
-                instr->pc, instr->file, instr->tag);
+                    "EXEC COMMIT (PC=%d) - %s:%s",
+                    instr->pc, instr->file, instr->tag);
+
+            int flush_ok = worker_realizar_flush_completo(worker, instr->file, instr->tag);
+
+            if (flush_ok != 0) {
+                log_error(worker->logger,
+                        "COMMIT fallido: FLUSH previo falló para %s:%s",
+                        instr->file, instr->tag);
+                rc = -1;
+                break;
+            }
 
             int res = storage_send_commit(worker->fd_storage,
-                                        instr->file, instr->tag);
+                                        instr->file,
+                                        instr->tag);
 
             if (res == 0)
                 log_info(worker->logger,
-                    "## <QUERY_ID> - COMMIT realizado para %s:%s",
-                    instr->file, instr->tag);
-            else
+                        "## <QUERY_ID> - COMMIT realizado para %s:%s",
+                        instr->file, instr->tag);
+            else {
                 log_error(worker->logger,
-                    "COMMIT fallido: %s:%s", instr->file, instr->tag);
+                        "COMMIT fallido en Storage para %s:%s",
+                        instr->file, instr->tag);
+                rc = -1;
+            }
             break;
         }
+
         case INSTR_FLUSH: {
             log_info(worker->logger, "EXEC FLUSH (PC=%d) - %s:%s",
                     instr->pc, instr->file, instr->tag);
-            // Retardo simulado por enunciado
+
             usleep(worker->config->retardo_memoria * 1000);
 
-            // lógica de persistencia
             int res = worker_realizar_flush_completo(worker, instr->file, instr->tag);
 
             if (res == 0) {
@@ -303,28 +329,35 @@ int worker_query_execute_instruction(t_worker* worker, t_instruccion* instr) {
             log_info(worker->logger, "EXEC DELETE (PC=%d) - %s:%s",
                     instr->pc, instr->file, instr->tag);
 
-            // Aplicar retardo por operación de escritura
             usleep(worker->config->retardo_memoria * 1000);
 
             int res = worker_storage_delete(worker, instr->file, instr->tag);
 
             if (res == 0) {
-                log_info(worker->logger, "## <QUERY_ID> - File Eliminado %s:%s", instr->file, instr->tag);
+                log_info(worker->logger,
+                        "## <QUERY_ID> - File Eliminado %s:%s",
+                        instr->file, instr->tag);
 
-                // limpiar estructura local
-                /*ALTERNATIVA PARA JEIVOR:
-                worker_archivo_eliminar(worker, instr->file, instr->tag); */
+                memoria_eliminar_bloques(worker->memoria, instr->file, instr->tag);
+
                 pthread_mutex_lock(&worker->archivos_mutex);
+
                 for (int i = 0; i < list_size(worker->archivos); i++) {
                     t_archivo_worker* a = list_get(worker->archivos, i);
-                    if (strcmp(a->file, instr->file) == 0 && strcmp(a->tag, instr->tag) == 0) {
+
+                    if (strcmp(a->file, instr->file) == 0 &&
+                        strcmp(a->tag, instr->tag) == 0) {
+
                         list_remove_and_destroy_element(worker->archivos, i, archivo_worker_destroy);
                         break;
                     }
                 }
+
                 pthread_mutex_unlock(&worker->archivos_mutex);
-            } else {
-                log_error(worker->logger, "DELETE fallido: Storage no pudo eliminar %s:%s",
+            }
+            else {
+                log_error(worker->logger,
+                        "DELETE fallido: Storage no pudo eliminar %s:%s",
                         instr->file, instr->tag);
                 rc = -1;
             }

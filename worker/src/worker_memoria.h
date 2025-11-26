@@ -47,4 +47,6 @@ int memoria_buscar_victima(t_memoria_worker* memoria);
 void memoria_reemplazar_bloque(t_memoria_worker* memoria, const char* file, const char* tag, int id_bloque, void* contenido);
 void memoria_flush_frame(t_memoria_worker* memoria, t_pagina* pagina);
 
+void memoria_eliminar_bloques(t_memoria_worker* memoria, const char* file, const char* tag);
+
 #endif // WORKER_MEMORIA_H
