@@ -8,6 +8,57 @@
 
 #define MIN(a,b) ((a) < (b) ? (a) : (b))
 
+int worker_realizar_flush_completo(t_worker* worker, const char* file, const char* tag) {
+    log_info(worker->logger, "Iniciando FLUSH para %s:%s...", file, tag);
+    
+    t_memoria_worker* memoria = worker->memoria;
+    int bloques_escritos = 0;
+    int errores = 0;
+
+    // Bloquear memoria para iterar de forma segura sobre los marcos
+    pthread_mutex_lock(&memoria->mutex);
+
+    for (int i = 0; i < memoria->max_frames; i++) {
+        t_pagina* frame = &memoria->frames[i];
+
+        // CRITERIO: marco ocupado, pertenecer al mismo File y Tag, y estar Modificado
+        if (frame->ocupado && frame->bit_modificado &&
+            frame->path_archivo && strcmp(frame->path_archivo, file) == 0 &&
+            frame->tag_archivo && strcmp(frame->tag_archivo, tag) == 0) {
+            
+            log_info(worker->logger, "Flush: Guardando Bloque Lógico %d (Marco %d) modificado.", frame->id_bloque, i);
+
+            // Liberamos mutex momentáneamente - I/O de red
+            // evita que el Worker se congele si el Storage tarda
+            // re-verificamos mínimamente o confiamos en que somos el único hilo ejecutando la query??
+            pthread_mutex_unlock(&memoria->mutex);
+
+            // Llamada a Storage para persistir el bloque
+            int res = worker_storage_write_block(worker, file, tag, frame->id_bloque, frame->contenido);
+
+            pthread_mutex_lock(&memoria->mutex); // Volvemos a tomar el control de la memoria
+
+            if (res == 0) {
+                // Si el Storage confirmó, limpio bit de modificado. Write-Back completo
+                frame->bit_modificado = false; 
+                bloques_escritos++;
+            } else {
+                log_error(worker->logger, "Error al escribir bloque %d en Storage.", frame->id_bloque);
+                errores++;
+            }
+        }
+    }
+    pthread_mutex_unlock(&memoria->mutex);
+
+    if (errores > 0) {
+        return -1; // Si falló al menos un bloque, el flush no es confiable
+    }
+
+    log_info(worker->logger, "FLUSH finalizado con éxito. Bloques persistidos: %d", bloques_escritos);
+    
+    return 0;
+}
+
 int worker_query_execute_instruction(t_worker* worker, t_instruccion* instr) {
     if (!worker || !instr) return -1;
 
@@ -23,13 +74,16 @@ int worker_query_execute_instruction(t_worker* worker, t_instruccion* instr) {
         case INSTR_CREATE: {
             log_info(worker->logger, "EXEC CREATE - %s:%s", instr->file, instr->tag);
 
-            // Enviar solicitud al Storage
             int resultado = worker_storage_send_create(worker, instr->file, instr->tag);
 
             if (resultado == 0) {
                 log_info(worker->logger, "## <QUERY_ID> - File creado correctamente: %s:%s",
                         instr->file, instr->tag);
-            } else {
+
+                t_archivo_worker* nuevo = archivo_worker_create(instr->file, instr->tag);
+                worker_archivo_agregar(worker, nuevo);
+            }
+            else {
                 log_error(worker->logger, "CREATE fallido en Storage para %s:%s",
                         instr->file, instr->tag);
                 rc = -1;
@@ -181,7 +235,7 @@ int worker_query_execute_instruction(t_worker* worker, t_instruccion* instr) {
             free(out);
             break;
         }
-        case INSTR_TAG:
+        case INSTR_TAG:{
             log_info(worker->logger, "EXEC TAG (PC=%d) - %s:%s -> %s:%s",
                     instr->pc,
                     instr->file, instr->tag,
@@ -193,42 +247,65 @@ int worker_query_execute_instruction(t_worker* worker, t_instruccion* instr) {
                 instr->file_destino, instr->tag_destino
             );
 
-            if (r == 0)
+            if (r == 0) {
                 log_info(worker->logger, "## <QUERY_ID> - TAG creado %s:%s -> %s:%s",
                         instr->file, instr->tag,
                         instr->file_destino, instr->tag_destino);
-            else
+
+                t_archivo_worker* nuevo = archivo_worker_create(
+                    instr->file_destino,
+                    instr->tag_destino
+                );
+                worker_archivo_agregar(worker, nuevo);
+            }
+            else {
                 log_error(worker->logger, "## <QUERY_ID> - ERROR TAG %s:%s -> %s:%s",
                         instr->file, instr->tag,
                         instr->file_destino, instr->tag_destino);
+                rc = -1;
+            }
 
             break;
-
+        }
         case INSTR_COMMIT: {
             log_info(worker->logger,
-                "EXEC COMMIT (PC=%d) - %s:%s",
-                instr->pc, instr->file, instr->tag);
+                    "EXEC COMMIT (PC=%d) - %s:%s",
+                    instr->pc, instr->file, instr->tag);
+
+            int flush_ok = worker_realizar_flush_completo(worker, instr->file, instr->tag);
+
+            if (flush_ok != 0) {
+                log_error(worker->logger,
+                        "COMMIT fallido: FLUSH previo falló para %s:%s",
+                        instr->file, instr->tag);
+                rc = -1;
+                break;
+            }
 
             int res = storage_send_commit(worker->fd_storage,
-                                        instr->file, instr->tag);
+                                        instr->file,
+                                        instr->tag);
 
             if (res == 0)
                 log_info(worker->logger,
-                    "## <QUERY_ID> - COMMIT realizado para %s:%s",
-                    instr->file, instr->tag);
-            else
+                        "## <QUERY_ID> - COMMIT realizado para %s:%s",
+                        instr->file, instr->tag);
+            else {
                 log_error(worker->logger,
-                    "COMMIT fallido: %s:%s", instr->file, instr->tag);
+                        "COMMIT fallido en Storage para %s:%s",
+                        instr->file, instr->tag);
+                rc = -1;
+            }
             break;
         }
+
         case INSTR_FLUSH: {
             log_info(worker->logger, "EXEC FLUSH (PC=%d) - %s:%s",
                     instr->pc, instr->file, instr->tag);
 
-            // aplicar retardo porque implica escritura en Storage
             usleep(worker->config->retardo_memoria * 1000);
 
-            int res = worker_storage_flush(worker, instr->file, instr->tag);
+            int res = worker_realizar_flush_completo(worker, instr->file, instr->tag);
 
             if (res == 0) {
                 log_info(worker->logger,
@@ -245,28 +322,35 @@ int worker_query_execute_instruction(t_worker* worker, t_instruccion* instr) {
             log_info(worker->logger, "EXEC DELETE (PC=%d) - %s:%s",
                     instr->pc, instr->file, instr->tag);
 
-            // Aplicar retardo por operación de escritura
             usleep(worker->config->retardo_memoria * 1000);
 
             int res = worker_storage_delete(worker, instr->file, instr->tag);
 
             if (res == 0) {
-                log_info(worker->logger, "## <QUERY_ID> - File Eliminado %s:%s", instr->file, instr->tag);
+                log_info(worker->logger,
+                        "## <QUERY_ID> - File Eliminado %s:%s",
+                        instr->file, instr->tag);
 
-                // limpiar estructura local
-                /*ALTERNATIVA PARA JEIVOR:
-                worker_archivo_eliminar(worker, instr->file, instr->tag); */
+                memoria_eliminar_bloques(worker->memoria, instr->file, instr->tag);
+
                 pthread_mutex_lock(&worker->archivos_mutex);
+
                 for (int i = 0; i < list_size(worker->archivos); i++) {
                     t_archivo_worker* a = list_get(worker->archivos, i);
-                    if (strcmp(a->file, instr->file) == 0 && strcmp(a->tag, instr->tag) == 0) {
+
+                    if (strcmp(a->file, instr->file) == 0 &&
+                        strcmp(a->tag, instr->tag) == 0) {
+
                         list_remove_and_destroy_element(worker->archivos, i, archivo_worker_destroy);
                         break;
                     }
                 }
+
                 pthread_mutex_unlock(&worker->archivos_mutex);
-            } else {
-                log_error(worker->logger, "DELETE fallido: Storage no pudo eliminar %s:%s",
+            }
+            else {
+                log_error(worker->logger,
+                        "DELETE fallido: Storage no pudo eliminar %s:%s",
                         instr->file, instr->tag);
                 rc = -1;
             }
@@ -337,6 +421,13 @@ int worker_query_execute_all(t_worker* worker, t_list* instrucciones) {
              break;
         }
     }
+    // Si la query terminó sola, guardamos el último PC
+    pthread_mutex_lock(&worker->mutex_desalojo);
+    worker->pc_guardado_desalojo = pc_actual;
+    pthread_mutex_unlock(&worker->mutex_desalojo);
+    // post x si Master manda desalojo justo ahora, evita que el hilo principal quede esperando un hilo muerto.
+    sem_post(&worker->sem_confirmacion_desalojo);
+    
     return 0;
 }
 

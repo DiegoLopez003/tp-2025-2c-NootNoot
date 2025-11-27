@@ -30,4 +30,5 @@ t_archivo_worker* worker_archivo_buscar(t_worker* w, const char* file, const cha
 int worker_archivo_eliminar(t_worker* w, const char* file, const char* tag);
 int worker_archivo_agregar(t_worker* w, t_archivo_worker* archivo);
 
+int worker_realizar_flush_completo(t_worker* worker, const char* file, const char* tag);
 #endif

@@ -124,10 +124,9 @@ void memoria_destruir_cache(t_memoria_worker* memoria) {
 // ===================== OPERACIONES ======================
 
 t_pagina* memoria_buscar_bloque(t_memoria_worker* memoria, const char* file, const char* tag, int id_bloque) {
-    // Si necesitas lock externo, descomenta:
-    // pthread_mutex_lock(&memoria->mutex);
+    pthread_mutex_lock(&memoria->mutex);
     t_pagina* ret = memoria_buscar_bloque_sin_lock(memoria, file, tag, id_bloque);
-    // pthread_mutex_unlock(&memoria->mutex);
+    pthread_mutex_unlock(&memoria->mutex);
     return ret;
 }
 
@@ -317,4 +316,52 @@ static t_pagina* memoria_buscar_bloque_sin_lock(t_memoria_worker* memoria, const
         }
     }
     return NULL;
+}
+
+void memoria_eliminar_bloques(t_memoria_worker* memoria, const char* file, const char* tag) {
+    if (!memoria || !file || !tag) return;
+
+    pthread_mutex_lock(&memoria->mutex);
+
+    log_info(memoria->logger,
+             "Eliminando todas las páginas en memoria de %s:%s ...",
+             file, tag);
+
+    for (int i = list_size(memoria->paginas) - 1; i >= 0; i--) {
+        t_pagina* p = list_get(memoria->paginas, i);
+
+        if (p->ocupado &&
+            p->path_archivo && strcmp(p->path_archivo, file) == 0 &&
+            p->tag_archivo  && strcmp(p->tag_archivo,  tag)  == 0) {
+
+            list_remove(memoria->paginas, i);   // solo borro referencia
+        }
+    }
+
+    for (int i = 0; i < memoria->max_frames; i++) {
+        t_pagina* frame = &memoria->frames[i];
+
+        if (!frame->ocupado) continue;
+
+        if (frame->path_archivo && strcmp(frame->path_archivo, file) == 0 &&
+            frame->tag_archivo  && strcmp(frame->tag_archivo,  tag)  == 0) {
+
+            log_info(memoria->logger,
+                     "## Query <QUERY_ID>: Se libera el Marco: %d perteneciente al - File: %s - Tag: %s",
+                     i, file, tag);
+
+            free(frame->path_archivo);
+            free(frame->tag_archivo);
+
+            frame->path_archivo = NULL;
+            frame->tag_archivo = NULL;
+            frame->id_bloque = -1;
+            frame->ocupado = false;
+            frame->bit_uso = false;
+            frame->bit_modificado = false;
+
+            // No borramos contenido → queda sucio, pero no importa porque ocupado=false
+        }
+    }
+    pthread_mutex_unlock(&memoria->mutex);
 }

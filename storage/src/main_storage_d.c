@@ -660,6 +660,11 @@ void consulta_fresh()
         config_destroy(superblock);
         free(ruta_superblock);
 
+        //---IMPORTANTE ESTO HAY QUE REFACTORIZARLO---//
+        //hago esto solo momentaneamente para que funcione globalmente
+        block_size_global = block_size;
+        //-------------------------------------------//
+
         bitmap_global = bitmap_crear(punto_montaje, total_blocks);
         break;
     default:
