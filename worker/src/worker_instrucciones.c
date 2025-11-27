@@ -338,6 +338,13 @@ void* worker_storage_read_block(t_worker* worker, const char* file, const char* 
         return NULL;
     }
 
+    // Verificar si el buffer tiene datos antes de copiar
+    if (resp->buffer->size < worker->block_size) {
+        log_error(worker->logger, "Storage devolvió un bloque incompleto o vacío (Error de lectura).");
+        destruir_paquete(resp);
+        return NULL; // Retornar NULL para que memoria_buscar_bloque sepa que falló
+    }
+
     void* contenido = malloc(worker->block_size);
     memcpy(contenido, resp->buffer->stream, worker->block_size);
 

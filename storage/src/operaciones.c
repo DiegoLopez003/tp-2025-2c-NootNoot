@@ -71,7 +71,7 @@ int op_crear_file_tag(const char *file, const char *tag, int query_id)
     fprintf(meta, "TAMAÑO=0\nBLOCKS=[]\nESTADO=WORK_IN_PROGRESS\n");
     fclose(meta);
 
-    log_info(logger, "##%d - File Creado %s:%s", query_id, file, tag);
+    //log_info(logger, "##%d - File Creado %s:%s", query_id, file, tag);
 
     free(ruta_file);
     free(ruta_tag);
@@ -375,10 +375,10 @@ int op_truncar_file_tag(const char *file, const char *tag, uint32_t nuevo_tam, i
             log_error(logger, "##%d - TRUNCATE: Error al guardar metadata.config de %s:%s", query_id, file, tag);
             resultado = -1;
         }
-        else
-        {
-            log_info(logger, "##%d - File Truncado %s:%s - Tamaño: %u", query_id, file, tag, nuevo_tam);
-        }
+        //else
+        //{
+        //    log_info(logger, "##%d - File Truncado %s:%s - Tamaño: %u", query_id, file, tag, nuevo_tam);
+        //}
         free(bloques_str_nueva);
         list_destroy(bloques_actualizados);
     }
@@ -774,10 +774,8 @@ int op_commit_file_tag(const char* file, const char* tag, int query_id) {
             continue;
         }
         
-        // Buscar bloque duplicado
-        pthread_mutex_lock(&mutex_hash_index);
+        // Buscar bloque duplicado/
         char* bloque_existente = bloque_fisico_por_hash(blocks_hash_index, hash);
-        pthread_mutex_unlock(&mutex_hash_index);
 
         if(bloque_existente != NULL) {
             // Extraer número del bloque existente
@@ -791,6 +789,15 @@ int op_commit_file_tag(const char* file, const char* tag, int query_id) {
                 free(ruta_bloque_actual);
                 resultado = -1;
                 continue;
+            }else {
+                // Agregar nuevo hash al índice
+                char* nombre_bloque = string_from_format("block%04d", bloque_fisico_actual);
+                
+                // ERROR ANTERIOR: pthread_mutex_lock(&mutex_hash_index); <-- BORRAR ESTA LINEA
+                agregar_bloque_hash(blocks_hash_index, hash, nombre_bloque);
+                // ERROR ANTERIOR: pthread_mutex_unlock(&mutex_hash_index); <-- BORRAR ESTA LINEA
+                
+                free(nombre_bloque);
             }
             
             // Si encontramos un bloque duplicado, reemplazar
@@ -811,6 +818,19 @@ int op_commit_file_tag(const char* file, const char* tag, int query_id) {
             agregar_bloque_hash(blocks_hash_index, hash, nombre_bloque);
             pthread_mutex_unlock(&mutex_hash_index);
             free(nombre_bloque);
+        }
+
+        config_set_value(metadata, "ESTADO", "COMMITED");
+        if (!config_save(metadata)) {
+            log_error(logger,"ERROR EN EL CAMBIO DE ESTADO EN LA METADATA");
+        } else {
+            // Persistir índice de hash actualizado
+            
+            // ERROR ANTERIOR: pthread_mutex_lock(&mutex_hash_index); <-- BORRAR ESTA LINEA
+            guardar_blocks_hash_index(punto_montaje_global, blocks_hash_index);
+            // ERROR ANTERIOR: pthread_mutex_unlock(&mutex_hash_index); <-- BORRAR ESTA LINEA
+            
+            log_info(logger, "##%d - Commit de File:Tag %s:%s", query_id, file, tag);
         }
         
         free(contenido);
@@ -952,7 +972,7 @@ void* op_leer_bloque(const char* file, const char* tag, uint32_t bloque_logico, 
         free(ruta_tag_dir);
         return NULL;
     }
-    free(ruta_tag_dir);
+    
     ////
 
 
@@ -1053,10 +1073,8 @@ void* op_leer_bloque(const char* file, const char* tag, uint32_t bloque_logico, 
                  query_id, block_size_global, leidos);
         free(contenido);
         contenido = NULL;
-    } else {
-        log_info(logger, "##%d - Bloque Lógico Leído %s:%s - Número de Bloque: %u", 
-                query_id, file, tag, bloque_logico);
-    }
+    } 
+    //else {log_info(logger, "##%d - Bloque Lógico Leído %s:%s - Número de Bloque: %u", query_id, file, tag, bloque_logico);}
     
     // Aplicar retardo por acceso a bloque
     int retardo_bloque = config_get_int_value(config, "RETARDO_ACCESO_BLOQUE"); 
@@ -1067,8 +1085,8 @@ void* op_leer_bloque(const char* file, const char* tag, uint32_t bloque_logico, 
     free(ruta_bloque);
     config_destroy(metadata);
     free(ruta_meta);
+    free(ruta_tag_dir);
     list_destroy(bloques);
-    
     return contenido;
 }
 
@@ -1167,7 +1185,7 @@ int op_crear_tag(const char* file_origen, const char* tag_origen,
     free(ruta_logical_destino);
     free(ruta_meta_destino);
 
-    log_info(logger, "##%d - Tag creado %s:%s", query_id, file_destino, tag_destino);
+    //log_info(logger, "##%d - Tag creado %s:%s", query_id, file_destino, tag_destino);
     return 0;
 
 error_cleanup:

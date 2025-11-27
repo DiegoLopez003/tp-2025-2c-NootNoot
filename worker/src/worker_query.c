@@ -267,6 +267,15 @@ int worker_query_execute_instruction(t_worker* worker, t_instruccion* instr) {
                 "EXEC COMMIT (PC=%d) - %s:%s",
                 instr->pc, instr->file, instr->tag);
 
+            // --- AGREGAR FLUSH IMPLÍCITO ---
+            log_info(worker->logger, "Ejecutando FLUSH implícito previo a COMMIT");
+            int res_flush = worker_realizar_flush_completo(worker, instr->file, instr->tag);
+            if (res_flush != 0) {
+                 log_error(worker->logger, "Fallo FLUSH implícito. Abortando COMMIT.");
+                 rc = -1;
+                 break; 
+            }
+
             int res = storage_send_commit(worker->fd_storage,
                                         instr->file, instr->tag);
 
