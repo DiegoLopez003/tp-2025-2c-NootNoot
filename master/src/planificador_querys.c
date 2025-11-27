@@ -337,7 +337,7 @@ void ejecutar_en_worker(t_propQuery *query, t_worker_conectada *worker_libre)
     agregar_a_paquete(paquete, &query->length_nombre_query, sizeof(int));
     agregar_a_paquete(paquete, (void *)query->nombre_query, query->length_nombre_query);
 	agregar_a_paquete(paquete, &query->id_query, sizeof(int));
-
+    agregar_a_paquete(paquete, &query->program_counter, sizeof(int));
     enviar_paquete(paquete, worker_libre->socket_cliente);
 
     eliminar_paquete(paquete);
