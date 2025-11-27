@@ -348,6 +348,10 @@ void aplicar_aging_a_cola_ready()
     {
         return;
     }
+    if(strcmp(config_get_string_value(config, "ALGORITMO_PLANIFICACION"), "FIFO") == 0)
+    {
+        return;
+    }
 
     // proteger la lista y aplicar la función
     pthread_mutex_lock(&mutex_ready);

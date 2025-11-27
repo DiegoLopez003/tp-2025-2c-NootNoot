@@ -20,7 +20,7 @@ int main(int argc, char *argv[])
 		return EXIT_FAILURE;
 	}
 
-	char ruta_config[70];
+	char ruta_config[100];
 	char *path_config = argv[1];
 
 	logger = log_create("/home/utnso/tp-2025-2c-NootNoot/master/logger_master.log", "master", 1, LOG_LEVEL_INFO);
