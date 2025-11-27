@@ -253,13 +253,13 @@ t_workerStorage *recibir_paquete_id(int socket_worker)
 
     if (paquete == NULL)
     {
-        log_error(logger, "Error al recibir handshake de CPU");
+        log_error(logger, "Error al recibir handshake de WORKER");
         send(socket_worker, &result_error, sizeof(int), 0);
         return NULL;
     }
     if (paquete->codigo_operacion != HANDSHAKE_WORKER)
     {
-        log_error(logger, "Código de operación desconocido para recibir el identificador de CPU");
+        log_error(logger, "Código de operación desconocido para recibir el identificador de WORKER");
         send(socket_worker, &result_error, sizeof(int), 0);
         eliminar_paquete(paquete);
         return NULL;
