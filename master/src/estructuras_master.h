@@ -24,7 +24,7 @@ extern pthread_mutex_t mutex_ready;
 extern pthread_mutex_t mutex_exec;
 extern pthread_mutex_t mutex_exit;
 extern pthread_mutex_t mutex_worker;
-extern pthread_mutex_t mutex_query;
+//extern pthread_mutex_t mutex_query;
 
 void inicializar_estructuras_master();
 void destruir_estructuras_master();
