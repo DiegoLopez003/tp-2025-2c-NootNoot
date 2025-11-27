@@ -54,16 +54,9 @@ int worker_realizar_flush_completo(t_worker* worker, const char* file, const cha
         return -1; // Si falló al menos un bloque, el flush no es confiable
     }
 
-    // Enviar señal de FLUSH explícito al Storage para persistir cambios en sus estructuras/disco
-    int res_storage = worker_storage_flush(worker, file, tag);
+    log_info(worker->logger, "FLUSH finalizado con éxito. Bloques persistidos: %d", bloques_escritos);
     
-    if (res_storage == 0) {
-        log_info(worker->logger, "FLUSH finalizado con éxito. Bloques persistidos: %d", bloques_escritos);
-    } else {
-        log_error(worker->logger, "Fallo en la operación FLUSH del Storage.");
-    }
-    
-    return res_storage;
+    return 0;
 }
 
 int worker_query_execute_instruction(t_worker* worker, t_instruccion* instr) {
