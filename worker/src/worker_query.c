@@ -421,6 +421,13 @@ int worker_query_execute_all(t_worker* worker, t_list* instrucciones) {
              break;
         }
     }
+    // Si la query terminó sola, guardamos el último PC
+    pthread_mutex_lock(&worker->mutex_desalojo);
+    worker->pc_guardado_desalojo = pc_actual;
+    pthread_mutex_unlock(&worker->mutex_desalojo);
+    // post x si Master manda desalojo justo ahora, evita que el hilo principal quede esperando un hilo muerto.
+    sem_post(&worker->sem_confirmacion_desalojo);
+    
     return 0;
 }
 
