@@ -529,7 +529,7 @@ void desconexion_worker(t_worker_conectada *worker)
 
     // guardo la query y la sac de la lista
     t_propQuery *query_afectada = worker_encontrada->query_en_ejecucion;
-    list_remove_element(workers_conectados, worker_encontrada->query_en_ejecucion);
+    list_remove_element(workers_conectados, worker_encontrada);
     contador_workers--;
 
     // decremento porque hay un worker menos
