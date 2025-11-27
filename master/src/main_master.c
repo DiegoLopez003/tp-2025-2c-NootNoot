@@ -7,14 +7,15 @@ int contador_workers_libres = 0;
 int contador_workers = 0;
 int tiempo_aging;
 
-void liberar_y_salir(int s){
+void liberar_y_salir(int s)
+{
 	log_info(logger, "Cierre recibida (%d). Terminando Master...", s);
-    sem_post(&sem_avanzar);
+	sem_post(&sem_avanzar);
 }
 
 int main(int argc, char *argv[])
 {
-	if(argc != 2)
+	if (argc != 2)
 	{
 		fprintf(stderr, "Falta algun argumento.\n");
 		return EXIT_FAILURE;
@@ -45,7 +46,7 @@ int main(int argc, char *argv[])
 
 	log_info(logger, "[MAIN_MASTER] Iniciando estructuras necesarias...");
 
-	inicializar_estructuras_master();	
+	inicializar_estructuras_master();
 
 	log_info(logger, "[MAIN_MASTER] Iniciando conexiones...");
 
@@ -66,7 +67,7 @@ int main(int argc, char *argv[])
 	destruir_estructuras_master();
 
 	config_destroy(config);
-    log_destroy(logger);
+	log_destroy(logger);
 	free(socketParaHilo);
 
 	printf("[MAIN_MASTER] Master finalizado con exito.\n");
@@ -80,7 +81,7 @@ void *iniciar_conexiones(void *socket_server)
 	int socketServerDeHilo = *(int *)socket_server;
 
 	// int result_ok = 0;
-	//int result_error = -1;
+	// int result_error = -1;
 
 	pthread_t hilo_cliente;
 	while (1)
@@ -108,7 +109,7 @@ void *iniciar_conexiones(void *socket_server)
 			worker->socket_cliente = socket_cliente;
 			worker->query_en_ejecucion = NULL;
 
-			sem_init(&worker->sem_desalojo, 0, 0); 
+			sem_init(&worker->sem_desalojo, 0, 0);
 
 			// bloqueo para que otros hilos no afecten la lista global
 			pthread_mutex_lock(&mutex_worker);
@@ -137,12 +138,12 @@ void *iniciar_conexiones(void *socket_server)
 			break;
 		case HANDSHAKE_QUERY:
 			t_handshakeQuery *paquete_handshake_query = recibir_paquete_handshake_query(paquete_handshake);
-			//log_info(logger, "El tipo de cliente recibido es: %s", paquete_handshake_query->modulo);
-			//log_info(logger, "El nombre del archivo recibido es: %s", paquete_handshake_query->nombre_query);
-			//log_info(logger, "La prioridad recibida de la query %s es %d", paquete_handshake_query->modulo, paquete_handshake_query->prioridad);
+			// log_info(logger, "El tipo de cliente recibido es: %s", paquete_handshake_query->modulo);
+			// log_info(logger, "El nombre del archivo recibido es: %s", paquete_handshake_query->nombre_query);
+			// log_info(logger, "La prioridad recibida de la query %s es %d", paquete_handshake_query->modulo, paquete_handshake_query->prioridad);
 
 			t_propQuery *query = crear_query_para_ready(paquete_handshake_query->nombre_query, paquete_handshake_query->prioridad, socket_cliente);
-			//log_info(logger, "Query -> Nombre: %s | id_Query: %d | Estado actual: %s | Prioridad: %d", query->nombre_query, query->id_query, estado_a_string(query->estado_actual), query->prioridad);
+			// log_info(logger, "Query -> Nombre: %s | id_Query: %d | Estado actual: %s | Prioridad: %d", query->nombre_query, query->id_query, estado_a_string(query->estado_actual), query->prioridad);
 
 			t_propQuery *query_para_hilo = malloc(sizeof(t_propQuery));
 			*query_para_hilo = *query;
@@ -186,27 +187,27 @@ void *atender_querys(void *query)
 	char buffer[64];
 	int respuesta_desconexion = recv(query_socket, buffer, sizeof(buffer), 0);
 
-	if (respuesta_desconexion <= 0)// Si se desconecta
+	if (respuesta_desconexion <= 0) // Si se desconecta
 	{
 		t_propQuery *query_cancelada = buscar_y_remover_query(query_id); // busco la query cancelada en las lista tanto ready como exec
-		
+
 		if (query_cancelada == NULL)
-        {
-            log_debug(logger, "Hilo Query %d: Socket cerrado, query no encontrada en READY/EXEC (probablemente finalizó OK).", query_id);
-            return NULL; 
-        }
+		{
+			log_debug(logger, "Hilo Query %d: Socket cerrado, query no encontrada en READY/EXEC (probablemente finalizó OK).", query_id);
+			return NULL;
+		}
 
 		log_info(logger, "## Se desconecta un Query Control. Se finaliza la Query %d (estaba en %s) con prioridad %d. Nivel multiprocesamiento %d",
-					 query_cancelada->id_query,
-					 estado_a_string(query_cancelada->estado_actual),
-					 query_cancelada->prioridad,
-					 contador_workers);
+				 query_cancelada->id_query,
+				 estado_a_string(query_cancelada->estado_actual),
+				 query_cancelada->prioridad,
+				 contador_workers);
 
 		if (query_cancelada)
 		{
 			t_estado_query estado_anterior = query_cancelada->estado_actual;
 
-			enviar_a_exit(query_cancelada); 
+			enviar_a_exit(query_cancelada);
 
 			switch (estado_anterior)
 			{
@@ -298,18 +299,18 @@ void liberar_worker(int idQ)
 	{
 
 		log_info(logger, "## Se desaloja la Query %d (%d) del Worker %d - Motivo: %s",
-                     worker_encontrada->query_en_ejecucion->id_query, 
-                     worker_encontrada->query_en_ejecucion->prioridad, 
-                     worker_encontrada->id_worker,
-					 motivo_to_string(DESCONEXION));
+				 worker_encontrada->query_en_ejecucion->id_query,
+				 worker_encontrada->query_en_ejecucion->prioridad,
+				 worker_encontrada->id_worker,
+				 motivo_to_string(DESCONEXION));
 
 		log_info(logger, "Se encontro el worker a liberar con id: %d", worker_encontrada->id_worker);
-		
+
 		pedido_desalojo(worker_encontrada->socket_cliente);
 		pthread_mutex_unlock(&mutex_worker);
 
 		log_info(logger, "Esperando confirmación de desalojo del Worker %d...", worker_encontrada->id_worker);
-        sem_wait(&worker_encontrada->sem_desalojo);
+		sem_wait(&worker_encontrada->sem_desalojo);
 
 		pthread_mutex_lock(&mutex_worker);
 
@@ -320,7 +321,7 @@ void liberar_worker(int idQ)
 		contador_workers_libres++;
 
 		sem_post(&sem_hay_workers);
-        sem_post(&sem_evento_planificador);
+		sem_post(&sem_evento_planificador);
 
 		pthread_mutex_unlock(&mutex_worker);
 	}

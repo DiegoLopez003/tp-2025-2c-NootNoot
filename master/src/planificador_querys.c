@@ -247,6 +247,8 @@ void asignar_query_a_worker()
 
         worker_elegido->query_en_ejecucion = query_ejecutar;
 
+
+
         log_info(logger, "## Se envía la Query %d (%d) al Worker %d", query_ejecutar->id_query, query_ejecutar->prioridad, worker_elegido->id_worker);
 
         ejecutar_en_worker(query_ejecutar, worker_elegido);
@@ -334,7 +336,7 @@ void ejecutar_en_worker(t_propQuery *query, t_worker_conectada *worker_libre)
 
     agregar_a_paquete(paquete, &query->length_nombre_query, sizeof(int));
     agregar_a_paquete(paquete, (void *)query->nombre_query, query->length_nombre_query);
-    agregar_a_paquete(paquete, &query->program_counter, sizeof(int));
+	agregar_a_paquete(paquete, &query->id_query, sizeof(int));
 
     enviar_paquete(paquete, worker_libre->socket_cliente);
 
