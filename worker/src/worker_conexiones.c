@@ -104,6 +104,7 @@ void* worker_escuchar_master(void* arg) {
                 log_info(w->logger, "Recibiendo Query...");
                 char* nombre_query = NULL;
                 char* path_query_construido = NULL;
+                int id_query = -1;
                 int start_pc = 0;
 
                 void* stream = paquete->buffer->stream;
@@ -117,9 +118,12 @@ void* worker_escuchar_master(void* arg) {
                 nombre_query[nombre_len] = '\0';
                 stream += nombre_len;
 
+                memcpy(&id_query, stream, sizeof(int));
+                stream += sizeof(int);
+
                 memcpy(&start_pc, stream, sizeof(int));
 
-                log_info(w->logger, "Master solicita ejecutar Query: %s desde PC=%d", nombre_query, start_pc);
+                log_info(w->logger, "Master solicita ejecutar Query: %s con ID:%d desde PC=%d", nombre_query, id_query, start_pc);
 
                 //Construir ruta completa
                 path_query_construido = string_new();
