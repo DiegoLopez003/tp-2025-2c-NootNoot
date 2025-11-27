@@ -98,13 +98,16 @@ void algoritmo_fifo()
 void algoritmo_prioridades()
 {
     aplicar_aging_a_cola_ready();
+
     printf("Muestro lista de querys antes de ordenar.\n");
     mostrar_lista_querys(cola_querys_ready);
+
     pthread_mutex_lock(&mutex_ready);
     ordernar_segun_prioridad();
+    pthread_mutex_unlock(&mutex_ready);
+    
     printf("Muestro lista de querys despues de ordenar.\n");
     mostrar_lista_querys(cola_querys_ready);
-    pthread_mutex_unlock(&mutex_ready);
 
     asignar_query_a_worker();
 
@@ -345,6 +348,10 @@ void aplicar_aging_a_cola_ready()
     {
         return;
     }
+    if(strcmp(config_get_string_value(config, "ALGORITMO_PLANIFICACION"), "FIFO") == 0)
+    {
+        return;
+    }
 
     // proteger la lista y aplicar la función
     pthread_mutex_lock(&mutex_ready);
@@ -529,7 +536,7 @@ void desconexion_worker(t_worker_conectada *worker)
 
     // guardo la query y la sac de la lista
     t_propQuery *query_afectada = worker_encontrada->query_en_ejecucion;
-    list_remove_element(workers_conectados, worker_encontrada->query_en_ejecucion);
+    list_remove_element(workers_conectados, worker_encontrada);
     contador_workers--;
 
     // decremento porque hay un worker menos

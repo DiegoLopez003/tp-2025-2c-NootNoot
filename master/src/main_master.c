@@ -20,7 +20,7 @@ int main(int argc, char *argv[])
 		return EXIT_FAILURE;
 	}
 
-	char ruta_config[70];
+	char ruta_config[100];
 	char *path_config = argv[1];
 
 	logger = log_create("/home/utnso/tp-2025-2c-NootNoot/master/logger_master.log", "master", 1, LOG_LEVEL_INFO);
@@ -43,13 +43,15 @@ int main(int argc, char *argv[])
 	int *socketParaHilo = malloc(sizeof(int));
 	*socketParaHilo = socket_server;
 
+	log_info(logger, "[MAIN_MASTER] Iniciando estructuras necesarias...");
+
+	inicializar_estructuras_master();	
+
 	log_info(logger, "[MAIN_MASTER] Iniciando conexiones...");
+
 	pthread_t conexiones;
 	pthread_create(&conexiones, NULL, iniciar_conexiones, socketParaHilo);
 	pthread_detach(conexiones);
-
-	log_info(logger, "[MAIN_MASTER] Iniciando estructuras necesarias...");
-	inicializar_estructuras_master();	
 
 	log_info(logger, "[MAIN_MASTER] Iniciando planificador...");
 	iniciar_planificador_corto_plazo();
@@ -141,19 +143,19 @@ void *iniciar_conexiones(void *socket_server)
 
 			t_propQuery *query = crear_query_para_ready(paquete_handshake_query->nombre_query, paquete_handshake_query->prioridad, socket_cliente);
 			//log_info(logger, "Query -> Nombre: %s | id_Query: %d | Estado actual: %s | Prioridad: %d", query->nombre_query, query->id_query, estado_a_string(query->estado_actual), query->prioridad);
-			
-			log_info(logger, "## Se conecta un Query Control para ejecutar la Query %s con prioridad %d - Id asignado: %d. Nivel multiprocesamiento %d",
-					 query->nombre_query, query->prioridad, query->id_query, contador_workers);
-
-			pthread_mutex_lock(&mutex_query);
-			list_add(cola_querys_ready, query);
-			pthread_mutex_unlock(&mutex_query);
-
-			sem_post(&sem_hay_querys);
-			sem_post(&sem_evento_planificador);
 
 			t_propQuery *query_para_hilo = malloc(sizeof(t_propQuery));
 			*query_para_hilo = *query;
+
+			log_info(logger, "## Se conecta un Query Control para ejecutar la Query %s con prioridad %d - Id asignado: %d. Nivel multiprocesamiento %d",
+					 query->nombre_query, query->prioridad, query->id_query, contador_workers);
+
+			pthread_mutex_lock(&mutex_ready);
+			list_add(cola_querys_ready, query);
+			pthread_mutex_unlock(&mutex_ready);
+
+			sem_post(&sem_hay_querys);
+			sem_post(&sem_evento_planificador);
 
 			pthread_create(&hilo_cliente, NULL, atender_querys, query_para_hilo);
 			pthread_detach(hilo_cliente);
@@ -278,14 +280,14 @@ void mostrar_lista_workers(t_list *lista)
 
 void mostrar_lista_querys(t_list *lista)
 {
-	pthread_mutex_lock(&mutex_query);
+	pthread_mutex_lock(&mutex_ready);
 	for (int i = 0; i < list_size(lista); i++)
 	{
 		t_propQuery *query = list_get(lista, i);
 		log_info(logger, "Query[%d] -> ID: %d | nombre_query: %s | Prioridad: %d | Socket: %d", i, query->id_query, query->nombre_query,
 				 query->prioridad, query->fd_socket);
 	}
-	pthread_mutex_unlock(&mutex_query);
+	pthread_mutex_unlock(&mutex_ready);
 }
 
 void liberar_worker(int idQ)

@@ -11,14 +11,11 @@ sem_t sem_hay_workers;
 sem_t sem_avanzar;
 sem_t sem_evento_planificador;
 
-sem_t mutex_workers;
-sem_t mutex_querys;
-
 pthread_mutex_t mutex_ready = PTHREAD_MUTEX_INITIALIZER;
 pthread_mutex_t mutex_exec = PTHREAD_MUTEX_INITIALIZER;
 pthread_mutex_t mutex_exit = PTHREAD_MUTEX_INITIALIZER;
 pthread_mutex_t mutex_worker = PTHREAD_MUTEX_INITIALIZER;
-pthread_mutex_t mutex_query = PTHREAD_MUTEX_INITIALIZER;
+//pthread_mutex_t mutex_query = PTHREAD_MUTEX_INITIALIZER;
 
 void destruir_query(void *elemento)
 {
@@ -59,8 +56,6 @@ void inicializar_estructuras_master()
     querys_exec = list_create();
     querys_exit = list_create();
 
-    sem_init(&mutex_workers, 0, 1);
-    sem_init(&mutex_querys, 0, 1);
     sem_init(&sem_hay_querys, 0, 0); // arranca en 0 (sin queries)
     sem_init(&sem_hay_workers, 0, 0);
     sem_init(&sem_evento_planificador, 0, 0);
@@ -86,5 +81,5 @@ void destruir_estructuras_master()
     pthread_mutex_destroy(&mutex_exec);
     pthread_mutex_destroy(&mutex_exit);
     pthread_mutex_destroy(&mutex_worker);
-    pthread_mutex_destroy(&mutex_query);
+    //pthread_mutex_destroy(&mutex_query);
 }
