@@ -79,14 +79,20 @@ void atender_mensajes_master(int conexion)
         switch(paquete->codigo_operacion)
         {
             case LECTURA_QUERY:
+                char* file = deserializar_string(paquete->buffer->stream, &desplazamiento);
+                char* tag  = deserializar_string(paquete->buffer->stream, &desplazamiento);
+                char* contenido = deserializar_string(paquete->buffer->stream, &desplazamiento);
 
-                char* lectura = deserializar_string(paquete->buffer->stream, &desplazamiento);
-                
-                log_info(logger, "# Lectura realizada: File <File:Tag>, contenido: %s", lectura);
-                
-                free(lectura);
+                log_info(logger,
+                    "## Lectura realizada: Archivo <%s:%s>, contenido: %s",
+                    file, tag, contenido);
+
+                free(file);
+                free(tag);
+                free(contenido);
                 eliminar_paquete(paquete);
                 break;
+            
             case FIN_QUERY:
                 char* motivo_fin_query = deserializar_string(paquete->buffer->stream, &desplazamiento);
                 log_info(logger, "## Query Finalizada - %s", motivo_fin_query);

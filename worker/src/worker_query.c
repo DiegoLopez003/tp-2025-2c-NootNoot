@@ -331,6 +331,14 @@ int worker_query_execute_instruction(t_worker* worker, t_instruccion* instr) {
 
             t_paquete* paquete = crear_paquete(OP_RESULTADO_LECTURA);
 
+            uint32_t len_file = strlen(instr->file) + 1;
+            agregar_a_paquete(paquete, &len_file, sizeof(uint32_t));
+            agregar_a_paquete(paquete, instr->file, len_file);
+
+            uint32_t len_tag = strlen(instr->tag) + 1;
+            agregar_a_paquete(paquete, &len_tag, sizeof(uint32_t));
+            agregar_a_paquete(paquete, instr->tag, len_tag);
+
             uint32_t len = instr->size + 1;
             agregar_a_paquete(paquete, &len, sizeof(uint32_t));
             agregar_a_paquete(paquete, text, len);

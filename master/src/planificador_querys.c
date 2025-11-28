@@ -469,26 +469,45 @@ void paquete_worker(t_worker_conectada *worker, t_paquete *paquete)
         sem_post(&worker->sem_desalojo);
         break;
     case OP_RESULTADO_LECTURA:
-        if (query_asociada)
-        {
+            if (query_asociada)
+            {
             int desplazamiento = 0;
-            char *lectura_query = deserializar_string(paquete->buffer->stream, &desplazamiento);
-            uint32_t len_lectura_query = strlen(lectura_query) + 1;
 
-            log_info(logger, "El resultado leido es: %s", lectura_query);
+            // FILE
+            char* file = deserializar_string(paquete->buffer->stream, &desplazamiento);
+
+            // TAG
+            char* tag = deserializar_string(paquete->buffer->stream, &desplazamiento);
+
+            // CONTENIDO
+            char* lectura = deserializar_string(paquete->buffer->stream, &desplazamiento);
+
+            log_info(logger,
+                "Resultado de READ recibido del Worker %d -> %s:%s = \"%s\"",
+                worker->id_worker, file, tag, lectura);
 
             t_paquete *paquete_para_qc = crear_paquete(LECTURA_QUERY);
 
-            agregar_a_paquete(paquete_para_qc, &len_lectura_query, sizeof(uint32_t));
-            agregar_a_paquete(paquete_para_qc, lectura_query, len_lectura_query);
+            uint32_t lf = strlen(file) + 1;
+            uint32_t lt = strlen(tag) + 1;
+            uint32_t lc = strlen(lectura) + 1;
+
+            agregar_a_paquete(paquete_para_qc, &lf, sizeof(uint32_t));
+            agregar_a_paquete(paquete_para_qc, file, lf);
+
+            agregar_a_paquete(paquete_para_qc, &lt, sizeof(uint32_t));
+            agregar_a_paquete(paquete_para_qc, tag, lt);
+
+            agregar_a_paquete(paquete_para_qc, &lc, sizeof(uint32_t));
+            agregar_a_paquete(paquete_para_qc, lectura, lc);
 
             enviar_paquete(paquete_para_qc, query_asociada->fd_socket);
-
             eliminar_paquete(paquete_para_qc);
 
-            log_info(logger, "## Se envía un mensaje de lectura de la Query %d en el Worker %d al Query Control", query_asociada->id_query, worker->id_worker); // [cite: 164]
-            free(lectura_query);
-        }
+            free(file);
+            free(tag);
+            free(lectura);
+            }
         break;
     case OP_QUERY_END:
 
