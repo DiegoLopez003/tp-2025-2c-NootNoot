@@ -475,6 +475,8 @@ void paquete_worker(t_worker_conectada *worker, t_paquete *paquete)
             char *lectura_query = deserializar_string(paquete->buffer->stream, &desplazamiento);
             uint32_t len_lectura_query = strlen(lectura_query) + 1;
 
+            log_info(logger, "El resultado leido es: %s", lectura_query);
+
             t_paquete *paquete_para_qc = crear_paquete(LECTURA_QUERY);
 
             agregar_a_paquete(paquete_para_qc, &len_lectura_query, sizeof(uint32_t));

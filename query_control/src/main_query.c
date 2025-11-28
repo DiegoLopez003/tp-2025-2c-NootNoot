@@ -64,9 +64,10 @@ t_paquete* crear_paquete_handshake_query(t_datosHandshake* datos_enviar)
 
 void atender_mensajes_master(int conexion)
 {
-    int desplazamiento = 0;
     while (1)
     {
+        
+        int desplazamiento = 0;
         t_paquete* paquete = recibir_paquete(conexion);
 
         if(!paquete)
@@ -78,16 +79,27 @@ void atender_mensajes_master(int conexion)
         switch(paquete->codigo_operacion)
         {
             case LECTURA_QUERY:
+
                 char* lectura = deserializar_string(paquete->buffer->stream, &desplazamiento);
+                
                 log_info(logger, "# Lectura realizada: File <File:Tag>, contenido: %s", lectura);
+                
+                free(lectura);
+                eliminar_paquete(paquete);
                 break;
             case FIN_QUERY:
                 char* motivo_fin_query = deserializar_string(paquete->buffer->stream, &desplazamiento);
                 log_info(logger, "## Query Finalizada - %s", motivo_fin_query);
-                exit(EXIT_FAILURE);
+                
+                free(motivo_fin_query);
+                eliminar_paquete(paquete);
+                
+                terminar_programa(conexion, logger, config); 
+                exit(EXIT_SUCCESS);
                 break;
             default:
                 log_warning(logger, "Codigo de operacion desconocido");
+                eliminar_paquete(paquete);
                 break;
         }
     }

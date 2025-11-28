@@ -192,6 +192,8 @@ int worker_query_execute_instruction(t_worker* worker, t_instruccion* instr) {
                             marco_reemplazado);
                     }
 
+                    free(contenido);
+
                     pagina = memoria_buscar_bloque(
                         worker->memoria,
                         instr->file,
@@ -288,6 +290,8 @@ int worker_query_execute_instruction(t_worker* worker, t_instruccion* instr) {
                             worker->memoria->algoritmo,
                             marco_reemplazado);
                     }
+
+                    free(contenido);
 
                     pagina = memoria_buscar_bloque(
                         worker->memoria,
