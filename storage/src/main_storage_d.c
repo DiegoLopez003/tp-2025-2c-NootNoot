@@ -327,8 +327,13 @@ void *atender_worker_storage(void *args)
         }
 
         // VERIFICACIÓN CRÍTICA: buffer y stream no pueden ser NULL
-        if (paquete->buffer == NULL || paquete->buffer->stream == NULL) {
+        /*if (paquete->buffer == NULL || paquete->buffer->stream == NULL) {
             log_error(logger, "##%d - Paquete inválido recibido", query_id);
+            eliminar_paquete(paquete);
+            continue;
+        }*/
+       if (paquete->buffer == NULL || paquete->buffer->stream == NULL) {
+            log_error(logger, "##? - Paquete inválido recibido");
             eliminar_paquete(paquete);
             continue;
         }
@@ -337,6 +342,11 @@ void *atender_worker_storage(void *args)
         usleep(1000*retardo_op);
 
         void* stream = paquete->buffer->stream;
+        
+        //int query_id;
+        //memcpy(&query_id, stream, sizeof(int));
+        //stream += sizeof(int);
+
         char* file = NULL;
         char* tag = NULL;
 
