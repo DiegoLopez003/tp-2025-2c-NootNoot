@@ -62,6 +62,10 @@ int worker_realizar_flush_completo(t_worker* worker, const char* file, const cha
 int worker_query_execute_instruction(t_worker* worker, t_instruccion* instr) {
     if (!worker || !instr) return -1;
 
+    pthread_mutex_lock(&worker->mutex_query);
+    int id_query_local = worker->id_query_actual;
+    pthread_mutex_unlock(&worker->mutex_query);
+
     if (instr->tipo == INSTR_INVALID) {
         log_error(worker->logger, "Instrucción inválida en PC=%d — omitiendo", instr->pc);
         return -1;
@@ -77,8 +81,8 @@ int worker_query_execute_instruction(t_worker* worker, t_instruccion* instr) {
             int resultado = worker_storage_send_create(worker, instr->file, instr->tag);
 
             if (resultado == 0) {
-                log_info(worker->logger, "## <QUERY_ID> - File creado correctamente: %s:%s",
-                        instr->file, instr->tag);
+                log_info(worker->logger, "## Query %d - File creado correctamente: %s:%s",
+                         id_query_local, instr->file, instr->tag);
 
                 t_archivo_worker* nuevo = archivo_worker_create(instr->file, instr->tag);
                 worker_archivo_agregar(worker, nuevo);
@@ -229,7 +233,7 @@ int worker_query_execute_instruction(t_worker* worker, t_instruccion* instr) {
             text[instr->size] = '\0';
 
             log_info(worker->logger,
-                "## <QUERY_ID> - READ obtenido: %s", text);
+                "## Query %d - READ obtenido: %s", id_query_local, text);
 
             free(text);
             free(out);
@@ -372,13 +376,17 @@ int worker_query_execute_instruction(t_worker* worker, t_instruccion* instr) {
         }
     }
 
-    log_info(worker->logger, "INSTRUCCION_REALIZADA - PC=%d - %s",
-             instr->pc, worker_instruccion_nombre_sin_param(instr));
+    log_info(worker->logger, "## Query %d - Instruccion realizada: %s (PC=%d)",
+             id_query_local, worker_instruccion_nombre_sin_param(instr), instr->pc);
     return rc;
 }
 
 int worker_query_execute_all(t_worker* worker, t_list* instrucciones) {
     if (!worker || !instrucciones) return -1;
+
+    pthread_mutex_lock(&worker->mutex_query);
+    int id_query_local = worker->id_query_actual;
+    pthread_mutex_unlock(&worker->mutex_query);
 
     int pc_actual = -1; // almaceno PC actual
     int pc_final = -1;  // almacena PC final (END o desalojo)
@@ -401,7 +409,7 @@ int worker_query_execute_all(t_worker* worker, t_list* instrucciones) {
             worker->pc_guardado_desalojo = pc_final; // Almacenar PC para que el hilo de escucha lo lea
             pthread_mutex_unlock(&worker->mutex_desalojo);
             
-            log_info(worker->logger, "Ejecución interrumpida por desalojo en PC: %d", pc_final);
+            log_info(worker->logger, "## Query %d: Desalojada por pedido del Master", id_query_local);
             
             // AVISAR al hilo de escucha que ya nos detuvimos
             sem_post(&worker->sem_confirmacion_desalojo);
@@ -409,8 +417,8 @@ int worker_query_execute_all(t_worker* worker, t_list* instrucciones) {
             return 0; // Salimos de la función (y por tanto muere el hilo detached)
         }
 
-        log_info(worker->logger, "FETCH - PC=%d - %s",
-                 instr->pc, worker_instruccion_nombre_sin_param(instr));
+        log_info(worker->logger, "## Query %d: FETCH - Program Counter: %d - %s",
+                 id_query_local, instr->pc, worker_instruccion_nombre_sin_param(instr));
 
         int rc = worker_query_execute_instruction(worker, instr);
         if (rc != 0)
