@@ -343,9 +343,9 @@ void *atender_worker_storage(void *args)
 
         void* stream = paquete->buffer->stream;
         
-        //int query_id;
-        //memcpy(&query_id, stream, sizeof(int));
-        //stream += sizeof(int);
+        int query_id;
+        memcpy(&query_id, stream, sizeof(int));
+        stream += sizeof(int);
 
         char* file = NULL;
         char* tag = NULL;
