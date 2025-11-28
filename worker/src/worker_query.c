@@ -9,7 +9,13 @@
 #define MIN(a,b) ((a) < (b) ? (a) : (b))
 
 int worker_realizar_flush_completo(t_worker* worker, const char* file, const char* tag) {
-    log_info(worker->logger, "Iniciando FLUSH para %s:%s...", file, tag);
+    pthread_mutex_lock(&worker->mutex_query);
+    int qid = worker->id_query_actual;
+    pthread_mutex_unlock(&worker->mutex_query);
+
+    log_info(worker->logger,
+        "## Query %d: Iniciando FLUSH para %s:%s...",
+        qid, file, tag);
     
     t_memoria_worker* memoria = worker->memoria;
     int bloques_escritos = 0;
@@ -26,7 +32,9 @@ int worker_realizar_flush_completo(t_worker* worker, const char* file, const cha
             frame->path_archivo && strcmp(frame->path_archivo, file) == 0 &&
             frame->tag_archivo && strcmp(frame->tag_archivo, tag) == 0) {
             
-            log_info(worker->logger, "Flush: Guardando Bloque Lógico %d (Marco %d) modificado.", frame->id_bloque, i);
+            log_info(worker->logger,
+                "Query %d: Acción: ESCRIBIR - Bloque lógico %d - Marco %d",
+                qid, frame->id_bloque, i);
 
             // Liberamos mutex momentáneamente - I/O de red
             // evita que el Worker se congele si el Storage tarda
@@ -43,7 +51,9 @@ int worker_realizar_flush_completo(t_worker* worker, const char* file, const cha
                 frame->bit_modificado = false; 
                 bloques_escritos++;
             } else {
-                log_error(worker->logger, "Error al escribir bloque %d en Storage.", frame->id_bloque);
+                log_error(worker->logger,
+                    "Query %d: Error al escribir bloque %d en Storage.",
+                    qid, frame->id_bloque);
                 errores++;
             }
         }
@@ -54,7 +64,9 @@ int worker_realizar_flush_completo(t_worker* worker, const char* file, const cha
         return -1; // Si falló al menos un bloque, el flush no es confiable
     }
 
-    log_info(worker->logger, "FLUSH finalizado con éxito. Bloques persistidos: %d", bloques_escritos);
+    log_info(worker->logger,
+        "## Query %d - FLUSH finalizado con éxito. Bloques persistidos: %d",
+        qid, bloques_escritos);
     
     return 0;
 }
