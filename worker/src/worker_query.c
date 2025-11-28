@@ -245,7 +245,7 @@ int worker_query_execute_instruction(t_worker* worker, t_instruccion* instr) {
                     instr->file, instr->tag,
                     instr->file_destino, instr->tag_destino);
 
-            int r = storage_send_tag(
+            int r = storage_send_tag(worker,
                 worker->fd_storage,
                 instr->file, instr->tag,
                 instr->file_destino, instr->tag_destino
@@ -286,7 +286,7 @@ int worker_query_execute_instruction(t_worker* worker, t_instruccion* instr) {
                 break;
             }
 
-            int res = storage_send_commit(worker->fd_storage,
+            int res = storage_send_commit(worker, worker->fd_storage,
                                         instr->file,
                                         instr->tag);
 
