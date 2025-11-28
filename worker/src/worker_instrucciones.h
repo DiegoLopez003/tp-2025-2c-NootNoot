@@ -55,9 +55,9 @@ void worker_instrucciones_destroy_list(t_list* instrucciones);
 
 int worker_storage_send_create(t_worker* worker, const char* file, const char* tag);
 int worker_storage_truncate(t_worker* worker, const char* file, const char* tag, uint32_t new_size); 
-int storage_send_tag(int fd_storage, const char* file_src, const char* tag_src,
+int storage_send_tag(t_worker* worker, int fd_storage, const char* file_src, const char* tag_src,
                      const char* file_dst, const char* tag_dst);
-int storage_send_commit(int fd_storage, const char* file, const char* tag);
+int storage_send_commit(t_worker* worker, int fd_storage, const char* file, const char* tag);
 int worker_storage_flush(t_worker* worker, const char* file, const char* tag); 
 int worker_storage_delete(t_worker* worker, const char* file, const char* tag);
 void* worker_storage_read_block(t_worker* worker, const char* file, const char* tag, uint32_t block_index);

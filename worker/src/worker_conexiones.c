@@ -14,10 +14,8 @@ void* _ejecutar_query_thread(void* arg) {
     t_worker* w = args->worker;
     t_list* instrucciones = args->instrucciones;
 
-    // Ejecutar todas las instrucciones (o hasta desalojo)
     worker_query_execute_all(w, instrucciones);
 
-    // Limpieza de recursos de este hilo
     worker_instrucciones_destroy_list(instrucciones);
     free(args);
     return NULL;
@@ -97,7 +95,7 @@ void* worker_escuchar_master(void* arg) {
             break;
         }
         
-        log_info(w->logger, "Llego un paquete con codigo: %d", paquete->codigo_operacion);
+        log_info(w->logger, "Paquete recibido. OP=%d", paquete->codigo_operacion);
 
         switch (paquete->codigo_operacion) {
             case OP_EXEC_QUERY: {
@@ -123,30 +121,35 @@ void* worker_escuchar_master(void* arg) {
 
                 memcpy(&start_pc, stream, sizeof(int));
 
-                log_info(w->logger, "Master solicita ejecutar Query: %s con ID:%d desde PC=%d", nombre_query, id_query, start_pc);
+                log_info(w->logger, "Master solicita ejecutar Query: %s con ID:%d desde PC=%d",
+                                    nombre_query, id_query, start_pc);
 
-                //Construir ruta completa
                 path_query_construido = string_new();
-                string_append(&path_query_construido, w->config->path_scripts); // Agregar path base
-                if (path_query_construido[strlen(path_query_construido) - 1] != '/') { 
+                string_append(&path_query_construido, w->config->path_scripts);
+                if (path_query_construido[strlen(path_query_construido) - 1] != '/') {
                     string_append(&path_query_construido, "/");
                 }
-                string_append(&path_query_construido, nombre_query); // Agregar nombre del archivo
+                string_append(&path_query_construido, nombre_query);
 
-                log_info(w->logger, "Ruta construida para Query: %s", path_query_construido);
+                log_info(w->logger,
+                    "## Query %d: Se recibe la Query. El path de operaciones es: %s",
+                    id_query, path_query_construido);
+
+                pthread_mutex_lock(&w->mutex_query);
+                w->id_query_actual = id_query;
+                pthread_mutex_unlock(&w->mutex_query);
 
                 // Inicializar campos de desalojo antes de ejecutar
                 pthread_mutex_lock(&w->mutex_desalojo);
                 w->solicitud_desalojo_pendiente = false; // Restablecer flag antes de nueva ejecución
                 w->pc_guardado_desalojo = -1;          // Restablecer PC guardado
-                // Drenar semáforo por si quedó sucio de ejecución anterior
+
                 while(sem_trywait(&w->sem_confirmacion_desalojo) == 0);          
                 pthread_mutex_unlock(&w->mutex_desalojo);
 
                 t_list* instrucciones = worker_instrucciones_cargar(path_query_construido, start_pc, w->logger); 
                 
                 if (instrucciones) {
-                    // --- LANZAR HILO DE EJECUCIÓN ---
                     t_args_ejecucion* args = malloc(sizeof(t_args_ejecucion));
                     args->worker = w;
                     args->instrucciones = instrucciones;
