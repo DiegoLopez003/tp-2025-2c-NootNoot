@@ -52,7 +52,7 @@ void iniciar_planificador_corto_plazo()
     pthread_detach(hilo_planificador);
 
     char *alg = config_get_string_value(config, "ALGORITMO_PLANIFICACION");
-    if (tiempo_aging > 0 && strcmp(alg, "PRIORIDADES") == 0)
+    if (tiempo_aging >= 0 && strcmp(alg, "PRIORIDADES") == 0)
     {
         pthread_t hilo_aging;
         pthread_create(&hilo_aging, NULL, aplicar_aging_a_cola_ready, NULL);
@@ -163,7 +163,7 @@ void algoritmo_prioridades()
     pthread_mutex_lock(&mutex_ready);
     ordernar_segun_prioridad();
     pthread_mutex_unlock(&mutex_ready);
-    
+
     asignar_query_a_worker();
 
     pthread_mutex_lock(&mutex_worker);
