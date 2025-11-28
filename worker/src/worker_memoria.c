@@ -130,42 +130,55 @@ t_pagina* memoria_buscar_bloque(t_memoria_worker* memoria, const char* file, con
     return ret;
 }
 
-void memoria_agregar_bloque(t_memoria_worker* cache, const char* file, const char* tag, int id_bloque, void* contenido) {
+int memoria_agregar_bloque(t_memoria_worker* cache,const char* file,const char* tag,int id_bloque,
+                            void* contenido){
     pthread_mutex_lock(&cache->mutex);
-    
+
     // 1. Buscar marco libre
     for (int i = 0; i < cache->max_frames; i++) {
         if (!cache->frames[i].ocupado) {
-            // Asignar nuevos datos
+
             cache->frames[i].id_bloque = id_bloque;
-            
-            // Gestión de memoria para strings
-            if(cache->frames[i].path_archivo) free(cache->frames[i].path_archivo);
+
+            if (cache->frames[i].path_archivo) free(cache->frames[i].path_archivo);
             cache->frames[i].path_archivo = strdup(file);
-            
-            if(cache->frames[i].tag_archivo) free(cache->frames[i].tag_archivo);
+
+            if (cache->frames[i].tag_archivo) free(cache->frames[i].tag_archivo);
             cache->frames[i].tag_archivo = strdup(tag);
 
             memcpy(cache->frames[i].contenido, contenido, cache->tam_frame);
-            
+
             cache->frames[i].ocupado = true;
-            cache->frames[i].bit_uso = true; 
-            cache->frames[i].bit_modificado = false; 
+            cache->frames[i].bit_uso = true;
+            cache->frames[i].bit_modificado = false;
 
             if (strcmp(cache->algoritmo, "LRU") == 0) {
                 _mover_pagina_al_final(cache, &(cache->frames[i]));
             }
-            log_info(cache->logger, "Bloque cargado en Marco %d: %s:%s Bloque %d", i, file, tag, id_bloque);
+
+            log_info(cache->logger,
+                "Bloque cargado en Marco %d: %s:%s Bloque %d",
+                i, file, tag, id_bloque);
+
             pthread_mutex_unlock(&cache->mutex);
-            return;
+            return -1;
         }
     }
 
-    // 2. Si no hay libre, Reemplazo
-    log_info(cache->logger, "Memoria llena. Reemplazo necesario para %s:%s Bloque %d", file, tag, id_bloque);
-    memoria_reemplazar_bloque(cache, file, tag, id_bloque, contenido);
-    
+    // 2. Necesitamos reemplazo
+    log_info(cache->logger,
+        "Memoria llena. Reemplazo necesario para %s:%s Bloque %d",
+        file, tag, id_bloque);
+
+    int marco_reemplazado = memoria_reemplazar_bloque(
+                                cache,
+                                file,
+                                tag,
+                                id_bloque,
+                                contenido);
+
     pthread_mutex_unlock(&cache->mutex);
+    return marco_reemplazado; // marco reemplazado real
 }
 
 void memoria_marcar_usado(t_memoria_worker* cache, const char* file, const char* tag, int id_bloque, bool modificado) {
@@ -257,44 +270,58 @@ int memoria_buscar_victima(t_memoria_worker* cache) {
     return -1;
 }
 
-void memoria_reemplazar_bloque(t_memoria_worker* memoria, const char* file, const char* tag, int id_bloque_nuevo, void* contenido_nuevo) {
-    // Asume lock tomado
+int memoria_reemplazar_bloque(
+        t_memoria_worker* memoria,
+        const char* file,
+        const char* tag,
+        int id_bloque_nuevo,
+        void* contenido_nuevo)
+{
     int idx_victima = memoria_buscar_victima(memoria);
-    if (idx_victima == -1) {
-        log_error(memoria->logger, "Error: No se encontró víctima para reemplazo.");
-        return;
+    if (idx_victima < 0) {
+        log_error(memoria->logger,
+            "Error: No se encontró víctima para reemplazo.");
+        return -2;
     }
 
     t_pagina* pagina_victima = &memoria->frames[idx_victima];
 
-    // Flush si es necesario
+    // Si está modificado → flush
     if (pagina_victima->bit_modificado) {
-        log_info(memoria->logger, "Victima sucia (Marco %d). Ejecutando FLUSH...", idx_victima);
+        log_info(memoria->logger,
+            "Victima sucia (Marco %d). Ejecutando FLUSH...",
+            idx_victima);
+
         memoria_flush_frame(memoria, pagina_victima);
         pagina_victima->bit_modificado = false;
     }
 
     // Liberar metadatos viejos
-    if (pagina_victima->path_archivo) free(pagina_victima->path_archivo);
-    if (pagina_victima->tag_archivo) free(pagina_victima->tag_archivo);
+    if (pagina_victima->path_archivo)
+        free(pagina_victima->path_archivo);
+    if (pagina_victima->tag_archivo)
+        free(pagina_victima->tag_archivo);
 
-    // Asignar nuevos
-    pagina_victima->id_bloque = id_bloque_nuevo;
+    // Guardar nuevos
     pagina_victima->path_archivo = strdup(file);
     pagina_victima->tag_archivo = strdup(tag);
-    memcpy(pagina_victima->contenido, contenido_nuevo, memoria->tam_frame);
+    pagina_victima->id_bloque = id_bloque_nuevo;
+
+    memcpy(pagina_victima->contenido, contenido_nuevo,
+           memoria->tam_frame);
 
     pagina_victima->ocupado = true;
     pagina_victima->bit_uso = true;
     pagina_victima->bit_modificado = false;
 
-    if (strcmp(memoria->algoritmo, "LRU") == 0) {
+    if (!strcmp(memoria->algoritmo, "LRU"))
         _mover_pagina_al_final(memoria, pagina_victima);
-    }
+
+    return idx_victima;
 }
 
 void memoria_flush_frame(t_memoria_worker* memoria, t_pagina* pagina) {
-    log_info(memoria->logger, "FLUSH SIMULADO: Enviando a Storage %s:%s Bloque %d", 
+    log_info(memoria->logger, "FLUSH: Enviando a Storage %s:%s Bloque %d", 
              pagina->path_archivo, pagina->tag_archivo, pagina->id_bloque);
 }
 
@@ -347,8 +374,8 @@ void memoria_eliminar_bloques(t_memoria_worker* memoria, const char* file, const
             frame->tag_archivo  && strcmp(frame->tag_archivo,  tag)  == 0) {
 
             log_info(memoria->logger,
-                     "## Query <QUERY_ID>: Se libera el Marco: %d perteneciente al - File: %s - Tag: %s",
-                     i, file, tag);
+                    "Se libera el Marco %d del File:%s Tag:%s",
+                    i, file, tag);
 
             free(frame->path_archivo);
             free(frame->tag_archivo);

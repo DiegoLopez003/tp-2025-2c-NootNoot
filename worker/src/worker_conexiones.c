@@ -95,7 +95,7 @@ void* worker_escuchar_master(void* arg) {
             break;
         }
         
-        log_info(w->logger, "Llego un paquete con codigo: %d", paquete->codigo_operacion);
+        log_info(w->logger, "Paquete recibido. OP=%d", paquete->codigo_operacion);
 
         switch (paquete->codigo_operacion) {
             case OP_EXEC_QUERY: {

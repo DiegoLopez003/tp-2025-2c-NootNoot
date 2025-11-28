@@ -39,12 +39,15 @@ void memoria_destruir_cache(t_memoria_worker* memoria);
 /* Operaciones de Búsqueda y Carga */
 // Ahora requieren file y tag para identificar unívocamente al bloque
 t_pagina* memoria_buscar_bloque(t_memoria_worker* memoria, const char* file, const char* tag, int id_bloque);
-void memoria_agregar_bloque(t_memoria_worker* memoria, const char* file, const char* tag, int id_bloque, void* contenido);
+
+int memoria_agregar_bloque(t_memoria_worker* cache,const char* file,const char* tag,int id_bloque,
+                            void* contenido);
 void memoria_marcar_usado(t_memoria_worker* memoria, const char* file, const char* tag, int id_bloque, bool modificado);
 
 /* Internas (Reemplazo y Flush) */
 int memoria_buscar_victima(t_memoria_worker* memoria);
-void memoria_reemplazar_bloque(t_memoria_worker* memoria, const char* file, const char* tag, int id_bloque, void* contenido);
+int memoria_reemplazar_bloque(t_memoria_worker* memoria,const char* file,const char* tag,
+                            int id_bloque_nuevo,void* contenido_nuevo);
 void memoria_flush_frame(t_memoria_worker* memoria, t_pagina* pagina);
 
 void memoria_eliminar_bloques(t_memoria_worker* memoria, const char* file, const char* tag);
