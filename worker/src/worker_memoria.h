@@ -37,18 +37,15 @@ t_memoria_worker* memoria_crear_cache(int tam_memoria_bytes, int tam_frame_bytes
 void memoria_destruir_cache(t_memoria_worker* memoria);
 
 /* Operaciones de Búsqueda y Carga */
-t_pagina* memoria_buscar_bloque(t_memoria_worker* memoria, const char* file, const char* tag, int id_bloque);
-
-int memoria_agregar_bloque(t_memoria_worker* cache,const char* file,const char* tag,int id_bloque,
-                            void* contenido);
-void memoria_marcar_usado(t_memoria_worker* memoria, const char* file, const char* tag, int id_bloque, bool modificado);
+t_pagina* memoria_buscar_bloque(t_memoria_worker* memoria, int id_query, const char* file, const char* tag, int id_bloque);
+int memoria_agregar_bloque(t_memoria_worker* memoria, int id_query, const char* file, const char* tag, int id_bloque, void* contenido);
+void memoria_marcar_usado(t_memoria_worker* memoria, int id_query, const char* file, const char* tag, int id_bloque, bool modificado);
 
 /* Internas (Reemplazo y Flush) */
 int memoria_buscar_victima(t_memoria_worker* memoria);
-int memoria_reemplazar_bloque(t_memoria_worker* memoria,const char* file,const char* tag,
-                            int id_bloque_nuevo,void* contenido_nuevo);
+int memoria_reemplazar_bloque(t_memoria_worker* memoria, int id_query, const char* file, const char* tag, int id_bloque, void* contenido);
 void memoria_flush_frame(t_memoria_worker* memoria, t_pagina* pagina);
 
-void memoria_eliminar_bloques(t_memoria_worker* memoria, const char* file, const char* tag);
+void memoria_eliminar_bloques(t_memoria_worker* memoria, int id_query, const char* file, const char* tag);
 
 #endif
