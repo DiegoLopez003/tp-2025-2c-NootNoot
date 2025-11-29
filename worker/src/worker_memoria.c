@@ -13,7 +13,7 @@ static t_pagina* _obtener_victima_lru(t_memoria_worker* cache);
 
 // ===================== FUNCIONES AUXILIARES LRU ======================
 
-// Función para mover un nodo (página) al final de la lista LRU
+// mover un nodo (página) al final de lista LRU
 static void _mover_pagina_al_final(t_memoria_worker* cache, t_pagina* pagina_a_mover) {
     int index = -1;
     for (int i = 0; i < list_size(cache->paginas); i++) {
@@ -26,12 +26,12 @@ static void _mover_pagina_al_final(t_memoria_worker* cache, t_pagina* pagina_a_m
         list_remove(cache->paginas, index); // Remover de la posición actual
         list_add(cache->paginas, pagina_a_mover); // Agregar al final
     } else {
-        // Si no estaba, lo agregamos al final
+        // Si no estaba, lo agrego al final
         list_add(cache->paginas, pagina_a_mover);
     }
 }
 
-// Función para obtener la víctima LRU (el primer nodo de la lista)
+// obtener víctima LRU (el primer nodo de la lista)
 static t_pagina* _obtener_victima_lru(t_memoria_worker* cache) {
     if (list_is_empty(cache->paginas)) return NULL; 
     return (t_pagina*)list_get(cache->paginas, 0); // El primer elemento es el LRU
@@ -82,7 +82,6 @@ void memoria_destruir_cache(t_memoria_worker* memoria) {
         if (memoria->frames != NULL) {
             for (int i = 0; i < memoria->max_frames; i++) {
                 if (memoria->frames[i].contenido) free(memoria->frames[i].contenido);
-                // NUEVO: Liberar strings
                 if (memoria->frames[i].path_archivo) free(memoria->frames[i].path_archivo);
                 if (memoria->frames[i].tag_archivo) free(memoria->frames[i].tag_archivo);
             }
@@ -244,7 +243,7 @@ int memoria_reemplazar_bloque(t_memoria_worker* memoria, int id_query, const cha
 
     t_pagina* pagina_victima = &memoria->frames[idx_victima];
 
-    // LOG OBLIGATORIO: REEMPLAZO
+    // LOG REEMPLAZO
     log_info(memoria->logger,
         "Query %d: Se reemplaza la página %s:%s/%d por la %s:%s/%d",
         id_query,
@@ -327,7 +326,7 @@ void memoria_eliminar_bloques(t_memoria_worker* memoria, int id_query, const cha
         if (frame->path_archivo && strcmp(frame->path_archivo, file) == 0 &&
             frame->tag_archivo  && strcmp(frame->tag_archivo,  tag)  == 0) {
 
-            // LOG OBLIGATORIO: LIBERACION MARCO
+            // LOG LIBERACION MARCO
             log_info(memoria->logger,
                     "Query %d: Se libera el Marco: %d perteneciente al File: %s Tag: %s",
                     id_query, i, file, tag);
