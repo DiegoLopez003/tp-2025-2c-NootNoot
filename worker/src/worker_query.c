@@ -33,6 +33,8 @@ int worker_realizar_flush_completo(t_worker* worker, const char* file, const cha
             frame->tag_archivo && strcmp(frame->tag_archivo, tag) == 0) {
             
             // Liberamos mutex momentáneamente - I/O de red
+            // evita que el Worker se congele si el Storage tarda
+            // re-verificamos mínimamente o confiamos en que somos el único hilo ejecutando la query??
             pthread_mutex_unlock(&memoria->mutex);
 
             // Llamada a Storage para persistir el bloque
@@ -89,7 +91,7 @@ int worker_query_execute_instruction(t_worker* worker, t_instruccion* instr) {
 
     switch (instr->tipo) {
         case INSTR_CREATE: {
-            // log_info(worker->logger, "EXEC CREATE - %s:%s", instr->file, instr->tag);
+            //log_info(worker->logger, "EXEC CREATE - %s:%s", instr->file, instr->tag);
 
             int resultado = worker_storage_send_create(worker, instr->file, instr->tag);
 
@@ -131,7 +133,8 @@ int worker_query_execute_instruction(t_worker* worker, t_instruccion* instr) {
             break;
         }
         case INSTR_WRITE: {
-            // log_info(worker->logger, "EXEC WRITE (PC=%d)...");
+            /*log_info(worker->logger, "EXEC WRITE (PC=%d) - %s:%s base=%u size=%u", 
+            instr->pc, instr->file, instr->tag, instr->base, instr->size);*/
 
             uint32_t remaining = instr->size;
             uint32_t cursor = 0;
@@ -371,8 +374,7 @@ int worker_query_execute_instruction(t_worker* worker, t_instruccion* instr) {
             // CORREGIDO: Pasar 'worker' en lugar de 'worker->fd_storage'
             int r = storage_send_tag(worker,
                 worker->fd_storage, // firma pide t_worker*, el fd sobra, pero .h pide fd? Revisar .h. 
-                // log: int storage_send_tag(t_worker* worker, int fd_storage...)
-                // pasamos ambos.
+                // log: int storage_send_tag(t_worker* worker, int fd_storage...) pasamos ambos.
                 instr->file, instr->tag,
                 instr->file_destino, instr->tag_destino
             );
@@ -400,7 +402,7 @@ int worker_query_execute_instruction(t_worker* worker, t_instruccion* instr) {
             break;
         }
         case INSTR_COMMIT: {
-            // log_info(worker->logger, "EXEC COMMIT...");
+            //log_info(worker->logger, "EXEC COMMIT (PC=%d) - %s:%s", instr->pc, instr->file, instr->tag);
 
             int flush_ok = worker_realizar_flush_completo(worker, instr->file, instr->tag);
 
@@ -431,7 +433,7 @@ int worker_query_execute_instruction(t_worker* worker, t_instruccion* instr) {
         }
 
         case INSTR_FLUSH: {
-            // log_info(worker->logger, "EXEC FLUSH..."); // Log interno removido
+            //log_info(worker->logger, "EXEC FLUSH (PC=%d) - %s:%s", instr->pc, instr->file, instr->tag);
 
             usleep(worker->config->retardo_memoria * 1000);
 
@@ -449,7 +451,7 @@ int worker_query_execute_instruction(t_worker* worker, t_instruccion* instr) {
             break;
         }
         case INSTR_DELETE: {
-            // log_info(worker->logger, "EXEC DELETE..."); // Log interno removido
+            //log_info(worker->logger, "EXEC DELETE (PC=%d) - %s:%s", instr->pc, instr->file, instr->tag);
 
             usleep(worker->config->retardo_memoria * 1000);
 
