@@ -34,20 +34,29 @@ t_dictionary* cargar_blocks_hash_index(const char* punto_montaje) {
     char* linea = NULL;
     size_t len = 0;
     while (getline(&linea, &len, f) != -1) {
-        string_trim(&linea);
-        if (strlen(linea) == 0) continue;
+        char* linea_procesar = strdup(linea);
+        string_trim(&linea_procesar);
 
-        char* igual = strchr(linea, '=');
+        if (strlen(linea_procesar) == 0) {
+            free(linea_procesar); // Liberar la copia
+            continue;
+        }
+
+        char* igual = strchr(linea_procesar, '=');
         if (igual == NULL) {
-            log_warning(logger, "Línea inválida en blocks_hash_index: %s", linea);
+            log_warning(logger, "Línea inválida en blocks_hash_index: %s", linea_procesar);
+            free(linea_procesar); // Liberar la copia
             continue;
         }
 
         *igual = '\0';
+        
+        char* hash_key = linea_procesar; 
+        char* bloque_value = igual + 1;
 
-        char* bloque = strdup(igual + 1); // El valor sí lo duplicamos (lo gestionamos nosotros)
+        dictionary_put(index, hash_key, strdup(bloque_value));
 
-        dictionary_put(index, linea, bloque);
+        free(linea_procesar);
     }
 
     free(linea);
