@@ -472,6 +472,7 @@ int borrar_directorio_recursivo(const char* dir_path){
             if(ret !=0){
                 log_error(logger, "Error al borrar subdirectorio '%s", ruta_hijo);
             }
+            free(ruta_hijo);
         }
         else if(entry->d_type == DT_REG){
             ret = remove(ruta_hijo);

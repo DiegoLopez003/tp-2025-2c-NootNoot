@@ -44,10 +44,10 @@ t_dictionary* cargar_blocks_hash_index(const char* punto_montaje) {
         }
 
         *igual = '\0';
-        char* hash = strdup(linea);  // Usar strdup en lugar de pointer directo
-        char* bloque = strdup(igual + 1);
 
-        dictionary_put(index, hash, bloque);
+        char* bloque = strdup(igual + 1); // El valor sí lo duplicamos (lo gestionamos nosotros)
+
+        dictionary_put(index, linea, bloque);
     }
 
     free(linea);
@@ -81,9 +81,8 @@ char* bloque_fisico_por_hash(t_dictionary* index, const char* hash) {
     return dictionary_get(index, (char*)hash);
 }
 
-// Agrega una entrada nueva
 void agregar_bloque_hash(t_dictionary* index, const char* hash, const char* bloque_fisico) {
-    dictionary_put(index, strdup(hash), strdup(bloque_fisico));
+    dictionary_put(index, (char*)hash, strdup(bloque_fisico)); 
 }
 
 // Calcula el hash MD5 de un bloque

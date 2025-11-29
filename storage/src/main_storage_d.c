@@ -167,8 +167,6 @@ void iniciar_conexiones_worker(int socket_server)
     while (1)
     {
         int socket_cliente = esperar_cliente(socket_server);
-        int *socket_para_hilo = malloc(sizeof(int));
-        *socket_para_hilo = socket_cliente;
 
         t_workerStorage *worker_recibido = recibir_id_worker(socket_cliente);
         log_info(logger, "Se recibio el siguiente id_worker: %s", worker_recibido->id_worker);
@@ -215,6 +213,11 @@ t_workerStorage *recibir_id_worker(int fd_cliente)
 
     enviar_paquete(paquete, fd_cliente);
     eliminar_paquete(paquete);
+
+    if (config_superblock) {
+        config_destroy(config_superblock);
+        config_superblock = NULL;
+    }
 
     // falta agregar el condicional para ver si se recibio bien el handshake.
     // send(fd_cliente, &result_ok, sizeof(int), 0);
@@ -340,16 +343,16 @@ void *atender_worker_storage(void *args)
 
         int retardo_op = config_get_int_value(config, "RETARDO_OPERACION");
         usleep(1000*retardo_op);
-
         void* stream = paquete->buffer->stream;
         
+        /*
         int query_id;
         memcpy(&query_id, stream, sizeof(int));
         stream += sizeof(int);
-
+        */
         char* file = NULL;
         char* tag = NULL;
-
+        
         switch (paquete->codigo_operacion)
         {
         case OP_CREATE:
