@@ -160,8 +160,9 @@ int memoria_agregar_bloque(t_memoria_worker* cache,const char* file,const char* 
                 "Bloque cargado en Marco %d: %s:%s Bloque %d",
                 i, file, tag, id_bloque);
 
+            int marco_asignado = i;
             pthread_mutex_unlock(&cache->mutex);
-            return -1;
+            return marco_asignado;
         }
     }
 
@@ -199,7 +200,6 @@ void memoria_marcar_usado(t_memoria_worker* cache, const char* file, const char*
 // ===================== REEMPLAZO Y FLUSH ======================
 
 int memoria_buscar_victima(t_memoria_worker* cache) {
-    // Asume lock tomado
     if (cache->max_frames == 0) return -1;
 
     if (strcmp(cache->algoritmo, "LRU") == 0) {
