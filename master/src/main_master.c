@@ -26,7 +26,7 @@ int main(int argc, char *argv[])
 
 	logger = log_create("/home/utnso/tp-2025-2c-NootNoot/master/logger_master.log", "master", 1, LOG_LEVEL_INFO);
 
-	sprintf(ruta_config, "/home/utnso/tp-2025-2c-NootNoot/master/%s.config", path_config);
+	sprintf(ruta_config, "/home/utnso/tp-2025-2c-NootNoot/master/config/%s.config", path_config);
 	config = config_create(ruta_config);
 
 	signal(SIGINT, liberar_y_salir);

@@ -12,7 +12,7 @@ int main(int argc, char *argv[])
 
     char ruta_config[70];
     char *path_config = argv[1];
-    sprintf(ruta_config, "/home/utnso/tp-2025-2c-NootNoot/query_control/%s.config", path_config);
+    sprintf(ruta_config, "/home/utnso/tp-2025-2c-NootNoot/query_control/config/%s.config", path_config);
 
     config = iniciar_config(ruta_config);
     logger = iniciar_logger();

@@ -58,12 +58,12 @@ int main(int argc, char *argv[])
     logger=NULL;
     ///////
 
-    char ruta_config[70];
+    char ruta_config[100];
     char *path_config = argv[1];
 
     
     logger = log_create("logger_storage.log", "Storage", 1, LOG_LEVEL_INFO);
-    sprintf(ruta_config, "/home/utnso/tp-2025-2c-NootNoot/storage/%s.config", path_config);
+    sprintf(ruta_config, "/home/utnso/tp-2025-2c-NootNoot/storage/config/%s.config", path_config);
     config = config_create(ruta_config);
 
     int puerto = config_get_int_value(config, "PUERTO_ESCUCHA");
