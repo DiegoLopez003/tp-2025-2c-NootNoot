@@ -33,9 +33,7 @@ static void _mover_pagina_al_final(t_memoria_worker* cache, t_pagina* pagina_a_m
 
 // Función para obtener la víctima LRU (el primer nodo de la lista)
 static t_pagina* _obtener_victima_lru(t_memoria_worker* cache) {
-    if (list_is_empty(cache->paginas)) {
-        return NULL; 
-    }
+    if (list_is_empty(cache->paginas)) return NULL; 
     return (t_pagina*)list_get(cache->paginas, 0); // El primer elemento es el LRU
 }
 
@@ -43,49 +41,28 @@ static t_pagina* _obtener_victima_lru(t_memoria_worker* cache) {
 
 t_memoria_worker* memoria_crear_cache(int tam_memoria_bytes, int tam_frame_bytes, char* algoritmo, t_log* logger) {
     t_memoria_worker* memoria = malloc(sizeof(t_memoria_worker));
-    if (memoria == NULL) {
-        log_error(logger, "No se pudo asignar memoria para la estructura t_memoria_worker.");
-        return NULL;
-    }
+    if (memoria == NULL) return NULL;
 
     memoria->paginas = list_create(); // Inicializa la lista LRU
-    if (memoria->paginas == NULL) {
-        log_error(logger, "No se pudo crear la lista auxiliar de páginas.");
-        free(memoria);
-        return NULL;
-    }
+    if (memoria->paginas == NULL) { free(memoria); return NULL; }
 
     if (tam_frame_bytes <= 0) {
-        log_error(logger, "Tamaño de frame inválido: %d", tam_frame_bytes);
-        list_destroy(memoria->paginas);
-        free(memoria);
-        return NULL;
+        list_destroy(memoria->paginas); free(memoria); return NULL;
     }
 
     memoria->max_frames = tam_memoria_bytes / tam_frame_bytes;
     memoria->frames = calloc(memoria->max_frames, sizeof(t_pagina));
     
     if (memoria->frames == NULL) {
-        log_error(logger, "No se pudo asignar memoria para el arreglo de frames.");
-        list_destroy(memoria->paginas);
-        free(memoria);
-        return NULL;
+        list_destroy(memoria->paginas); free(memoria); return NULL;
     }
 
     // Inicializar frames
     for (int i = 0; i < memoria->max_frames; i++) {
         memoria->frames[i].contenido = malloc(tam_frame_bytes);
-        if (memoria->frames[i].contenido == NULL) {
-            log_error(logger, "No se pudo asignar memoria para contenido del frame %d.", i);
-            for(int j=0; j<i; j++) free(memoria->frames[j].contenido);
-            free(memoria->frames);
-            list_destroy(memoria->paginas);
-            free(memoria);
-            return NULL;
-        }
         memoria->frames[i].id_bloque = -1;
-        memoria->frames[i].path_archivo = NULL; // NUEVO: Init NULL
-        memoria->frames[i].tag_archivo = NULL;  // NUEVO: Init NULL
+        memoria->frames[i].path_archivo = NULL;
+        memoria->frames[i].tag_archivo = NULL;
         memoria->frames[i].ocupado = false;
         memoria->frames[i].bit_uso = false;
         memoria->frames[i].bit_modificado = false;
@@ -97,8 +74,6 @@ t_memoria_worker* memoria_crear_cache(int tam_memoria_bytes, int tam_frame_bytes
     memoria->logger = logger;
     pthread_mutex_init(&memoria->mutex, NULL);
 
-    log_info(logger, "Memoria Worker INIT: Size=%d, Frame=%d, MaxFrames=%d, Algo=%s", 
-             tam_memoria_bytes, tam_frame_bytes, memoria->max_frames, algoritmo);
     return memoria;
 }
 
@@ -123,15 +98,14 @@ void memoria_destruir_cache(t_memoria_worker* memoria) {
 
 // ===================== OPERACIONES ======================
 
-t_pagina* memoria_buscar_bloque(t_memoria_worker* memoria, const char* file, const char* tag, int id_bloque) {
+t_pagina* memoria_buscar_bloque(t_memoria_worker* memoria, int id_query, const char* file, const char* tag, int id_bloque) {
     pthread_mutex_lock(&memoria->mutex);
     t_pagina* ret = memoria_buscar_bloque_sin_lock(memoria, file, tag, id_bloque);
     pthread_mutex_unlock(&memoria->mutex);
     return ret;
 }
 
-int memoria_agregar_bloque(t_memoria_worker* cache,const char* file,const char* tag,int id_bloque,
-                            void* contenido){
+int memoria_agregar_bloque(t_memoria_worker* cache, int id_query, const char* file, const char* tag, int id_bloque, void* contenido){
     pthread_mutex_lock(&cache->mutex);
 
     // 1. Buscar marco libre
@@ -156,9 +130,10 @@ int memoria_agregar_bloque(t_memoria_worker* cache,const char* file,const char* 
                 _mover_pagina_al_final(cache, &(cache->frames[i]));
             }
 
+            // LOG ASIGNAR MARCO
             log_info(cache->logger,
-                "Bloque cargado en Marco %d: %s:%s Bloque %d",
-                i, file, tag, id_bloque);
+                "Query %d: Se asigna el Marco: %d a la Página: %d perteneciente al File: %s Tag: %s",
+                id_query, i, id_bloque, file, tag);
 
             int marco_asignado = i;
             pthread_mutex_unlock(&cache->mutex);
@@ -166,23 +141,14 @@ int memoria_agregar_bloque(t_memoria_worker* cache,const char* file,const char* 
         }
     }
 
-    // 2. Necesitamos reemplazo
-    log_info(cache->logger,
-        "Memoria llena. Reemplazo necesario para %s:%s Bloque %d",
-        file, tag, id_bloque);
-
-    int marco_reemplazado = memoria_reemplazar_bloque(
-                                cache,
-                                file,
-                                tag,
-                                id_bloque,
-                                contenido);
+    // 2. Reemplazo
+    int marco_reemplazado = memoria_reemplazar_bloque(cache, id_query, file, tag, id_bloque, contenido);
 
     pthread_mutex_unlock(&cache->mutex);
     return marco_reemplazado; // marco reemplazado real
 }
 
-void memoria_marcar_usado(t_memoria_worker* cache, const char* file, const char* tag, int id_bloque, bool modificado) {
+void memoria_marcar_usado(t_memoria_worker* cache, int id_query, const char* file, const char* tag, int id_bloque, bool modificado) {
     pthread_mutex_lock(&cache->mutex);
     t_pagina* p = memoria_buscar_bloque_sin_lock(cache, file, tag, id_bloque);
     if (p) {
@@ -270,45 +236,37 @@ int memoria_buscar_victima(t_memoria_worker* cache) {
     return -1;
 }
 
-int memoria_reemplazar_bloque(
-        t_memoria_worker* memoria,
-        const char* file,
-        const char* tag,
-        int id_bloque_nuevo,
-        void* contenido_nuevo)
+int memoria_reemplazar_bloque(t_memoria_worker* memoria, int id_query, const char* file, const char* tag, int id_bloque_nuevo, void* contenido_nuevo)
 {
+    // Asume lock tomado
     int idx_victima = memoria_buscar_victima(memoria);
-    if (idx_victima < 0) {
-        log_error(memoria->logger,
-            "Error: No se encontró víctima para reemplazo.");
-        return -2;
-    }
+    if (idx_victima < 0) return -2;
 
     t_pagina* pagina_victima = &memoria->frames[idx_victima];
 
-    // Si está modificado → flush
-    if (pagina_victima->bit_modificado) {
-        log_info(memoria->logger,
-            "Victima sucia (Marco %d). Ejecutando FLUSH...",
-            idx_victima);
+    // LOG OBLIGATORIO: REEMPLAZO
+    log_info(memoria->logger,
+        "Query %d: Se reemplaza la página %s:%s/%d por la %s:%s/%d",
+        id_query,
+        pagina_victima->path_archivo, pagina_victima->tag_archivo, pagina_victima->id_bloque,
+        file, tag, id_bloque_nuevo);
 
+    if (pagina_victima->bit_modificado) {
+        log_info(memoria->logger, "Query %d: Victima sucia (Marco %d). Ejecutando FLUSH...", id_query, idx_victima);
         memoria_flush_frame(memoria, pagina_victima);
         pagina_victima->bit_modificado = false;
     }
 
     // Liberar metadatos viejos
-    if (pagina_victima->path_archivo)
-        free(pagina_victima->path_archivo);
-    if (pagina_victima->tag_archivo)
-        free(pagina_victima->tag_archivo);
+    if (pagina_victima->path_archivo) free(pagina_victima->path_archivo);
+    if (pagina_victima->tag_archivo) free(pagina_victima->tag_archivo);
 
     // Guardar nuevos
     pagina_victima->path_archivo = strdup(file);
     pagina_victima->tag_archivo = strdup(tag);
     pagina_victima->id_bloque = id_bloque_nuevo;
 
-    memcpy(pagina_victima->contenido, contenido_nuevo,
-           memoria->tam_frame);
+    memcpy(pagina_victima->contenido, contenido_nuevo, memoria->tam_frame);
 
     pagina_victima->ocupado = true;
     pagina_victima->bit_uso = true;
@@ -345,14 +303,10 @@ static t_pagina* memoria_buscar_bloque_sin_lock(t_memoria_worker* memoria, const
     return NULL;
 }
 
-void memoria_eliminar_bloques(t_memoria_worker* memoria, const char* file, const char* tag) {
+void memoria_eliminar_bloques(t_memoria_worker* memoria, int id_query, const char* file, const char* tag) {
     if (!memoria || !file || !tag) return;
 
     pthread_mutex_lock(&memoria->mutex);
-
-    log_info(memoria->logger,
-             "Eliminando todas las páginas en memoria de %s:%s ...",
-             file, tag);
 
     for (int i = list_size(memoria->paginas) - 1; i >= 0; i--) {
         t_pagina* p = list_get(memoria->paginas, i);
@@ -373,9 +327,10 @@ void memoria_eliminar_bloques(t_memoria_worker* memoria, const char* file, const
         if (frame->path_archivo && strcmp(frame->path_archivo, file) == 0 &&
             frame->tag_archivo  && strcmp(frame->tag_archivo,  tag)  == 0) {
 
+            // LOG OBLIGATORIO: LIBERACION MARCO
             log_info(memoria->logger,
-                    "Se libera el Marco %d del File:%s Tag:%s",
-                    i, file, tag);
+                    "Query %d: Se libera el Marco: %d perteneciente al File: %s Tag: %s",
+                    id_query, i, file, tag);
 
             free(frame->path_archivo);
             free(frame->tag_archivo);
