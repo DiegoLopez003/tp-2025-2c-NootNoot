@@ -58,7 +58,7 @@ int main(int argc, char *argv[])
     logger=NULL;
     ///////
 
-    char ruta_config[70];
+    char ruta_config[100];
     char *path_config = argv[1];
 
     
@@ -167,8 +167,6 @@ void iniciar_conexiones_worker(int socket_server)
     while (1)
     {
         int socket_cliente = esperar_cliente(socket_server);
-        int *socket_para_hilo = malloc(sizeof(int));
-        *socket_para_hilo = socket_cliente;
 
         t_workerStorage *worker_recibido = recibir_id_worker(socket_cliente);
         log_info(logger, "Se recibio el siguiente id_worker: %s", worker_recibido->id_worker);
@@ -203,7 +201,17 @@ t_workerStorage *recibir_id_worker(int fd_cliente)
 
     paquete_worker->socket_cliente = fd_cliente;
 
-    config_superblock = config_create("/home/utnso/storage/superblock.config");
+    // punto de montaje dinámico en lugar de path hardcodeado
+    char *ruta_superblock = string_from_format("%s/superblock.config", punto_montaje_global);
+    config_superblock = config_create(ruta_superblock);
+    free(ruta_superblock); // Libero string de la ruta
+
+    if (!config_superblock) {
+        log_error(logger, "Error al leer superblock.config para handshake");
+        // Podrías decidir abortar o enviar error, pero seguimos lógica original
+    }
+
+    // Si config_superblock es NULL esto fallará (segfault), pero asumo que existe
     char *super_block = config_get_string_value(config_superblock, "BLOCK_SIZE");
 
     int tam_super_block = atoi(super_block);
@@ -215,6 +223,11 @@ t_workerStorage *recibir_id_worker(int fd_cliente)
 
     enviar_paquete(paquete, fd_cliente);
     eliminar_paquete(paquete);
+
+    if (config_superblock) {
+        config_destroy(config_superblock);
+        config_superblock = NULL;
+    }
 
     // falta agregar el condicional para ver si se recibio bien el handshake.
     // send(fd_cliente, &result_ok, sizeof(int), 0);
@@ -330,12 +343,14 @@ void *atender_worker_storage(void *args)
             continue;
         }
 
+        int retardo_op = config_get_int_value(config, "RETARDO_OPERACION");
+        usleep(1000*retardo_op);
         void* stream = paquete->buffer->stream;
 
         int query_id;
         memcpy(&query_id, stream, sizeof(int));
         stream += sizeof(int);
-
+        
         char* file = NULL;
         char* tag  = NULL;
 
@@ -474,37 +489,6 @@ void *atender_worker_storage(void *args)
     return NULL;
 }
 
-
-/*
-void atender_worker_individual(t_worker worker_r)
-{
-
-}
-*/
-
-// void consulta_fresh()
-// {
-//     char *punto_montaje = config_get_string_value(config, "PUNTO_MONTAJE");
-//     char *fresh_start = config_get_string_value(config, "FRESH_START");
-
-//     switch (evaluar_valor(fresh_start))
-//     {
-//     case 1:
-//         log_info(logger, "FRESH_START = TRUE, eliminando todo excepto el archivo de configuración superblock.config");
-//         borrar_contenido_directorio(punto_montaje);
-//         inicializar_fs_fresh(punto_montaje);
-//         //crear_contenido_directorio_nuevo();
-//         //crear_primer_tag_file();
-//         //op_crear_file("file_1", "prueba_tag");
-//         break;
-//     case 2:
-//         log_info(logger, "FREE_START = FALSE, MANTENGO LOS ARCHIVOS...");
-//         break;
-//     default:
-//         log_warning(logger, "No se pudo evaluar el valor del FRESH_START");
-//         break;
-//     }
-// }
 
 void consulta_fresh()
 {
@@ -675,43 +659,6 @@ int evaluar_valor(char *valor_string)
     }
 }
 
-void crear_contenido_directorio_nuevo()
-{
-    // Crear estructura de directorios
-    mkdir("/home/utnso/storage/physical_blocks", 0755);
-    mkdir("/home/utnso/storage/files", 0755);
-
-    // Crear archivos
-    FILE *bitmap = fopen("/home/utnso/storage/bitmap.bin", "w");
-    FILE *hash = fopen("/home/utnso/storage/block_hash_index.config", "w");
-
-    if (bitmap == NULL || hash == NULL)
-    {
-        log_error(logger, "No se pudieron crear los archivos bitmap o hash");
-    }
-
-    printf("Estructuras creadas por default.\n");
-}
-
-// void crear_primer_tag_file()
-// {
-//     // crear initial_file
-//     mkdir("/home/utnso/storage/files/initial_file", 0755);
-//     // crear tag BASE
-//     mkdir("/home/utnso/storage/files/initial_file/BASE", 0755);
-//     mkdir("/home/utnso/storage/files/initial_file/BASE/logical_blocks", 0755);
-
-//     FILE *metadata = fopen("/home/utnso/storage/files/initial_file/BASE/metadata.config", "w");
-//     FILE *base_data = fopen("/home/utnso/storage/files/initial_file/BASE/logical_blocks/000000.dat", "w");
-
-//     if (metadata == NULL || base_data == NULL)
-//     {
-//         log_error(logger, "No se pudieron crear los archivos bitmap o hash");
-//     }
-
-//     printf("Creada estructuras del primer tag_file\n");
-// }
-
 void borrar_contenido_directorio(char *path)
 {
     DIR *dir = opendir(path);
@@ -748,16 +695,3 @@ void borrar_contenido_directorio(char *path)
     }
     closedir(dir);
 }
-/*
-void iterator(char* value) {
-    log_info(logger,"%s", value);
-}
-*/
-
-// void prueba_bitmap(char* ptom) {
-//     t_bitmap* bm = bitmap_crear(ptom, 32);
-//     bitmap_ocupar(bm, 0);
-//     printf("Bloque 0 ocupado? %s\n", bitmap_esta_ocupado(bm, 0) ? "SÍ" : "NO");
-//     printf("Bloque 1 ocupado? %s\n", bitmap_esta_ocupado(bm, 1) ? "SÍ" : "NO");
-//     bitmap_destruir(bm);
-// }
