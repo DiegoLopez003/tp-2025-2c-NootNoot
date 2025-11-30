@@ -97,7 +97,7 @@ void aplicar_aging(void *elemento)
             uint8_t prioridad_anterior = query->prioridad;
             query->prioridad--; 
 
-            log_info(logger, "##%d Cambio de prioridad: %d - %d",
+            log_info(logger, "##%d Cambio de prioridad: %d %d",
                      query->id_query, prioridad_anterior, query->prioridad);
         }
         
@@ -247,7 +247,7 @@ void algoritmo_prioridades()
 
     worker_victima->query_en_ejecucion = query_candidato;
 
-    log_info(logger, "## Se desaloja la Query %d (%d) del Worker %d - Motivo: %s",
+    log_info(logger, "## Se desaloja la Query %d (%d) del Worker %d Motivo: %s",
              query_en_exec_victima->id_query, query_en_exec_victima->prioridad,
              worker_victima->id_worker, motivo_to_string(PRIORIDAD));
 
@@ -302,7 +302,8 @@ void asignar_query_a_worker()
 
         worker_elegido->query_en_ejecucion = query_ejecutar;
 
-        log_info(logger, "## Se envía la Query %d (%d) al Worker %d", query_ejecutar->id_query, query_ejecutar->prioridad, worker_elegido->id_worker);
+        log_info(logger, "## Se envía la Query %d (%d) al Worker %d", 
+                 query_ejecutar->id_query, query_ejecutar->prioridad, worker_elegido->id_worker);
 
         ejecutar_en_worker(query_ejecutar, worker_elegido);
     }
@@ -480,13 +481,17 @@ void paquete_worker(t_worker_conectada *worker, t_paquete *paquete)
             char* tag = deserializar_string(paquete->buffer->stream, &desplazamiento);
 
             // CONTENIDO
-            char* lectura = deserializar_string(paquete->buffer->stream, &desplazamiento);
+                char* lectura = deserializar_string(paquete->buffer->stream, &desplazamiento);
 
-            log_info(logger,
-                "Resultado de READ recibido del Worker %d -> %s:%s = \"%s\"",
-                worker->id_worker, file, tag, lectura);
+            // Log no obligatorio (debug interno)
+            /*log_info(logger, "Resultado de READ recibido del Worker %d -> %s:%s = \"%s\"",
+                worker->id_worker, file, tag, lectura);*/
 
-            t_paquete *paquete_para_qc = crear_paquete(LECTURA_QUERY);
+                // LOG AJUSTADO: Envío de lectura al Query Control (Obligatorio)
+                log_info(logger, "## Se envía un mensaje de lectura de la Query %d en el Worker %d al Query Control",
+                         query_asociada->id_query, worker->id_worker);
+
+                t_paquete *paquete_para_qc = crear_paquete(LECTURA_QUERY);
 
             uint32_t lf = strlen(file) + 1;
             uint32_t lt = strlen(tag) + 1;
@@ -541,7 +546,7 @@ void paquete_worker(t_worker_conectada *worker, t_paquete *paquete)
         sem_post(&sem_evento_planificador);
         break;
     default:
-        log_warning(logger, "Código de operación %d desconocido recibido del Worker %d", paquete->codigo_operacion, worker->id_worker);
+        //log_warning(logger, "Código de operación %d desconocido recibido del Worker %d", paquete->codigo_operacion, worker->id_worker);
         break;
     }
 }
@@ -574,7 +579,7 @@ void desconexion_worker(t_worker_conectada *worker)
 
     if (query_afectada)
     {
-        log_error(logger, "## Se desconecta el Worker %d - Se finaliza la Query %d - Cantidad total de Workers: %d",
+        log_error(logger, "## Se desconecta el Worker %d Se finaliza la Query %d Cantidad total de Workers: %d",
                   worker->id_worker, query_afectada->id_query, contador_workers);
 
         // Notificamos al Query Control que su query falló (Lógica de tu main_master.c [cite: 188-199])
@@ -590,7 +595,7 @@ void desconexion_worker(t_worker_conectada *worker)
     }
     else
     {
-        log_info(logger, "Se desconecta el Worker %d (estaba libre) - Cantidad total de Workers: %d",
+        log_info(logger, "## Se desconecta el Worker %d Cantidad total de Workers: %d",
                  worker->id_worker, contador_workers);
     }
 }
