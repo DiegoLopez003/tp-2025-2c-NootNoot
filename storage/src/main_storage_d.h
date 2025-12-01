@@ -12,6 +12,7 @@
 #include<pthread.h>
 #include "operaciones.h"
 #include "bitmap.h"
+#include "estructuras_storage.h"
 
 // Declaraciones extern de variables globales
 extern t_dictionary *blocks_hash_index; // <-- índice en memoria
@@ -33,8 +34,9 @@ typedef struct
 }t_workerStorage;
 
 void iniciar_conexiones_worker(int socket_server);
-t_workerStorage* recibir_id_worker(int fd_cliente);
 void *atender_worker_storage(void *args);
+void crear_initial_file(const char *punto_montaje, int block_size);
+t_workerStorage* recibir_id_worker(int fd_cliente);
 t_workerStorage *recibir_paquete_id(int socket_worker);
 t_workerStorage *paquete_deserializar_s(t_buffer *buffer);
 

@@ -1,5 +1,5 @@
-#ifndef ESTRUCTUAS_KERNEL_H_
-#define ESTRUCTUAS_KERNEL_H_
+#ifndef ESTRUCTUAS_MASTER_H_
+#define ESTRUCTUAS_MASTER_H_
 
 #include<pthread.h>
 #include<semaphore.h>
