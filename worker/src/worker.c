@@ -1,7 +1,10 @@
 #include "worker.h"
 
 t_worker* worker_create(const char* path_cfg, const char* id) {
-    t_log* logger = log_create("worker.log", "WORKER", true, LOG_LEVEL_INFO);
+    char log_filename[100];
+    snprintf(log_filename, sizeof(log_filename), "worker_%s.log", id);
+
+    t_log* logger = log_create(log_filename, "WORKER", true, LOG_LEVEL_INFO);
     if (!logger) return NULL;
 
     ConfigWorker* cfg = worker_config_create((char*)path_cfg, logger);
