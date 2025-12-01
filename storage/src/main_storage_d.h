@@ -23,7 +23,7 @@
 // Declarar mutex como extern
 extern pthread_mutex_t mutex_bitmap;
 extern pthread_mutex_t mutex_hash_index;
-
+//extern char* path_blocks;
 typedef struct
 {
     char* id_worker;
@@ -62,5 +62,7 @@ void consulta_fresh();
 void limpiar_recursos();
 int enviar_respuesta_segura(int , int , int );
 //void inicializar_estructuras_criticas();
+
+
 
 #endif

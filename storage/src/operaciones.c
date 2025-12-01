@@ -13,6 +13,7 @@ extern int block_size_global;
 
 bool bloque_fisico_tiene_otras_refs(const char* bloque_fisico_nombre, const char* file_actual, const char* tag_actual);
 int borrar_directorio_recursivo(const char* dir_path);
+static void free_char(char* ); 
 
 int op_crear_file_tag(const char *file, const char *tag, int query_id)
 {
@@ -541,13 +542,127 @@ int borrar_directorio_recursivo(const char* dir_path){
     return ret;
 }
 
-int op_escribir_bloque(const char* file, const char* tag, uint32_t bloque_logico, void* contenido, int query_id) {
-    if(!file || !tag || query_id < 0) {
-        log_error(logger, "##%d - WRITE: Parámetros inválidos", query_id);
+////OPERACION ESCRIBIR///////////////
+int obtener_bloque_fisico(t_config* metadata, uint32_t bloque_logico) {
+    char* bloques_str = config_get_string_value(metadata, "BLOCKS");
+    t_list* bloques = parsear_lista_bloques(bloques_str);
+
+    if (bloque_logico >= list_size(bloques)) {
+        list_destroy(bloques);
+        return -1;  // no asignado
+    }
+
+    int bloque_fisico = (int)(intptr_t) list_get(bloques, bloque_logico);
+    list_destroy(bloques);
+    return bloque_fisico;
+}
+
+bool reemplazar_bloque_fisico(t_config* metadata, uint32_t logico, int nuevo_fisico) {
+    char* bloques_str = config_get_string_value(metadata, "BLOCKS");
+    t_list* bloques = parsear_lista_bloques(bloques_str);
+
+    list_replace(bloques, logico, (void*)(intptr_t)nuevo_fisico);
+
+    char* nuevos = serializar_lista_bloques(bloques);
+    config_set_value(metadata, "BLOCKS", nuevos);
+    config_save(metadata);
+
+    free(nuevos);
+    list_destroy(bloques);
+    return true;
+}
+
+bool escribir_bloque_fisico(int bloque_fisico, void* contenido) {
+    char* path = string_from_format("%s/physical_blocks/block%04d.dat",
+                                    punto_montaje_global,
+                                    bloque_fisico);
+
+    FILE* f = fopen(path, "r+b");
+    free(path);
+    if(!f) return false;
+
+    fseek(f, 0, SEEK_SET);
+    fwrite(contenido, block_size_global, 1, f);
+    fclose(f);
+    return true;
+}
+
+bool bloque_fisico_es_unico(int bloque_fisico) {
+    char* path_bloque = string_from_format(
+        "%s/physical_blocks/block%04d.dat",
+        punto_montaje_global,
+        bloque_fisico
+    );
+    
+    struct stat sb;
+    if (stat(path_bloque, &sb) != 0) {
+        free(path_bloque);
+        return false; // No debería pasar si el bloque existe
+    }
+    
+    free(path_bloque);
+
+    // Si tiene 1 hard link → solo un File:Tag lo referencia
+    return (sb.st_nlink == 1);
+}
+
+int op_escribir_bloque(const char* file, const char* tag, uint32_t bloque_logico, void* contenido, int query_id){
+    
+    char* ruta_meta = string_from_format("%s/files/%s/%s/metadata.config", punto_montaje_global, file, tag);
+    t_config* metadata = config_create(ruta_meta);
+    if (!metadata) {
+        log_error(logger, "##%d - File:Tag %s:%s no existe", query_id, file, tag);
+        free(ruta_meta);
         return -1;
     }
 
-    ////File/Tag Inexistente
+    char* estado = config_get_string_value(metadata, "ESTADO");
+    if (estado && strcmp(estado, "COMMITED") == 0) {
+        log_error(logger, "##%d - WRITE bloque no permitido, está COMMITED", query_id);
+        config_destroy(metadata);
+        free(ruta_meta);
+        return -1;
+    }
+
+    int bloque_fisico_actual = obtener_bloque_fisico(metadata, bloque_logico);
+    if (bloque_fisico_actual == -1) {
+        log_error(logger, "##%d - WRITE: bloque lógico %u no asignado", query_id, bloque_logico);
+        config_destroy(metadata);
+        free(ruta_meta);
+        return -1;
+    }
+
+    
+    bool unico = bloque_fisico_es_unico(bloque_fisico_actual);
+    int bloque_destino = bloque_fisico_actual;
+
+    // 5. Copy-on-write si hay otras referencias
+    if (!unico) {
+        int nuevo = bitmap_buscar_libre(bitmap_global);
+        if (nuevo == -1) {
+            log_error(logger, "##%d - No hay bloques libres", query_id);
+            config_destroy(metadata);
+            free(ruta_meta);
+            return -1;
+        }
+
+        bitmap_ocupar(bitmap_global, nuevo);
+        reemplazar_bloque_fisico(metadata, bloque_logico, nuevo);
+
+        bloque_destino = nuevo;
+
+        //log_info(logger, "##%d - COW: bloque físico %d → %d", query_id, bloque_fisico_actual, nuevo);
+    }
+
+    // 6. Escribir el contenido en el bloque destino
+    escribir_bloque_fisico(bloque_destino, contenido);
+
+    config_destroy(metadata);
+    free(ruta_meta);
+    return 0;
+}
+/*int op_escribir_bloque(const char* file, const char* tag, uint32_t bloque_logico, void* contenido, int query_id) {
+
     char* ruta_tag_dir = string_from_format("%s/files/%s/%s", punto_montaje_global, file, tag);
     if(access(ruta_tag_dir, F_OK) == -1) {
         log_error(logger, "##%d - OPERACIÓN: File:Tag %s:%s no existe", query_id, file, tag);
@@ -555,17 +670,8 @@ int op_escribir_bloque(const char* file, const char* tag, uint32_t bloque_logico
         return -1;
     }
     free(ruta_tag_dir);
-    ////
 
-    // 1. Verificar que el File:Tag existe y no está COMMITED
-    char* ruta_meta = string_from_format("%s/files/%s/%s/metadata.config", punto_montaje_global, file, tag);
-    t_config* metadata = config_create(ruta_meta);
-    if(!metadata) {
-        log_error(logger, "##%d - WRITE: File:Tag %s:%s no existe", query_id, file, tag);
-        free(ruta_meta);
-        return -1;
-    }
-
+    // ESTA EN COMMIT?
     char* estado = config_get_string_value(metadata, "ESTADO");
     if(estado && strcmp(estado, "COMMITED") == 0) {
         log_error(logger, "##%d - Operación no permitida: File:Tag %s:%s está COMMITED", query_id, file, tag);
@@ -573,6 +679,16 @@ int op_escribir_bloque(const char* file, const char* tag, uint32_t bloque_logico
         //free(ruta_meta);
         return -1;
     }
+    //BLOQUE LOGICO ASIGNADO?
+    char* bloques_str = config_get_string_value(*metadata_out, "BLOCKS");
+    *bloques_out = parsear_lista_bloques(bloques_str);
+
+    if (bloque_logico >= list_size(*bloques_out)) {
+        log_error(logger, "##%d - WRITE: Bloque lógico %u no asignado", query_id, bloque_logico);
+        return false;
+    }
+
+
 
     // 2. Obtener bloque físico actual
     char* bloques_str = config_get_string_value(metadata, "BLOCKS");
@@ -649,8 +765,11 @@ int op_escribir_bloque(const char* file, const char* tag, uint32_t bloque_logico
     free(ruta_meta);
     list_destroy(bloques);
     return 0;
-}
+}*/
 
+///////////////////////////////////////////////
+
+///////////////
 ////
 // En operaciones.c - VERSIÓN MEJORADA de op_commit_file_tag
 int op_commit_file_tag(const char* file, const char* tag, int query_id) {
@@ -919,7 +1038,7 @@ int reemplazar_bloque_por_duplicado(const char* file, const char* tag, int bloqu
 ////
 
 // Función para parsear la lista de bloques del metadata
-t_list* parsear_lista_bloques(const char* bloques_str) {
+/*t_list* parsear_lista_bloques(const char* bloques_str) {
     t_list* bloques = list_create();
     
     if(bloques_str && strlen(bloques_str) > 2) {
@@ -940,7 +1059,45 @@ t_list* parsear_lista_bloques(const char* bloques_str) {
     }
     
     return bloques;
+}*/
+///PARSEAR LISTA
+bool es_lista_bloques_valida(const char* str) {
+    if (!str) return false;
+    int len = strlen(str);
+    return len >= 2 && str[0] == '[' && str[len-1] == ']';
 }
+
+char* extraer_contenido(const char* str) {
+    int len = strlen(str);
+    return strndup(str + 1, len - 2);   // todo lo que está entre [ ... ]
+}
+
+t_list* parsear_lista_bloques(const char* bloques_str) {
+
+    t_list* bloques = list_create();
+
+    if (!es_lista_bloques_valida(bloques_str))
+        return bloques;
+
+    char* contenido = extraer_contenido(bloques_str);
+    char** partes = string_split(contenido, ",");
+
+    for (int i = 0; partes[i] != NULL; i++) {
+        list_add(bloques, (void*)(intptr_t) atoi(partes[i]));
+    }
+
+    string_iterate_lines(partes, free_char);
+    free(partes);
+    free(contenido);
+
+    return bloques;
+}
+
+static void free_char(char* s) {
+    free(s);
+}
+
+///
 
 // Función para serializar lista de bloques a string
 char* serializar_lista_bloques(t_list* bloques) {

@@ -16,8 +16,19 @@ int block_size_global = 0;
 t_config* config = NULL;
 t_log *logger = NULL;
 t_config *config_superblock = NULL;
+//char* path_blocks=NULL;
+
+//void asignandoPathBlock(){
+//  path_blocks=string_from_format("%s/physical_blocks", punto_montaje_global);//coregir y ver donde lo puedo usar
+//}
 
 
+//para case write
+static inline char* leer_string(void** );
+static inline uint32_t leer_uint32(void** );
+static inline void* copiar_contenido_bloque(void* , int , int , int* );
+static inline void log_operacion(int , const char* , const char* , const char* , int );
+static inline void enviar_y_loggear(int , int , int , const char* , const char* , const char* );
 
 
 
@@ -66,8 +77,8 @@ void limpiar_recursos() {
     log_debug(logger, "Limpiando recursos.");
     
     // Destruir mutex 
-    pthread_mutex_destroy(&mutex_bitmap);
-    pthread_mutex_destroy(&mutex_hash_index);
+    //pthread_mutex_destroy(&mutex_bitmap);
+    //pthread_mutex_destroy(&mutex_hash_index);
 
     if (bitmap_global) {
         bitmap_destruir(bitmap_global);
@@ -93,6 +104,10 @@ void limpiar_recursos() {
         log_destroy(logger);
         logger = NULL;
     }
+    if (config_superblock) {
+    config_destroy(config_superblock);
+    config_superblock = NULL;
+}
 }
 
 int main(int argc, char *argv[])
@@ -112,6 +127,7 @@ int main(int argc, char *argv[])
     char *path_config = argv[1];
     sprintf(ruta_config, "/home/utnso/tp-2025-2c-NootNoot/storage/%s.config", path_config);
     
+
     config = config_create(ruta_config);
     if (!config) {
         log_error(logger, "No se pudo cargar archivo de configuracion: %s", ruta_config);
@@ -132,6 +148,9 @@ int main(int argc, char *argv[])
     }
 
     consulta_fresh();
+
+    //asignandoPathBlock(); //asignando a la variable global//lo ubico temporalmente en esta linea
+    // xq necesita una asignacion q se hace recien en consulta_fresh, por ahora lo dejo aqui
 
     // VERIFICAR que las variables críticas se inicializaron
     if (bitmap_global == NULL) {
@@ -240,8 +259,12 @@ t_workerStorage *recibir_id_worker(int fd_cliente)
     }
 
     paquete_worker->socket_cliente = fd_cliente;
+    
+    char* ruta_super = string_from_format("%s/superblock.config", punto_montaje_global);
+    config_superblock = config_create(ruta_super);
+    free(ruta_super);
 
-    config_superblock = config_create("/home/utnso/storage/superblock.config");
+
     char *super_block = config_get_string_value(config_superblock, "BLOCK_SIZE");
 
     int tam_super_block = atoi(super_block);
@@ -259,7 +282,69 @@ t_workerStorage *recibir_id_worker(int fd_cliente)
     return paquete_worker;
 }
 
-t_workerStorage *recibir_paquete_id(int socket_worker)
+//VERSION MEJORADA
+t_workerStorage* recibir_paquete_id(int socket_worker)
+{
+    int result_error = -1;
+
+    t_paquete *paquete = malloc(sizeof(t_paquete));
+    if (!paquete) return NULL;
+
+    paquete->buffer = malloc(sizeof(t_buffer));
+    if (!paquete->buffer) {
+        free(paquete);
+        return NULL;
+    }
+
+    int r1 = recv(socket_worker, &(paquete->codigo_operacion), sizeof(int), MSG_WAITALL);
+    if (r1 <= 0) {
+        free(paquete->buffer);
+        free(paquete);
+        return NULL;
+    }
+
+    int r2 = recv(socket_worker, &(paquete->buffer->size), sizeof(uint32_t), MSG_WAITALL);
+    if (r2 <= 0) {
+        free(paquete->buffer);
+        free(paquete);
+        return NULL;
+    }
+
+    paquete->buffer->stream = malloc(paquete->buffer->size);
+    if (!paquete->buffer->stream) {
+        free(paquete->buffer);
+        free(paquete);
+        return NULL;
+    }
+
+    int r3 = recv(socket_worker, paquete->buffer->stream, paquete->buffer->size, MSG_WAITALL);
+    if (r3 <= 0) {
+        free(paquete->buffer->stream);
+        free(paquete->buffer);
+        free(paquete);
+        return NULL;
+    }
+
+    if (paquete->codigo_operacion != HANDSHAKE_WORKER) {
+        log_error(logger, "Código de operación inválido");
+        free(paquete->buffer->stream);
+        free(paquete->buffer);
+        free(paquete);
+        send(socket_worker, &result_error, sizeof(int), 0);
+        return NULL;
+    }
+
+    t_workerStorage *id_worker = paquete_deserializar_s(paquete->buffer);
+
+    free(paquete->buffer->stream);
+    free(paquete->buffer);
+    free(paquete);
+
+    return id_worker;
+}
+
+
+/*t_workerStorage *recibir_paquete_id(int socket_worker)
 {
     t_paquete *paquete = malloc(sizeof(t_paquete));
     paquete->buffer = malloc(sizeof(t_buffer));
@@ -289,12 +374,7 @@ t_workerStorage *recibir_paquete_id(int socket_worker)
         log_info(logger, "El numero de errno recibido es: %d", errno);
     }
 
-    if (paquete == NULL)
-    {
-        log_error(logger, "Error al recibir handshake de CPU");
-        send(socket_worker, &result_error, sizeof(int), 0);
-        return NULL;
-    }
+   
     if (paquete->codigo_operacion != HANDSHAKE_WORKER)
     {
         log_error(logger, "Código de operación desconocido para recibir el identificador de CPU");
@@ -311,7 +391,7 @@ t_workerStorage *recibir_paquete_id(int socket_worker)
     free(paquete);
 
     return id_worker;
-}
+}*/
 
 t_workerStorage *paquete_deserializar_s(t_buffer *buffer)
 {
@@ -424,37 +504,23 @@ void *atender_worker_storage(void *args)
                     break;
                 }
             case OP_STORAGE_WRITE:
-                {   
-                    file = (char*)stream;
-                    stream += (strlen(file) + 1);
-                    tag = (char*)stream;
-                    stream += (strlen(tag) + 1);
-                    
-                    uint32_t bloque_logico;
-                    memcpy(&bloque_logico, stream, sizeof(uint32_t));
-                    stream += sizeof(uint32_t);
+                /////
+                {
+                    file = leer_string(&stream);
+                    tag = leer_string(&stream);
+                    uint32_t b = leer_uint32(&stream);
 
-                    void* contenido = malloc(block_size_global);
-                    if (contenido == NULL) {
-                        log_error(logger, "##%d - WRITE: No se pudo alocar memoria", query_id);
-                        respuesta = -1;
-                    } else {
-                        memcpy(contenido, stream, block_size_global);
-                        respuesta = op_escribir_bloque(file, tag, bloque_logico, contenido, query_id);
-                        free(contenido);
-                    }
-                    
-                    if (respuesta == 0) {
-                        log_info(logger, "##%d - Bloque Lógico Escrito %s:%s - Número de Bloque: %u", query_id, file, tag, bloque_logico);
-                    } else {
-                        log_error(logger, "##%d - Error escribiendo bloque en %s:%s", query_id, file, tag);
-                    }
+                    void* contenido = copiar_contenido_bloque(stream, query_id, socket, &respuesta);
+                    if (!contenido) break;
 
-                    //send(socket, &respuesta, sizeof(int), 0);
-                    if (enviar_respuesta_segura(socket, respuesta, query_id) == -1) break;
+                    respuesta = op_escribir_bloque(file, tag, b, contenido, query_id);
+                    
+                    free(contenido);
+
+                    enviar_y_loggear(socket, respuesta, query_id, "WRITE", file, tag);
                     break;
                 }
-
+                ////
             case OP_STORAGE_READ:
                 {
                     file = (char*)stream;
@@ -588,6 +654,52 @@ void *atender_worker_storage(void *args)
     
     return NULL;  
 };
+
+
+////////////////////////////////////////////////////////////FUNCIONES DE USO PARA LA FUNCION ATENDER WORKER STORAGE
+/////////////////////case OP_STORAGE_WRITE
+static inline char* leer_string(void** stream) {
+    char* s = (char*)(*stream);
+    *stream += strlen(s) + 1;
+    return s;
+}
+
+static inline uint32_t leer_uint32(void** stream) {
+    uint32_t v;
+    memcpy(&v, *stream, sizeof(uint32_t));
+    *stream += sizeof(uint32_t);
+    return v;
+}
+
+static inline void* copiar_contenido_bloque(void* stream, int query_id, int socket, int* respuesta_out) {
+    void* contenido = malloc(block_size_global);
+    if (!contenido) {
+        log_error(logger, "##%d - WRITE: No se pudo alocar memoria", query_id);
+        *respuesta_out = -1;
+        enviar_respuesta_segura(socket, *respuesta_out, query_id);
+        return NULL;
+    }
+    memcpy(contenido, stream, block_size_global);
+    return contenido;
+}
+
+static inline void log_operacion(int query_id, const char* op, const char* file, const char* tag, int ok) {
+    if (ok == 0)
+        log_info(logger, "##%d - %s OK %s:%s", query_id, op, file, tag);
+    else
+        log_error(logger, "##%d - %s ERROR %s:%s", query_id, op, file, tag);
+}
+
+static inline void enviar_y_loggear(int socket, int respuesta, int query_id, const char* op, const char* file, const char* tag) {
+    enviar_respuesta_segura(socket, respuesta, query_id);
+    log_operacion(query_id, op, file, tag, respuesta);
+}
+
+
+////////////////////
+
+
+
 
 void consulta_fresh()
 {

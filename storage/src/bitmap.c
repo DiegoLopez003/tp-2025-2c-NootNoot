@@ -124,6 +124,7 @@ void bitmap_destruir(t_bitmap* bm) {
     }
 }
 int bitmap_buscar_libre(t_bitmap* bm) {
+    if (!bm || !bm->bitarray) return -1;
     pthread_mutex_lock(&mutex_bitmap);
     int libre = -1;
     for(int i = 0; i < bm->total_bits; i++) {
@@ -134,4 +135,22 @@ int bitmap_buscar_libre(t_bitmap* bm) {
     }
     pthread_mutex_unlock(&mutex_bitmap);
     return libre; // No hay bloques libres
+}
+
+int bitmap_reservar_bloque(t_bitmap* bm) {
+    if (!bm || !bm->bitarray) return -1;
+
+    pthread_mutex_lock(&mutex_bitmap);
+
+    int libre = -1;
+    for (int i = 0; i < bm->total_bits; i++) {
+        if (!bitarray_test_bit(bm->bitarray, i)) {
+            bitarray_set_bit(bm->bitarray, i);
+            libre = i;
+            break;
+        }
+    }
+
+    pthread_mutex_unlock(&mutex_bitmap);
+    return libre;
 }
