@@ -285,7 +285,7 @@ int op_truncar_file_tag(const char *file, const char *tag, uint32_t nuevo_tam, i
                 }
                 else
                 {
-                    log_info(logger, "##%d - %s:%s Se eliminóel hard link del bloque lógico %d al bloque físico %d", query_id, file, tag, i, bloque_fisico_a_liberar);
+                    log_info(logger, "##%d - %s:%s Se eliminó el hard link del bloque lógico %d al bloque físico %d", query_id, file, tag, i, bloque_fisico_a_liberar);
                 }
                 free(nombre_bloque_logico);
                 free(ruta_bloque_logico);
