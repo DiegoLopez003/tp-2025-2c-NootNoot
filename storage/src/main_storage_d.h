@@ -1,48 +1,26 @@
 #ifndef MAINSTORAGED_H_
 #define MAINSTORAGED_H_
 
-#include<commons/bitarray.h>
-#include <commons/string.h>
-#include<commons/log.h>
-#include<commons/config.h>
-#include<conexiones_servidor.h>
-#include <sys/stat.h>
-#include <sys/types.h>
-#include<dirent.h>
-#include<pthread.h>
-#include "operaciones.h"
+#include <commons/log.h>
+#include <commons/config.h>
+#include <commons/collections/dictionary.h>
 #include "bitmap.h"
 #include "estructuras_storage.h"
 
-// Declaraciones extern de variables globales
-extern t_dictionary *blocks_hash_index; // <-- índice en memoria
-extern char *punto_montaje_global; // <-- para acceso global
-extern t_bitmap* bitmap_global;
-extern int block_size_global;
-extern t_config* config;
+// VARIABLES GLOBALES (Extern)
+
 extern t_log *logger;
+extern t_config *config;
 extern t_config *config_superblock;
 
-typedef struct
-{
-    char* id_worker;
-    int len_id;
-    char* modulo;
-    int len_modulo;
-    int query_id;
-    int socket_cliente;
-}t_workerStorage;
+// Estado del FileSystem
+extern char *punto_montaje_global;
+extern t_bitmap *bitmap_global;
+extern int block_size_global;
+extern t_dictionary *blocks_hash_index;
 
-void iniciar_conexiones_worker(int socket_server);
-void *atender_worker_storage(void *args);
-void crear_initial_file(const char *punto_montaje, int block_size);
-t_workerStorage* recibir_id_worker(int fd_cliente);
-t_workerStorage *recibir_paquete_id(int socket_worker);
-t_workerStorage *paquete_deserializar_s(t_buffer *buffer);
+// PROTOTIPOS DEL MAIN
 
-void borrar_contenido_directorio(char* path);
-int evaluar_valor(char* valor_string);
-void consulta_fresh();
 void limpiar_recursos();
 
 #endif
