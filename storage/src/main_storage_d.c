@@ -10,6 +10,10 @@ char *punto_montaje_global = NULL;
 t_bitmap* bitmap_global = NULL;
 int block_size_global = 0;
 
+// DEFINICIÓN DE MUTEX (Sincronización)
+pthread_mutex_t mutex_bitmap;
+pthread_mutex_t mutex_blocks_hash;
+
 t_config* config = NULL;
 t_log *logger = NULL;
 t_config *config_superblock = NULL; // Usado temporalmente o globalmente según necesidad
@@ -30,6 +34,10 @@ void limpiar_recursos() {
         dictionary_destroy_and_destroy_elements(blocks_hash_index, free);
         blocks_hash_index = NULL;
     }
+    
+    // Destruir Mutex
+    pthread_mutex_destroy(&mutex_bitmap);
+    pthread_mutex_destroy(&mutex_blocks_hash);
     
     if (punto_montaje_global) {
         free(punto_montaje_global);
@@ -60,6 +68,10 @@ int main(int argc, char *argv[])
     block_size_global = 0;
     config = NULL;
     logger = NULL;
+
+    // Inicializar Mutex antes de cualquier operación
+    pthread_mutex_init(&mutex_bitmap, NULL);
+    pthread_mutex_init(&mutex_blocks_hash, NULL);
 
     // 1. Validación de Argumentos
     if (argc < 2) {
