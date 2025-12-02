@@ -15,6 +15,7 @@
 #include "bitmap.h"
 #include "blocks_hash_index.h"  // <- AGREGAR ESTE INCLUDE
 #include <limits.h>  // Para PATH_MAX
+#include <stdarg.h>
 
 // main_storage_d.h
 //#include "blocks_hash_index.h" // <-- añadir esta línea

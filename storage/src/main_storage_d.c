@@ -3,7 +3,7 @@
 #include "physical_blocks.h"  
 #include "bitmap.h"
 #include <errno.h>
-#define __attribute__(x)
+//#define __attribute__(x)
 
 pthread_mutex_t mutex_bitmap;
 pthread_mutex_t mutex_hash_index;
@@ -36,6 +36,10 @@ static inline void leer_parametros_read(void** , char** , char** , uint32_t* );
 static inline void enviar_paquete_read_ok(int , void* );
 static inline void enviar_paquete_read_error(int );
 static inline void procesar_lectura(int , void* , int );
+
+//para sincronizar logs
+static inline void log_info_safe(t_log* logger, const char* mensaje, ...);
+static inline void log_error_safe(t_log* logger, const char* mensaje, ...); 
 
 
 
@@ -483,9 +487,9 @@ void *atender_worker_storage(void *args)
                     respuesta = op_crear_file_tag(file, tag, query_id);
                     // LOG MEJORADO
                     if (respuesta == 0) {
-                        log_info(logger, "##%d - File Creado %s:%s", query_id, file, tag);
+                        log_info_safe(logger,"##%d - File Creado %s:%s", query_id, file, tag);
                     } else {
-                        log_error(logger, "##%d - Error creando File %s:%s", query_id, file, tag);
+                        log_error_safe(logger, "##%d - Error creando File %s:%s", query_id, file, tag);
                     }
                     //send(socket, &respuesta, sizeof(int), 0);
                     if (enviar_respuesta_segura(socket, respuesta, query_id) == -1) break;
@@ -503,9 +507,9 @@ void *atender_worker_storage(void *args)
                     
                     respuesta = op_truncar_file_tag(file, tag, nuevo_tamanio, query_id);
                     if (respuesta == 0) {
-                        log_info(logger, "##%d - File Truncado %s:%s - Tamaño: %u", query_id, file, tag, nuevo_tamanio);
+                       log_info_safe(logger, "##%d - File Truncado %s:%s - Tamaño: %u", query_id, file, tag, nuevo_tamanio);
                     } else {
-                        log_error(logger, "##%d - Error truncando File %s:%s", query_id, file, tag);
+                        log_error_safe(logger, "##%d - Error truncando File %s:%s", query_id, file, tag);
                     }
                     //send(socket, &respuesta, sizeof(int), 0);
                     if (enviar_respuesta_segura(socket, respuesta, query_id) == -1) break;
@@ -584,9 +588,9 @@ void *atender_worker_storage(void *args)
                     
                     respuesta = op_commit_file_tag(file, tag, query_id);
                     if (respuesta == 0) {
-                        log_info(logger, "##%d - Commit de File:Tag %s:%s", query_id, file, tag);
+                        log_info_safe(logger, "##%d - Commit de File:Tag %s:%s", query_id, file, tag);
                     } else {
-                        log_error(logger, "##%d - Error en commit de %s:%s", query_id, file, tag);
+                        log_error_safe(logger, "##%d - Error en commit de %s:%s", query_id, file, tag);
                     }
                     //send(socket, &respuesta, sizeof(int), 0);
                     if (enviar_respuesta_segura(socket, respuesta, query_id) == -1) break;
@@ -601,9 +605,9 @@ void *atender_worker_storage(void *args)
                     
                     respuesta = op_eliminar_tag(file, tag, query_id);
                     if (respuesta == 0) {
-                        log_info(logger, "##%d - Tag Eliminado %s:%s", query_id, file, tag);
+                        log_info_safe(logger, "##%d - Tag Eliminado %s:%s", query_id, file, tag);
                     } else {
-                        log_error(logger, "##%d - Error eliminando tag %s:%s", query_id, file, tag);
+                        log_error_safe(logger, "##%d - Error eliminando tag %s:%s", query_id, file, tag);
                     }
                     //send(socket, &respuesta, sizeof(int), 0);
                     if (enviar_respuesta_segura(socket, respuesta, query_id) == -1) break;
@@ -627,9 +631,9 @@ void *atender_worker_storage(void *args)
                     
                     respuesta = op_crear_tag(file_origen, tag_origen, file_destino, tag_destino, query_id);
                     if (respuesta == 0) {
-                        log_info(logger, "##%d - Tag creado %s:%s", query_id, file_destino, tag_destino);
+                        log_info_safe(logger, "##%d - Tag creado %s:%s", query_id, file_destino, tag_destino);
                     } else {
-                        log_error(logger, "##%d - Error creando tag %s:%s", query_id, file_destino, tag_destino);
+                        log_error_safe(logger, "##%d - Error creando tag %s:%s", query_id, file_destino, tag_destino);
                     }
                     //send(socket, &respuesta, sizeof(int), 0);
                     if (enviar_respuesta_segura(socket, respuesta, query_id) == -1) break;
@@ -649,7 +653,7 @@ void *atender_worker_storage(void *args)
                     // Como ya enviaste los bloques individuales con OP_STORAGE_WRITE, 
                     // aquí solo simulamos el retardo y confirmamos.
                     
-                    log_info(logger, "##%d - Solicitud de FLUSH para %s:%s", query_id, file, tag);
+                    log_info_safe(logger, "##%d - Solicitud de FLUSH para %s:%s", query_id, file, tag);
                     
                     // Simplemente respondemos OK (0)
                     respuesta = 0;
@@ -707,9 +711,9 @@ static inline void* copiar_contenido_bloque(void* stream, int query_id, int sock
 
 static inline void log_operacion(int query_id, const char* op, const char* file, const char* tag, int ok) {
     if (ok == 0)
-        log_info(logger, "##%d - %s OK %s:%s", query_id, op, file, tag);
+        log_info_safe(logger, "##%d - %s OK %s:%s", query_id, op, file, tag);
     else
-        log_error(logger, "##%d - %s ERROR %s:%s", query_id, op, file, tag);
+        log_error_safe(logger, "##%d - %s ERROR %s:%s", query_id, op, file, tag);
 }
 
 static inline void enviar_y_loggear(int socket, int respuesta, int query_id, const char* op, const char* file, const char* tag) {
@@ -724,9 +728,9 @@ static inline void enviar_y_loggear(int socket, int respuesta, int query_id, con
 
 static inline void log_operacion_read(int query_id, const char* file, const char* tag, uint32_t bloque_logico, int ok) {
     if (ok == 0)
-        log_info(logger, "##%d - READ OK %s:%s (bloque %u)", query_id, file, tag, bloque_logico);
+        log_info_safe(logger, "##%d - READ OK %s:%s (bloque %u)", query_id, file, tag, bloque_logico);
     else
-        log_error(logger, "##%d - READ ERROR %s:%s (bloque %u)", query_id, file, tag, bloque_logico);
+        log_error_safe(logger, "##%d - READ ERROR %s:%s (bloque %u)", query_id, file, tag, bloque_logico);
 }
 
 
@@ -743,14 +747,18 @@ static inline void enviar_paquete_read_ok(int socket, void* contenido) {
     t_paquete* paquete = crear_paquete(OP_STORAGE_READ);
     agregar_a_paquete(paquete, contenido, block_size_global);
     enviar_paquete(paquete, socket);
-    destruir_paquete(paquete);
+    //destruir_paquete(paquete);
+    eliminar_paquete(paquete);
+
 }
 
 static inline void enviar_paquete_read_error(int socket) {
     t_paquete* paquete = crear_paquete(OP_STORAGE_READ);
     paquete->buffer->size = 0;
     enviar_paquete(paquete, socket);
-    destruir_paquete(paquete);
+    //destruir_paquete(paquete);
+    eliminar_paquete(paquete);
+
 }
 
 static inline void procesar_lectura(int socket, void* stream, int query_id) {
@@ -881,7 +889,6 @@ void consulta_fresh()
     {
         log_info(logger, "FRESH_START=FALSE, manteniendo filesystem existente");
 
-
         // Cargar el bitmap desde archivo existente
         char* ruta_superblock = string_from_format("%s/superblock.config", punto_montaje);
         t_config* superblock = config_create(ruta_superblock);
@@ -980,21 +987,28 @@ void borrar_contenido_directorio(char *path){
 static inline void log_info_safe(t_log* logger, const char* mensaje, ...) {
     pthread_mutex_lock(&mutex_logs);
 
+    char buffer[1024];
+
     va_list args;
     va_start(args, mensaje);
-    log_vinfo(logger, mensaje, args);
+    vsnprintf(buffer, sizeof(buffer), mensaje, args);
     va_end(args);
+
+    log_info(logger, "%s", buffer);
 
     pthread_mutex_unlock(&mutex_logs);
 }
-
 static inline void log_error_safe(t_log* logger, const char* mensaje, ...) {
     pthread_mutex_lock(&mutex_logs);
 
+    char buffer[1024];
+
     va_list args;
     va_start(args, mensaje);
-    log_verror(logger, mensaje, args);
+    vsnprintf(buffer, sizeof(buffer), mensaje, args);
     va_end(args);
+
+    log_error(logger, "%s", buffer);
 
     pthread_mutex_unlock(&mutex_logs);
 }

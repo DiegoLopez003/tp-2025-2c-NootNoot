@@ -22,6 +22,7 @@ int physical_blocks_crear_todos(const char* punto_montaje, int fs_size, int bloc
     // Crear directorio para bloques fisicos
     if (mkdir(ruta_physical, 0755) == -1 && errno != EEXIST) {
         log_error(logger, "No se pudo crear physical_blocks");
+        free(ruta_physical);
         return -1;
     }
 
