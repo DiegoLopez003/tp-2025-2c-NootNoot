@@ -2,7 +2,6 @@
 #include "bitmap.h"
 #include <libgen.h>
 #include "blocks_hash_index.h" // Agregar este include
-
 // Variables globales externas
 extern t_log *logger;
 extern char *punto_montaje_global;

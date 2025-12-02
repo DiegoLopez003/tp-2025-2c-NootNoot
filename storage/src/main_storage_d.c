@@ -1,6 +1,7 @@
 #include "main_storage_d.h"
 #include "storage_conexiones.h"
 #include "operaciones.h"
+#include <signal.h>
 
 // DEFINICIÓN DE VARIABLES GLOBALES
 // (Aca se reservan en memoria, el resto de módulos las usan con 'extern')
@@ -55,9 +56,18 @@ void limpiar_recursos() {
     }
 }
 
-// =================================================================================
+// MANEJADOR DE SEÑALES (CTRL+C, exit, interrupcion de ejecucion)
+void sighandler(int x) {
+    switch (x) {
+        case SIGINT:
+            log_info(logger, "Recibida señal de finalización (SIGINT). Cerrando...");
+            limpiar_recursos();
+            exit(EXIT_SUCCESS);
+            break;
+    }
+}
+
 // MAIN - Puntos de Entrada
-// =================================================================================
 
 int main(int argc, char *argv[])
 {   
@@ -84,6 +94,9 @@ int main(int argc, char *argv[])
     log_info(logger, "---------------------------------------------");
     log_info(logger, "       INICIANDO MÓDULO STORAGE");
     log_info(logger, "---------------------------------------------");
+
+    // REGISTRAR SEÑAL PARA CIERRE SEGURO
+    signal(SIGINT, sighandler);
 
     // 3. Cargar Configuración (Ruta Absoluta Correcta)
     char *nombre_config = argv[1];
