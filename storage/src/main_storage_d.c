@@ -9,13 +9,17 @@ t_dictionary *blocks_hash_index = NULL;
 char *punto_montaje_global = NULL;
 int block_size_global = 0;
 
-t_dictionary *blocks_hash_index = NULL;
+//t_dictionary *blocks_hash_index = NULL;
 t_bitmap *bitmap_global = NULL;
 
 
 t_config *config = NULL;
 t_log *logger = NULL;
 t_config *config_superblock = NULL; // Usado temporalmente o globalmente según necesidad
+
+
+// Declaracion de mutex
+pthread_mutex_t mutex_file_operations = PTHREAD_MUTEX_INITIALIZER;
 
 // =================================================================================
 // FUNCIÓN DE LIMPIEZA
@@ -116,10 +120,17 @@ int main(int argc, char *argv[])
 
     log_info(logger, "Servidor Storage LISTO en puerto %d", puerto);
 
+    //inicializo el mutex 
+    pthread_mutex_init(&mutex_file_operations, NULL);
+
     // 6. Bucle de Atención a Workers (Bloqueante)
     iniciar_conexiones_worker(server_fd);
 
     // 7. Finalización
     limpiar_recursos();
+    
+    //destruyo el mutex
+    pthread_mutex_destroy(&mutex_file_operations);
+    
     return EXIT_SUCCESS;
 }
