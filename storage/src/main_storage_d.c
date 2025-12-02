@@ -7,6 +7,7 @@
 
 pthread_mutex_t mutex_bitmap;
 pthread_mutex_t mutex_hash_index;
+pthread_mutex_t mutex_logs;
 
 // Variables globales CORREGIDAS - INICIALIZACIÓN GLOBAL ANTES DE CUALQUIER OPERACIÓN
 t_dictionary *blocks_hash_index = NULL;
@@ -29,6 +30,12 @@ static inline uint32_t leer_uint32(void** );
 static inline void* copiar_contenido_bloque(void* , int , int , int* );
 static inline void log_operacion(int , const char* , const char* , const char* , int );
 static inline void enviar_y_loggear(int , int , int , const char* , const char* , const char* );
+//para case read
+static inline void log_operacion_read(int , const char* , const char* , uint32_t , int );
+static inline void leer_parametros_read(void** , char** , char** , uint32_t* );
+static inline void enviar_paquete_read_ok(int , void* );
+static inline void enviar_paquete_read_error(int );
+static inline void procesar_lectura(int , void* , int );
 
 
 
@@ -138,6 +145,7 @@ int main(int argc, char *argv[])
     // Inicializando mutex
     pthread_mutex_init(&mutex_bitmap, NULL);
     pthread_mutex_init(&mutex_hash_index, NULL);
+    pthread_mutex_init(&mutex_logs, NULL);
 
     //inicializar_estructuras_criticas
     char *puerto = config_get_string_value(config, "PUERTO_ESCUCHA");
@@ -523,6 +531,15 @@ void *atender_worker_storage(void *args)
                 ////
             case OP_STORAGE_READ:
                 {
+                    procesar_lectura(socket, stream, query_id);
+                    break;
+                }
+                //////////////////////////////////////////////////////////////
+                //////////////////////////////////////////////////////////////
+                //                   MEJORA DEL CASO READ
+                //////////////////////////////////////////////////////////////
+                //////////////////////////////////////////////////////////////
+                /*{
                     file = (char*)stream;
                     stream += (strlen(file) + 1);
                     tag = (char*)stream;
@@ -552,7 +569,12 @@ void *atender_worker_storage(void *args)
                         destruir_paquete(paquete_error);
                     }
                     break;
-                }
+                }*/
+
+                //////////////////////////////////////////////////////////////
+                //////////////////////////////////////////////////////////////
+                //////////////////////////////////////////////////////////////
+                //////////////////////////////////////////////////////////////
 
             case OP_STORAGE_COMMIT:
                 {                
@@ -696,9 +718,64 @@ static inline void enviar_y_loggear(int socket, int respuesta, int query_id, con
 }
 
 
-////////////////////
+//////////////////////////////////////////////////////////////
+//////////////////////////////////////////////////////////////
+/////////////////////case OP_STORAGE_READ
+
+static inline void log_operacion_read(int query_id, const char* file, const char* tag, uint32_t bloque_logico, int ok) {
+    if (ok == 0)
+        log_info(logger, "##%d - READ OK %s:%s (bloque %u)", query_id, file, tag, bloque_logico);
+    else
+        log_error(logger, "##%d - READ ERROR %s:%s (bloque %u)", query_id, file, tag, bloque_logico);
+}
 
 
+
+static inline void leer_parametros_read(void** stream, char** file, char** tag, uint32_t* bloque_logico) {
+    *file = leer_string(stream);
+    *tag  = leer_string(stream);
+
+    memcpy(bloque_logico, *stream, sizeof(uint32_t));
+    *stream += sizeof(uint32_t);
+}
+
+static inline void enviar_paquete_read_ok(int socket, void* contenido) {
+    t_paquete* paquete = crear_paquete(OP_STORAGE_READ);
+    agregar_a_paquete(paquete, contenido, block_size_global);
+    enviar_paquete(paquete, socket);
+    destruir_paquete(paquete);
+}
+
+static inline void enviar_paquete_read_error(int socket) {
+    t_paquete* paquete = crear_paquete(OP_STORAGE_READ);
+    paquete->buffer->size = 0;
+    enviar_paquete(paquete, socket);
+    destruir_paquete(paquete);
+}
+
+static inline void procesar_lectura(int socket, void* stream, int query_id) {
+    char* file;
+    char* tag;
+    uint32_t bloque_logico;
+
+    leer_parametros_read(&stream, &file, &tag, &bloque_logico);
+
+    void* contenido = op_leer_bloque(file, tag, bloque_logico, query_id);
+
+    if (contenido) {
+        enviar_paquete_read_ok(socket, contenido);
+        free(contenido);
+        log_operacion_read(query_id, file, tag, bloque_logico, 0);
+    } 
+    else {
+        enviar_paquete_read_error(socket);
+        log_operacion_read(query_id, file, tag, bloque_logico, -1);
+    }
+}
+
+
+//////////////////////////////////////////////////////////////
+//////////////////////////////////////////////////////////////
 
 
 void consulta_fresh()
@@ -898,4 +975,26 @@ void borrar_contenido_directorio(char *path){
         }
     }
     closedir(dir);
+}
+
+static inline void log_info_safe(t_log* logger, const char* mensaje, ...) {
+    pthread_mutex_lock(&mutex_logs);
+
+    va_list args;
+    va_start(args, mensaje);
+    log_vinfo(logger, mensaje, args);
+    va_end(args);
+
+    pthread_mutex_unlock(&mutex_logs);
+}
+
+static inline void log_error_safe(t_log* logger, const char* mensaje, ...) {
+    pthread_mutex_lock(&mutex_logs);
+
+    va_list args;
+    va_start(args, mensaje);
+    log_verror(logger, mensaje, args);
+    va_end(args);
+
+    pthread_mutex_unlock(&mutex_logs);
 }

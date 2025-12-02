@@ -1035,31 +1035,7 @@ int reemplazar_bloque_por_duplicado(const char* file, const char* tag, int bloqu
     
     return resultado;
 }
-////
 
-// Función para parsear la lista de bloques del metadata
-/*t_list* parsear_lista_bloques(const char* bloques_str) {
-    t_list* bloques = list_create();
-    
-    if(bloques_str && strlen(bloques_str) > 2) {
-        char* copia = strdup(bloques_str + 1); // Saltar '['
-        copia[strlen(copia) - 1] = '\0'; // Remover ']'
-        
-        char** bloques_array = string_split(copia, ",");
-        for(int i = 0; bloques_array[i] != NULL; i++) {
-            int num_bloque = atoi(bloques_array[i]);
-            list_add(bloques, (void*)(intptr_t)num_bloque);
-        }
-        
-        for(int j = 0; bloques_array[j] != NULL; j++) {
-            free(bloques_array[j]);
-        }
-        free(bloques_array);
-        free(copia);
-    }
-    
-    return bloques;
-}*/
 ///PARSEAR LISTA
 bool es_lista_bloques_valida(const char* str) {
     if (!str) return false;
@@ -1115,8 +1091,12 @@ char* serializar_lista_bloques(t_list* bloques) {
     return resultado;
 }
 
-
-void* op_leer_bloque(const char* file, const char* tag, uint32_t bloque_logico, int query_id) {
+///////////////////////////////////////////////////////////////
+///////////////////////////////////////////////////////////////
+////////////////////OPERACION DE LECTURA MODIFICADA Y MEJORADA
+///////////////////////////////////////////////////////////////
+///////////////////////////////////////////////////////////////
+/*void* op_leer_bloque(const char* file, const char* tag, uint32_t bloque_logico, int query_id) {
     if(!file || !tag || query_id < 0) {
         log_error(logger, "##%d - READ: Parámetros inválidos", query_id);
         return NULL;
@@ -1134,13 +1114,13 @@ void* op_leer_bloque(const char* file, const char* tag, uint32_t bloque_logico, 
 
 
     // Validar que el File:Tag existe ANTES de intentar leer metadata
-    /*char* ruta_tag_dir = string_from_format("%s/files/%s/%s", punto_montaje_global, file, tag);
-    if(access(ruta_tag_dir, F_OK) == -1) {
-        log_error(logger, "##%d - READ: File:Tag %s:%s no existe", query_id, file, tag);
-        free(ruta_tag_dir);
-        return NULL;
-    }
-    free(ruta_tag_dir);*/
+    //char* ruta_tag_dir = string_from_format("%s/files/%s/%s", punto_montaje_global, file, tag);
+    //if(access(ruta_tag_dir, F_OK) == -1) {
+    //    log_error(logger, "##%d - READ: File:Tag %s:%s no existe", query_id, file, tag);
+    //    free(ruta_tag_dir);
+    //    return NULL;
+    //}
+    //free(ruta_tag_dir);
 
     char* ruta_meta = string_from_format("%s/files/%s/%s/metadata.config", punto_montaje_global, file, tag);
     t_config* metadata = config_create(ruta_meta);
@@ -1245,7 +1225,91 @@ void* op_leer_bloque(const char* file, const char* tag, uint32_t bloque_logico, 
     free(ruta_tag_dir);
     list_destroy(bloques);
     return contenido;
+}*/
+//verion mejorada de funcion lectura
+
+static inline bool validar_inputs_lectura(const char* file, const char* tag) {
+    return file && tag;
 }
+
+
+static inline bool validar_existencia_file_tag(const char* file, const char* tag) {
+    char* ruta = string_from_format("%s/files/%s/%s", punto_montaje_global, file, tag);
+    bool ok = (access(ruta, F_OK) == 0);
+    free(ruta);
+    return ok;
+}
+
+static inline bool validar_precondiciones_lectura(const char* file, const char* tag) {
+    return validar_inputs_lectura(file, tag) && validar_existencia_file_tag(file, tag);
+}
+
+
+static t_config* abrir_metadata(const char* file, const char* tag) {
+    char* ruta = string_from_format("%s/files/%s/%s/metadata.config", punto_montaje_global, file, tag);
+    t_config* meta = config_create(ruta);
+    free(ruta);
+    return meta;
+}
+
+static inline int bloque_fisico_de_logico(t_config* meta, uint32_t logico) {
+    char* bloques_str = config_get_string_value(meta, "BLOCKS");
+
+    t_list* bloques = parsear_lista_bloques(bloques_str);
+
+    if (!bloques || logico >= list_size(bloques)) {
+        if (bloques) list_destroy(bloques);
+        return -1;
+    }
+
+    int fisico = (int)(intptr_t) list_get(bloques, logico);
+    list_destroy(bloques);
+
+    return fisico;
+}
+
+static void* leer_bloque_fisico(int bloque_fisico) {
+
+    char* path = string_from_format("%s/physical_blocks/block%04d.dat", punto_montaje_global, bloque_fisico);
+
+    FILE* f = fopen(path, "rb");
+    free(path);
+
+    if (!f) return NULL;
+
+    void* buffer = malloc(block_size_global);
+    fread(buffer, 1, block_size_global, f);
+    fclose(f);
+
+    return buffer;
+}
+
+static inline bool bloque_fisico_invalido(int fisico) {
+    return fisico < 0;
+}
+
+void* op_leer_bloque(const char* file, const char* tag, uint32_t bloque_logico, int query_id) {
+
+    if (!validar_precondiciones_lectura(file, tag)) return NULL;
+
+    t_config* meta = abrir_metadata(file, tag);
+    if (!meta)
+        return NULL;
+
+    int fisico = bloque_fisico_de_logico(meta, bloque_logico);
+    config_destroy(meta);
+
+    if (bloque_fisico_invalido(fisico)) return NULL;
+
+    return leer_bloque_fisico(fisico);
+}
+
+///////////////////////////////////////////////////////////////
+///////////////////////////////////////////////////////////////
+///////////////////////////////////////////////////////////////
+///////////////////////////////////////////////////////////////
+///////////////////////////////////////////////////////////////
+///////////////////////////////////////////////////////////////
 
 // OPERACIÓN TAG - Crear nuevo Tag copiando desde origen
 int op_crear_tag(const char* file_origen, const char* tag_origen, 
