@@ -2,6 +2,7 @@
 #include "bitmap.h"
 #include <libgen.h>
 #include "blocks_hash_index.h"
+#include <commons/collections/list.h>
 
 // Variables globales externas
 extern t_log *logger;
@@ -217,6 +218,9 @@ int op_crear_file_tag(const char *file, const char *tag, int query_id)
         return -1;
     }
 
+    // Mutex para proteger la operación de creación completa
+    pthread_mutex_lock(&mutex_file_operations);
+
     char *ruta_file = string_from_format("%s/files/%s", punto_montaje_global, file);
     char *ruta_tag = string_from_format("%s/%s", ruta_file, tag);
     char *ruta_logical = string_from_format("%s/logical_blocks", ruta_tag);
@@ -225,7 +229,10 @@ int op_crear_file_tag(const char *file, const char *tag, int query_id)
     if (mkdir(ruta_file, 0755) == -1 && errno != EEXIST)
     {
         log_error(logger, "##%d - CREATE: No se pudo crear el directorio File", query_id);
+        // Liberar recursos antes de retornar
         free(ruta_file); free(ruta_tag); free(ruta_logical); free(ruta_meta);
+        // Liberar el mutex antes de retornar
+        pthread_mutex_unlock(&mutex_file_operations);
         return -1;
     }
 
@@ -233,6 +240,7 @@ int op_crear_file_tag(const char *file, const char *tag, int query_id)
     {
         log_error(logger, "##%d - CREATE: No se pudo crear el directorio Tag", query_id);
         free(ruta_file); free(ruta_tag); free(ruta_logical); free(ruta_meta);
+        pthread_mutex_unlock(&mutex_file_operations);
         return -1;
     }
 
@@ -240,6 +248,7 @@ int op_crear_file_tag(const char *file, const char *tag, int query_id)
     {
         log_error(logger, "##%d - CREATE: No se pudo crear el directorio logical_blocks", query_id);
         free(ruta_file); free(ruta_tag); free(ruta_logical); free(ruta_meta);
+        pthread_mutex_unlock(&mutex_file_operations);
         return -1;
     }
 
@@ -248,6 +257,7 @@ int op_crear_file_tag(const char *file, const char *tag, int query_id)
     {
         log_error(logger, "##%d - CREATE: No se pudo crear el archivo metadata", query_id);
         free(ruta_file); free(ruta_tag); free(ruta_logical); free(ruta_meta);
+        pthread_mutex_unlock(&mutex_file_operations);
         return -1;
     }
 
@@ -260,6 +270,9 @@ int op_crear_file_tag(const char *file, const char *tag, int query_id)
     free(ruta_tag);
     free(ruta_logical);
     free(ruta_meta);
+
+    // Liberar el mutex al finalizar la operación
+    pthread_mutex_unlock(&mutex_file_operations);
     return 0;
 }
 
@@ -335,7 +348,7 @@ bool bloque_fisico_tiene_otras_refs(const char *bloque_fisico_nombre, const char
                     // Mantengo escaneo manual, pero tener en cuenta que st_nlink en el bloque físico te dice esto directo.
                     
                     // código original usaba stat y basename.
-                    char *nombre_bloque_real = NULL;
+                    //char *nombre_bloque_real = NULL;
                     // En código original hacía stat del archivo lógico. Pero stat sobre un hardlink devuelve info del archivo destino.
                     // Lo que hacía era: basename(ruta). Eso da el nombre del archivo lógico (ej: 0000.dat).
                     // Eso NO te dice a qué bloque físico apunta. 
@@ -536,11 +549,16 @@ int op_eliminar_tag(const char* file, const char* tag, int query_id){
         return -1;
     }
 
+    // Mutex para proteger la operación de eliminación completa
+    pthread_mutex_lock(&mutex_file_operations);
+
     char* ruta_tag_dir = string_from_format("%s/files/%s/%s", punto_montaje_global, file, tag);
     struct stat st;
     if (stat(ruta_tag_dir, &st) != 0){
         log_error(logger, "##%d - DELETE: File:Tag %s:%s no existe", query_id, file, tag);
         free(ruta_tag_dir);
+        // Liberar el mutex antes de retornar
+        pthread_mutex_unlock(&mutex_file_operations);
         return -1;
     }
 
@@ -550,6 +568,7 @@ int op_eliminar_tag(const char* file, const char* tag, int query_id){
         log_error(logger, "##%d - DELETE: No se pudo leer metadata.config", query_id);
         free(ruta_meta);
         free(ruta_tag_dir);
+        pthread_mutex_unlock(&mutex_file_operations);
         return -1;
     }
 
@@ -561,13 +580,17 @@ int op_eliminar_tag(const char* file, const char* tag, int query_id){
         int bloque_fisico = (int)(intptr_t)list_get(bloques_fisicos_a_liberar,i);
         char* nombre_bloque_fisico = string_from_format("block%04d.dat", bloque_fisico);
 
-        if(!bloque_fisico_tiene_otras_refs(nombre_bloque_fisico,file,tag)){
-            bitmap_liberar(bitmap_global,bloque_fisico);
+        // Incluir la verificación de referencias
+        pthread_mutex_lock(&mutex_bitmap);
+        if(!bloque_fisico_tiene_otras_refs(nombre_bloque_fisico, file, tag)){
+            bitmap_liberar(bitmap_global, bloque_fisico);
             log_info(logger, "##%d - Bloque Físico Liberado - Número de bloque: %d", query_id, bloque_fisico);
         }
         else {
             log_debug(logger, "##%d - Bloque Físico %d no se liberó porque tiene otras refs.", query_id, bloque_fisico);
         }
+        pthread_mutex_unlock(&mutex_bitmap);
+
         free(nombre_bloque_fisico);
     }
 
@@ -577,6 +600,7 @@ int op_eliminar_tag(const char* file, const char* tag, int query_id){
 
     if(error_duracion_proceso){
         free(ruta_tag_dir);
+        pthread_mutex_unlock(&mutex_file_operations);
         return -1;
     }
 
@@ -584,12 +608,14 @@ int op_eliminar_tag(const char* file, const char* tag, int query_id){
     if(resultado_eliminacion != 0){
         log_error(logger, "##%d - DELETE: Error al eliminar directorio de %s:%s - %s", query_id, file, tag, strerror(errno));
         free(ruta_tag_dir);
+        pthread_mutex_unlock(&mutex_file_operations);
         return -1;
     }
 
     log_info(logger, "##%d- Tag Eliminado %s:%s", query_id, file, tag);
     free(ruta_tag_dir);
 
+    pthread_mutex_unlock(&mutex_file_operations);
     return 0;
 }
 
@@ -634,7 +660,7 @@ int borrar_directorio_recursivo(const char* dir_path){
                 log_error(logger, "Error eliminando archivo '%s'", ruta_hijo);
             }
         }
-        free(ruta_hijo);
+        //free(ruta_hijo);
     }
     closedir(dir);
     
@@ -654,12 +680,16 @@ int op_escribir_bloque(const char* file, const char* tag, uint32_t bloque_logico
         return -1;
     }
 
+    // Mutex para proteger la operación de escritura completa
+    pthread_mutex_lock(&mutex_file_operations);
+
     // 1. Verificar que el File:Tag existe y no está COMMITED
     char* ruta_meta = string_from_format("%s/files/%s/%s/metadata.config", punto_montaje_global, file, tag);
     t_config* metadata = config_create(ruta_meta);
     if(!metadata) {
         log_error(logger, "##%d - WRITE: File:Tag %s:%s no existe", query_id, file, tag);
         free(ruta_meta);
+        pthread_mutex_unlock(&mutex_file_operations);
         return -1;
     }
 
@@ -668,6 +698,7 @@ int op_escribir_bloque(const char* file, const char* tag, uint32_t bloque_logico
         log_error(logger, "##%d - WRITE: No se puede escribir en tag COMMITED", query_id);
         config_destroy(metadata);
         free(ruta_meta);
+        pthread_mutex_unlock(&mutex_file_operations);
         return -1;
     }
 
@@ -680,6 +711,7 @@ int op_escribir_bloque(const char* file, const char* tag, uint32_t bloque_logico
         config_destroy(metadata);
         free(ruta_meta);
         list_destroy(bloques);
+        pthread_mutex_unlock(&mutex_file_operations);
         return -1;
     }
 
@@ -693,7 +725,13 @@ int op_escribir_bloque(const char* file, const char* tag, uint32_t bloque_logico
     
     if(tiene_otras_refs) {
         // Copy-on-write: necesitamos nuevo bloque físico
+        // Mutex para bitmap
+        pthread_mutex_lock(&mutex_bitmap);
         int nuevo_bloque = bitmap_buscar_libre(bitmap_global);
+        if(nuevo_bloque != -1) {
+            bitmap_ocupar(bitmap_global, nuevo_bloque);
+        }
+        pthread_mutex_unlock(&mutex_bitmap);
         
         if(nuevo_bloque == -1) {
             log_error(logger, "##%d - WRITE: No hay bloques libres para CoW", query_id);
@@ -701,11 +739,11 @@ int op_escribir_bloque(const char* file, const char* tag, uint32_t bloque_logico
             config_destroy(metadata);
             free(ruta_meta);
             list_destroy(bloques);
+            pthread_mutex_unlock(&mutex_file_operations);
             return -1;
         }
         
         bloque_fisico_a_escribir = nuevo_bloque;
-        bitmap_ocupar(bitmap_global, nuevo_bloque);
         log_info(logger, "##%d - Bloque Físico Reservado (CoW) - Número: %d", query_id, nuevo_bloque);
         
         // Actualizar la lista en memoria
@@ -718,6 +756,19 @@ int op_escribir_bloque(const char* file, const char* tag, uint32_t bloque_logico
         unlink(ruta_hard_link); // Borramos el link viejo
         if(link(ruta_nuevo_fisico, ruta_hard_link) == -1) {
              log_error(logger, "##%d - WRITE: Error actualizando hardlink en CoW", query_id);
+             // Aunque falló el link, el bloque ya fue ocupado. La consistencia del FS podría verse afectada.
+             // Para mantener la consistencia, podríamos liberar el bloque recién ocupado si falla el link.
+             pthread_mutex_lock(&mutex_bitmap);
+             bitmap_liberar(bitmap_global, nuevo_bloque);
+             pthread_mutex_unlock(&mutex_bitmap);
+             free(ruta_hard_link);
+             free(ruta_nuevo_fisico);
+             free(nombre_bloque_actual);
+             config_destroy(metadata);
+             free(ruta_meta);
+             list_destroy(bloques);
+             pthread_mutex_unlock(&mutex_file_operations);
+             return -1; // O manejar el error de otra manera
         }
         
         free(ruta_hard_link);
@@ -737,6 +788,7 @@ int op_escribir_bloque(const char* file, const char* tag, uint32_t bloque_logico
         log_error(logger, "##%d - WRITE: Error abriendo bloque físico %d", query_id, bloque_fisico_a_escribir);
         free(ruta_bloque); free(nombre_bloque_actual);
         config_destroy(metadata); free(ruta_meta); list_destroy(bloques);
+        pthread_mutex_unlock(&mutex_file_operations);
         return -1;
     }
     
@@ -754,18 +806,28 @@ int op_escribir_bloque(const char* file, const char* tag, uint32_t bloque_logico
     config_destroy(metadata);
     free(ruta_meta);
     list_destroy(bloques);
+
+    pthread_mutex_unlock(&mutex_file_operations);
     return 0;
 }
 
 int op_commit_file_tag(const char* file, const char* tag, int query_id) {
-    if(!file || !tag || query_id < 0) return -1;
+    if(!file || !tag || query_id < 0) {
+        return -1;
+    }
 
-    if (blocks_hash_index == NULL) blocks_hash_index = dictionary_create();
+    // Mutex para proteger la operación de commit completa
+    pthread_mutex_lock(&mutex_file_operations);
+
+    if (blocks_hash_index == NULL) {
+        blocks_hash_index = dictionary_create();
+    }
 
     char* ruta_meta = string_from_format("%s/files/%s/%s/metadata.config", punto_montaje_global, file, tag);
     t_config* metadata = config_create(ruta_meta);
     if(!metadata) {
         free(ruta_meta);
+        pthread_mutex_unlock(&mutex_file_operations);
         return -1;
     }
 
@@ -773,13 +835,17 @@ int op_commit_file_tag(const char* file, const char* tag, int query_id) {
     char* estado = config_get_string_value(metadata, "ESTADO");
     if(estado && strcmp(estado, "COMMITED") == 0) {
         log_info(logger, "##%d - COMMIT: File:Tag %s:%s ya está confirmado", query_id, file, tag);
-        config_destroy(metadata); free(ruta_meta);
+        config_destroy(metadata);
+        free(ruta_meta);
+        pthread_mutex_unlock(&mutex_file_operations);
         return 0;
     }
 
     // 2. Obtener lista de bloques
     char* bloques_str = config_get_string_value(metadata, "BLOCKS");
     t_list* bloques = parsear_lista_bloques(bloques_str);
+    // Nueva lista para almacenar bloques a liberar después del commit
+    t_list* bloques_a_liberar_post_commit = list_create();
     bool hubo_cambios = false;
     int resultado = 0;
 
@@ -791,12 +857,18 @@ int op_commit_file_tag(const char* file, const char* tag, int query_id) {
         char* ruta_bloque_actual = string_from_format("%s/physical_blocks/block%04d.dat", punto_montaje_global, bloque_fisico_actual);
         FILE* f = fopen(ruta_bloque_actual, "rb");
         if(!f) {
-            free(ruta_bloque_actual); resultado = -1; continue;
+            free(ruta_bloque_actual);
+            resultado = -1;
+            continue; 
         }
         
         void* contenido = malloc(block_size_global);
         if(fread(contenido, 1, block_size_global, f) != block_size_global) {
-             fclose(f); free(contenido); free(ruta_bloque_actual); resultado = -1; continue;
+             fclose(f);
+             free(contenido);
+             free(ruta_bloque_actual);
+             resultado = -1;
+             continue;
         }
         fclose(f);
         
@@ -810,6 +882,18 @@ int op_commit_file_tag(const char* file, const char* tag, int query_id) {
             
             if(bloque_fisico_existente != bloque_fisico_actual) {
                 // DEDUPLICACIÓN
+                // Liberar bloque físico actual si no tiene otras referencias
+                // HACEMOS ESTO ANTES de intentar el link
+                char* nombre_bloque_actual = string_from_format("block%04d.dat", bloque_fisico_actual);
+                if(!bloque_fisico_tiene_otras_refs(nombre_bloque_actual, file, tag)) {
+                    // Agregar el número del bloque a la lista temporal
+                    int* bloque_a_liberar = malloc(sizeof(int));
+                    *bloque_a_liberar = bloque_fisico_actual;
+                    list_add(bloques_a_liberar_post_commit, bloque_a_liberar);
+                    // No liberamos 'nombre_bloque_actual' aquí, se usa para la lógica de liberación
+                }
+                free(nombre_bloque_actual); // Liberamos el string temporal usado para la verificación
+
                 char* ruta_logical_actual = string_from_format("%s/files/%s/%s/logical_blocks/%06d.dat", punto_montaje_global, file, tag, i);
                 char* ruta_fisica_existente = string_from_format("%s/physical_blocks/block%04d.dat", punto_montaje_global, bloque_fisico_existente);
                 
@@ -817,36 +901,48 @@ int op_commit_file_tag(const char* file, const char* tag, int query_id) {
                 unlink(ruta_logical_actual);
                 if (link(ruta_fisica_existente, ruta_logical_actual) == -1) {
                     log_error(logger, "##%d - COMMIT: Error hardlink deduplicación", query_id);
+                    free(ruta_logical_actual);
+                    free(ruta_fisica_existente);
+                    free(contenido);
+                    free(hash);
+                    free(ruta_bloque_actual);
+                    // IMPORTANTE: Si el link falla, debemos quitar el bloque agregado a 'bloques_a_liberar_post_commit'
+                    // si fue agregado en esta iteración. Suponiendo que se agregó al final.
+                    if (hubo_cambios && list_size(bloques_a_liberar_post_commit) > 0) {
+                         int* bloque_recien_agregado = (int*)list_remove(bloques_a_liberar_post_commit, list_size(bloques_a_liberar_post_commit) - 1);
+                         free(bloque_recien_agregado); // Liberar el entero dinámico
+                    }
                     resultado = -1;
+                    continue;
                 } else {
                     // Actualizar lista de bloques
                     list_replace(bloques, i, (void*)(intptr_t)bloque_fisico_existente);
                     hubo_cambios = true;
-                    
-                    // Liberar bloque físico actual si no tiene otras referencias
-                    char* nombre_bloque_actual = string_from_format("block%04d.dat", bloque_fisico_actual);
-                    if(!bloque_fisico_tiene_otras_refs(nombre_bloque_actual, file, tag)) {
-                        bitmap_liberar(bitmap_global, bloque_fisico_actual);
-                    }
-                    free(nombre_bloque_actual);
+                    // Bloque ya marcado para liberación y agregado a la lista previamente
                 }
-                free(ruta_logical_actual); free(ruta_fisica_existente);
+                free(ruta_logical_actual);
+                free(ruta_fisica_existente);
             }
         } else {
             // Agregar nuevo hash al índice
             char* nombre_bloque = string_from_format("block%04d", bloque_fisico_actual);
+            // Mutex_blocks_hash
+            pthread_mutex_lock(&mutex_blocks_hash);
             agregar_bloque_hash(blocks_hash_index, hash, nombre_bloque);
+            pthread_mutex_unlock(&mutex_blocks_hash);
             free(nombre_bloque);
         }
         
-        free(contenido); free(hash); free(ruta_bloque_actual);
+        free(contenido);
+        free(hash);
+        free(ruta_bloque_actual);
         
         // Retardo por acceso a bloque
         int retardo_bloque = config_get_int_value(config, "RETARDO_ACCESO_BLOQUE");
         usleep(retardo_bloque * 1000);
     }
 
-    // 4. Actualizar metadata solo si no hubo errores
+    // 4. Actualizar metadata solo si no hubo errores en la deduplicación
     if(resultado == 0) {
         if(hubo_cambios) {
             char* nuevos_bloques_str = serializar_lista_bloques(bloques);
@@ -858,22 +954,53 @@ int op_commit_file_tag(const char* file, const char* tag, int query_id) {
         config_save(metadata);
         
         // Guardar índice de hash actualizado
+        pthread_mutex_lock(&mutex_blocks_hash);
         guardar_blocks_hash_index(punto_montaje_global, blocks_hash_index);
+        pthread_mutex_unlock(&mutex_blocks_hash);
+        
         log_info(logger, "##%d - Commit de File:Tag %s:%s", query_id, file, tag);
     }
     
-    config_destroy(metadata); free(ruta_meta); list_destroy(bloques);
+    // 5. Liberar bloques marcados para liberación *solo si* el commit fue exitoso
+    if (resultado == 0) {
+        // Iterar sobre la lista de bloques a liberar y liberarlos en el bitmap
+        for (int j = 0; j < list_size(bloques_a_liberar_post_commit); j++) {
+            int* bloque_ptr = (int*)list_get(bloques_a_liberar_post_commit, j);
+            int bloque_a_liberar = *bloque_ptr;
+
+            // Liberar el bloque en el bitmap
+            pthread_mutex_lock(&mutex_bitmap);
+            bitmap_liberar(bitmap_global, bloque_a_liberar);
+            log_info(logger, "##%d - Bloque Físico Liberado (Post-COMMIT) - Número de bloque: %d", query_id, bloque_a_liberar);
+            pthread_mutex_unlock(&mutex_bitmap);
+
+        }
+        list_destroy_and_destroy_elements(bloques_a_liberar_post_commit, free);
+    } else {
+        list_destroy_and_destroy_elements(bloques_a_liberar_post_commit, free);
+    }
+
+    config_destroy(metadata);
+    free(ruta_meta);
+    list_destroy(bloques);
+
+    pthread_mutex_unlock(&mutex_file_operations);
     return resultado;
 }
 
 void* op_leer_bloque(const char* file, const char* tag, uint32_t bloque_logico, int query_id) {
     if(!file || !tag || query_id < 0) return NULL;
 
+    // Mutex para proteger la operación de lectura completa
+    pthread_mutex_lock(&mutex_file_operations);
+
     char* ruta_meta = string_from_format("%s/files/%s/%s/metadata.config", punto_montaje_global, file, tag);
     t_config* metadata = config_create(ruta_meta);
     if(!metadata) {
         log_error(logger, "##%d - READ: File:Tag %s:%s no existe", query_id, file, tag);
-        free(ruta_meta); return NULL;
+        free(ruta_meta);
+        pthread_mutex_unlock(&mutex_file_operations);
+        return NULL;
     }
 
     // Obtener lista de bloques
@@ -883,6 +1010,7 @@ void* op_leer_bloque(const char* file, const char* tag, uint32_t bloque_logico, 
     if(bloque_logico >= list_size(bloques)) {
         log_error(logger, "##%d - READ: Bloque lógico %u fuera de rango", query_id, bloque_logico);
         config_destroy(metadata); free(ruta_meta); list_destroy(bloques);
+        pthread_mutex_unlock(&mutex_file_operations);
         return NULL;
     }
 
@@ -894,6 +1022,7 @@ void* op_leer_bloque(const char* file, const char* tag, uint32_t bloque_logico, 
     if(!f) {
         log_error(logger, "##%d - READ: No se pudo leer bloque físico %d", query_id, bloque_fisico);
         free(ruta_bloque); config_destroy(metadata); free(ruta_meta); list_destroy(bloques);
+        pthread_mutex_unlock(&mutex_file_operations); // Liberar mutex antes de retornar
         return NULL;
     }
     
@@ -908,6 +1037,8 @@ void* op_leer_bloque(const char* file, const char* tag, uint32_t bloque_logico, 
     log_info(logger, "##%d - Bloque Lógico Leído %s:%s - Número de Bloque: %u", query_id, file, tag, bloque_logico);
     
     free(ruta_bloque); config_destroy(metadata); free(ruta_meta); list_destroy(bloques);
+
+    pthread_mutex_unlock(&mutex_file_operations);
     return contenido;
 }
 
