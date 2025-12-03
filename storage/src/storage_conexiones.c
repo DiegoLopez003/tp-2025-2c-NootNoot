@@ -276,6 +276,22 @@ static void *atender_worker_storage(void *args) {
             send(socket, &respuesta, sizeof(int), 0);
             break;
         }
+
+        case OP_STORAGE_FLUSH:
+            file = (char*)stream;
+            stream += strlen(file) + 1;
+            tag = (char*)stream;
+            
+            // Logueamos la operación para cumplir con el protocolo y debug
+            log_info(logger, "##%d - Solicitud de FLUSH para %s:%s", query_id, file, tag);
+            
+            // las escrituras (WRITE) ya son directas al archivo (fopen/fwrite/fclose),
+            // el FLUSH del lado del Storage es un "Checkpoint" o confirmación.
+            // Respondemos OK para que el Worker pueda continuar.
+            
+            respuesta = 0;
+            send(socket, &respuesta, sizeof(int), 0);
+            break;
         
         default:
             log_warning(logger, "Operación desconocida recibida: %d", paquete->codigo_operacion);
