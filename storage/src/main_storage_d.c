@@ -1,6 +1,7 @@
 #include "main_storage_d.h"
 #include "storage_conexiones.h"
 #include "operaciones.h"
+#include <signal.h>
 
 // DEFINICIÓN DE VARIABLES GLOBALES
 // (Aca se reservan en memoria, el resto de módulos las usan con 'extern')
@@ -9,11 +10,11 @@ t_dictionary *blocks_hash_index = NULL;
 char *punto_montaje_global = NULL;
 int block_size_global = 0;
 
-t_dictionary *blocks_hash_index = NULL;
-t_bitmap *bitmap_global = NULL;
+// DEFINICIÓN DE MUTEX (Sincronización)
+pthread_mutex_t mutex_bitmap;
+pthread_mutex_t mutex_blocks_hash;
 
-
-t_config *config = NULL;
+t_config* config = NULL;
 t_log *logger = NULL;
 t_config *config_superblock = NULL; // Usado temporalmente o globalmente según necesidad
 
@@ -34,6 +35,10 @@ void limpiar_recursos() {
         blocks_hash_index = NULL;
     }
     
+    // Destruir Mutex
+    pthread_mutex_destroy(&mutex_bitmap);
+    pthread_mutex_destroy(&mutex_blocks_hash);
+    
     if (punto_montaje_global) {
         free(punto_montaje_global);
         punto_montaje_global = NULL;
@@ -50,9 +55,18 @@ void limpiar_recursos() {
     }
 }
 
-// =================================================================================
+// MANEJADOR DE SEÑALES (CTRL+C, exit, interrupcion de ejecucion)
+void sighandler(int x) {
+    switch (x) {
+        case SIGINT:
+            log_info(logger, "Recibida señal de finalización (SIGINT). Cerrando...");
+            limpiar_recursos();
+            exit(EXIT_SUCCESS);
+            break;
+    }
+}
+
 // MAIN - Puntos de Entrada
-// =================================================================================
 
 int main(int argc, char *argv[])
 {   
@@ -63,6 +77,10 @@ int main(int argc, char *argv[])
     block_size_global = 0;
     config = NULL;
     logger = NULL;
+
+    // Inicializar Mutex antes de cualquier operación
+    pthread_mutex_init(&mutex_bitmap, NULL);
+    pthread_mutex_init(&mutex_blocks_hash, NULL);
 
     // 1. Validación de Argumentos
     if (argc < 2) {
@@ -75,6 +93,9 @@ int main(int argc, char *argv[])
     log_info(logger, "---------------------------------------------");
     log_info(logger, "       INICIANDO MÓDULO STORAGE");
     log_info(logger, "---------------------------------------------");
+
+    // REGISTRAR SEÑAL PARA CIERRE SEGURO
+    signal(SIGINT, sighandler);
 
     // 3. Cargar Configuración (Ruta Absoluta Correcta)
     char *nombre_config = argv[1];

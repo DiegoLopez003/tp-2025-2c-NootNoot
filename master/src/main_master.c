@@ -122,9 +122,7 @@ void *iniciar_conexiones(void *socket_server)
 			sem_post(&sem_hay_workers);
 			sem_post(&sem_evento_planificador);
 
-			mostrar_lista_workers(workers_conectados);
-
-			log_info(logger, "## Se conecta el Worker %d - Cantidad total de Workers: %d, socket: [%d]", worker->id_worker, contador_workers, worker->socket_cliente);
+			log_info(logger, "## Se conecta el Worker %d Cantidad total de Workers: %d", worker->id_worker, contador_workers);
 
 			pthread_create(&hilo_cliente, NULL, atender_worker, worker);
 			pthread_detach(hilo_cliente);
@@ -148,7 +146,7 @@ void *iniciar_conexiones(void *socket_server)
 			t_propQuery *query_para_hilo = malloc(sizeof(t_propQuery));
 			*query_para_hilo = *query;
 
-			log_info(logger, "## Se conecta un Query Control para ejecutar la Query %s con prioridad %d - Id asignado: %d. Nivel multiprocesamiento %d",
+			log_info(logger, "## Se conecta un Query Control para ejecutar la Query %s con prioridad %d Id asignado: %d. Nivel multiprocesamiento %d",
 					 query->nombre_query, query->prioridad, query->id_query, contador_workers);
 
 			pthread_mutex_lock(&mutex_ready);
@@ -193,13 +191,15 @@ void *atender_querys(void *query)
 
 		if (query_cancelada == NULL)
 		{
-			log_debug(logger, "Hilo Query %d: Socket cerrado, query no encontrada en READY/EXEC (probablemente finalizó OK).", query_id);
+			//log_debug(logger, "Hilo Query %d: Socket cerrado, query no encontrada en READY/EXEC (probablemente finalizó OK).", query_id);
+			log_debug(logger, "Hilo Query %d: Socket cerrado, query no encontrada en READY/EXEC.", query_id);
 			return NULL;
 		}
 
-		log_info(logger, "## Se desconecta un Query Control. Se finaliza la Query %d (estaba en %s) con prioridad %d. Nivel multiprocesamiento %d",
+		//log_info(logger, "## Se desconecta un Query Control. Se finaliza la Query %d (estaba en %s) con prioridad %d. Nivel multiprocesamiento %d",
+		log_info(logger, "## Se desconecta un Query Control. Se finaliza la Query %d con prioridad %d. Nivel multiprocesamiento %d",
 				 query_cancelada->id_query,
-				 estado_a_string(query_cancelada->estado_actual),
+				 //estado_a_string(query_cancelada->estado_actual),
 				 query_cancelada->prioridad,
 				 contador_workers);
 
@@ -230,7 +230,7 @@ void *atender_querys(void *query)
 		}
 		else
 		{
-			log_warning(logger, "Query ID %d se desconectó, pero no se encontró en READY o EXEC.", query_id);
+			//log_warning(logger, "Query ID %d se desconectó, pero no se encontró en READY o EXEC.", query_id);
 			close(query_socket); // Cerramos el socket que estábamos escuchando
 		}
 	}
@@ -259,8 +259,8 @@ void *atender_worker(void *args)
 		}
 	}
 
-	log_info(logger, "## Se desconecta el Worker %d - Se finaliza la Query %d - Cantidad total de Workers: %d",
-			 worker->id_worker, worker->id_worker, contador_workers);
+	log_info(logger, "## Se desconecta el Worker %d Se finaliza la Query %d Cantidad total de Workers: %d",
+			 worker->id_worker, (worker->query_en_ejecucion ? worker->query_en_ejecucion->id_query : -1), contador_workers);
 
 	close(worker->socket_cliente);
 	free(worker);
@@ -297,24 +297,24 @@ void liberar_worker(int idQ)
 	t_worker_conectada *worker_encontrada = encontrar_worker_con_query(workers_conectados, idQ);
 	if (worker_encontrada)
 	{
-
-		log_info(logger, "## Se desaloja la Query %d (%d) del Worker %d - Motivo: %s",
+		// LOG AJUSTADO: Desalojo (Ya estaba bien, confirmamos formato)
+		log_info(logger, "## Se desaloja la Query %d (%d) del Worker %d Motivo: %s",
 				 worker_encontrada->query_en_ejecucion->id_query,
 				 worker_encontrada->query_en_ejecucion->prioridad,
 				 worker_encontrada->id_worker,
 				 motivo_to_string(DESCONEXION));
 
-		log_info(logger, "Se encontro el worker a liberar con id: %d", worker_encontrada->id_worker);
+		//log_info(logger, "Se encontro el worker a liberar con id: %d", worker_encontrada->id_worker);
 
 		pedido_desalojo(worker_encontrada->socket_cliente);
 		pthread_mutex_unlock(&mutex_worker);
 
-		log_info(logger, "Esperando confirmación de desalojo del Worker %d...", worker_encontrada->id_worker);
+		//log_info(logger, "Esperando confirmación de desalojo del Worker %d...", worker_encontrada->id_worker);
 		sem_wait(&worker_encontrada->sem_desalojo);
 
 		pthread_mutex_lock(&mutex_worker);
 
-		log_info(logger, "Worker %d confirmado detenido. Liberando recursos.", worker_encontrada->id_worker);
+		//log_info(logger, "Worker %d confirmado detenido. Liberando recursos.", worker_encontrada->id_worker);
 
 		worker_encontrada->libre = true;
 		worker_encontrada->query_en_ejecucion = NULL;
