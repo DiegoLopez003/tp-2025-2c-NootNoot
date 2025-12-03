@@ -234,26 +234,16 @@ static void *atender_worker_storage(void *args) {
                 destruir_paquete(resp);
                 free(datos_leidos);
             } else {
-                void* paquete_error = malloc(sizeof(int) + sizeof(uint32_t));
-                int offset = 0;
+                t_paquete* paquete_error = crear_paquete(-1);
                 
-                // 1. Código de Operación (-1)
-                int error_op = -1;
-                memcpy(paquete_error + offset, &error_op, sizeof(int));
-                offset += sizeof(int);
-                
-                // 2. Tamaño del Payload (0)
-                uint32_t error_size = 0;
-                memcpy(paquete_error + offset, &error_size, sizeof(uint32_t));
-                offset += sizeof(uint32_t);
-                
-                // 3. ENVIAR TODO JUNTO (8 bytes)
-                // Al ser un solo send, evitamos que el SO retenga el paquete parcial
-                send(socket, paquete_error, offset, 0);
-                
-                free(paquete_error);
+                int basura = 0;
+                agregar_a_paquete(paquete_error, &basura, sizeof(int));
 
-                log_error(logger, "##%d - READ: Falló. Paquete de error enviado (8 bytes).", query_id);
+                enviar_paquete(paquete_error, socket);
+                
+                eliminar_paquete(paquete_error);
+
+                log_error(logger, "##%d - READ: Falló. Paquete de error enviado correctamente.", query_id);
             }
             break;
 
@@ -295,12 +285,7 @@ static void *atender_worker_storage(void *args) {
             stream += strlen(file) + 1;
             tag = (char*)stream;
             
-            // Logueamos la operación para cumplir con el protocolo y debug
             log_info(logger, "##%d - Solicitud de FLUSH para %s:%s", query_id, file, tag);
-            
-            // las escrituras (WRITE) ya son directas al archivo (fopen/fwrite/fclose),
-            // el FLUSH del lado del Storage es un "Checkpoint" o confirmación.
-            // Respondemos OK para que el Worker pueda continuar.
             
             respuesta = 0;
             send(socket, &respuesta, sizeof(int), 0);

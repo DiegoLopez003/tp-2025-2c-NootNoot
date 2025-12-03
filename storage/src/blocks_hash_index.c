@@ -1,10 +1,8 @@
 // blocks_hash_index.c
 #include "blocks_hash_index.h"
 
-extern t_log* logger;  // Declarar que logger está definido en otro archivo
+extern t_log* logger;
 
-// Carga el archivo en un dictionary
-////
 t_dictionary* cargar_blocks_hash_index(const char* punto_montaje) {
     char* ruta = string_from_format("%s/blocks_hash_index.config", punto_montaje);
     FILE* f = fopen(ruta, "r");
@@ -55,9 +53,8 @@ t_dictionary* cargar_blocks_hash_index(const char* punto_montaje) {
     free(ruta);
     return index;
 }
-////
 
-// Guarda el dictionary al archivo (sobrescribe)
+//guardo el dictionary al archivo (sobrescribe)
 void guardar_blocks_hash_index(const char* punto_montaje, t_dictionary* index) {
     char* ruta = string_from_format("%s/blocks_hash_index.config", punto_montaje);
     FILE* f = fopen(ruta, "w");
@@ -76,17 +73,17 @@ void guardar_blocks_hash_index(const char* punto_montaje, t_dictionary* index) {
     free(ruta);
 }
 
-// Busca bloque físico por hash
+//busco bloque físico por hash
 char* bloque_fisico_por_hash(t_dictionary* index, const char* hash) {
     return dictionary_get(index, (char*)hash);
 }
 
-// Agrega una entrada nueva
+
 void agregar_bloque_hash(t_dictionary* index, const char* hash, const char* bloque_fisico) {
     dictionary_put(index, strdup(hash), strdup(bloque_fisico));
 }
 
-// Calcula el hash MD5 de un bloque
+//calculo el hash MD5 de un bloque
 char* hash_de_bloque(void* contenido, size_t tamanio) {
     return crypto_md5(contenido, tamanio);
 }

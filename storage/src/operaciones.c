@@ -1,7 +1,7 @@
 #include "operaciones.h"
 #include "bitmap.h"
 #include <libgen.h>
-#include "blocks_hash_index.h" // Agregar este include
+#include "blocks_hash_index.h"
 // Variables globales externas
 extern t_log *logger;
 extern char *punto_montaje_global;
@@ -17,7 +17,7 @@ extern pthread_mutex_t mutex_blocks_hash;
 static void crear_initial_file(const char *punto_montaje, int block_size);
 int borrar_directorio_recursivo(const char* dir_path); // Usado por op_eliminar_tag
 
-// ADMINISTRACIÓN DEL FILESYSTEM
+// ADMINISTRACION DEL FILESYSTEM
 
 int evaluar_valor(char *valor_string) {
     if (strcmp(valor_string, "TRUE") == 0) return 1;
@@ -38,7 +38,6 @@ void borrar_contenido_directorio(char *path) {
         if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0)
             continue;
         
-        // No borramos el superblock si está ahí
         if (strcmp(entry->d_name, "superblock.config") == 0)
             continue;
 
@@ -51,7 +50,7 @@ void borrar_contenido_directorio(char *path) {
                 log_error(logger, "Error eliminando: %s", filepath);
         } else if (entry->d_type == DT_DIR) {
             borrar_contenido_directorio(filepath);
-            rmdir(filepath); // Borramos el directorio vacío
+            rmdir(filepath);
             log_trace(logger, "Eliminado directorio: %s", filepath);
         }
     }
