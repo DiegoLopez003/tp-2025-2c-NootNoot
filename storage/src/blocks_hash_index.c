@@ -1,102 +1,110 @@
-// blocks_hash_index.c
 #include "blocks_hash_index.h"
 
-extern t_log* logger;  // Declarar que logger está definido en otro archivo
-
-// Carga el archivo en un dictionary
-////
+extern t_log* logger;
+extern pthread_mutex_t mutex_hash_index;
 
 
-t_dictionary* cargar_blocks_hash_index(const char* punto_montaje) {
-    char* ruta = string_from_format("%s/blocks_hash_index.config", punto_montaje);
+static FILE* archivo_actual = NULL;
+
+static FILE* abrir_o_crear(const char* ruta) {
     FILE* f = fopen(ruta, "r");
-    t_dictionary* index = dictionary_create();
+    if (f) return f;
 
-    if (f == NULL) {
-        log_warning(logger,"No se encontró blocks_hash_index.config. Creando nuevo índice vacío.");
-        // Crear archivo vacío
-        FILE* f_new = fopen(ruta, "w");
-        if (f_new) fclose(f_new);
-        free(ruta);
-        return index;
-    }
-
-    // Verificar si el archivo está vacío
-    fseek(f, 0, SEEK_END);
-    long file_size = ftell(f);
-    fseek(f, 0, SEEK_SET);
-    
-    if (file_size == 0) {
-        log_info(logger, "blocks_hash_index.config está vacío");
-        fclose(f);
-        free(ruta);
-        return index;
-    }
-
-    char* linea = NULL;
-    size_t len = 0;
-    while (getline(&linea, &len, f) != -1) {
-        string_trim(&linea);
-        if (strlen(linea) == 0) continue;
-
-        char* igual = strchr(linea, '=');
-        if (igual == NULL) {
-            log_warning(logger, "Línea inválida en blocks_hash_index: %s", linea);
-            continue;
-        }
-
-        *igual = '\0';
-        char* hash = strdup(linea);  
-        char* bloque = strdup(igual + 1);
-
-        dictionary_put(index, hash, bloque);
-    }
-
-    free(linea);
-    fclose(f);
-    free(ruta);
-    return index;
+    log_warning(logger, "No existe %s, creando...", ruta);
+    FILE* nuevo = fopen(ruta, "w");
+    if (nuevo) fclose(nuevo);
+    return fopen(ruta, "r");
 }
-////
 
-// Guarda el dictionary al archivo (sobrescribe)
-void guardar_blocks_hash_index(const char* punto_montaje, t_dictionary* index) {
-    pthread_mutex_lock(&mutex_hash_index);
-    char* ruta = string_from_format("%s/blocks_hash_index.config", punto_montaje);
-    FILE* f = fopen(ruta, "w");
-    if (!f) {
-        log_error(logger, "No se pudo abrir %s para escritura", ruta);
-        free(ruta);
+static bool vacio(FILE* f) {
+    fseek(f, 0, SEEK_END);
+    long size = ftell(f);
+    fseek(f, 0, SEEK_SET);
+    return size == 0;
+}
+
+static void cargar_linea(t_dictionary* dic, char* linea) {
+    string_trim(&linea);
+    if (linea[0] == '\0') return;
+
+    char* igual = strchr(linea, '=');
+    if (!igual) {
+        log_warning(logger, "Línea inválida: %s", linea);
         return;
     }
 
-    void guardar_linea(char* hash, void* bloque_ptr) {
-        fprintf(f, "%s=%s\n", hash, (char*)bloque_ptr);
-    }
-    dictionary_iterator(index, (void*)guardar_linea);
+    *igual = '\0';
+    dictionary_put(dic, strdup(linea), strdup(igual + 1));
+}
+
+static void leer_archivo(FILE* f, t_dictionary* dic) {
+    char* linea = NULL;
+    size_t len = 0;
+
+    while (getline(&linea, &len, f) != -1)
+        cargar_linea(dic, linea);
+
+    free(linea);
+}
+
+t_dictionary* cargar_blocks_hash_index(const char* punto_montaje) {
+
+    char* ruta = string_from_format("%s/blocks_hash_index.config", punto_montaje);
+    FILE* f = abrir_o_crear(ruta);
+
+    t_dictionary* dic = dictionary_create();
+
+    if (vacio(f))
+        log_info(logger, "blocks_hash_index vacío");
+    else
+        leer_archivo(f, dic);
 
     fclose(f);
+    free(ruta);
+    return dic;
+}
+
+static void escribir_linea(char* hash, void* bloque_ptr) {
+    fprintf(archivo_actual, "%s=%s\n", hash, (char*)bloque_ptr);
+}
+
+void guardar_blocks_hash_index(const char* punto_montaje, t_dictionary* index) {
+
+    pthread_mutex_lock(&mutex_hash_index);
+
+    char* ruta = string_from_format("%s/blocks_hash_index.config", punto_montaje);
+    archivo_actual = fopen(ruta, "w");
+
+    if (!archivo_actual) {
+        log_error(logger, "No se pudo escribir %s", ruta);
+        free(ruta);
+        pthread_mutex_unlock(&mutex_hash_index);
+        return;
+    }
+
+    // Ahora la firma es compatible
+    dictionary_iterator(index, escribir_linea);
+
+    fclose(archivo_actual);
+    archivo_actual = NULL;
+
     free(ruta);
     pthread_mutex_unlock(&mutex_hash_index);
 }
 
-// Busca bloque físico por hash
 char* bloque_fisico_por_hash(t_dictionary* index, const char* hash) {
     pthread_mutex_lock(&mutex_hash_index);
     char* resultado = dictionary_get(index, (char*)hash);
     pthread_mutex_unlock(&mutex_hash_index);
-
     return resultado;
 }
 
-// Agrega una entrada nueva
-void agregar_bloque_hash(t_dictionary* index, const char* hash, const char* bloque_fisico) {
+void agregar_bloque_hash(t_dictionary* index, const char* hash, const char* bloque) {
     pthread_mutex_lock(&mutex_hash_index);
-    dictionary_put(index, strdup(hash), strdup(bloque_fisico));
+    dictionary_put(index, strdup(hash), strdup(bloque));
     pthread_mutex_unlock(&mutex_hash_index);
 }
 
-// Calcula el hash MD5 de un bloque
-char* hash_de_bloque(void* contenido, size_t tamanio) {
-    return crypto_md5(contenido, tamanio);
+char* hash_de_bloque(void* contenido, size_t size) {
+    return crypto_md5(contenido, size);
 }
