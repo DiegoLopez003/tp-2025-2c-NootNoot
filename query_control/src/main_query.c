@@ -10,7 +10,7 @@ int main(int argc, char *argv[])
     char *ip;
     int puerto;
 
-    char ruta_config[70];
+    char ruta_config[120];
     char *path_config = argv[1];
     sprintf(ruta_config, "/home/utnso/tp-2025-2c-NootNoot/query_control/config/%s.config", path_config);
 

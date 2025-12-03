@@ -17,7 +17,6 @@
 #include "bitmap.h"
 #include "physical_blocks.h"
 #include "blocks_hash_index.h"
-#include "estructuras_storage.h"
 
 // CORRECCIÓN: Quitamos "utils/src/"
 #include "serializacion_envio.h" 

@@ -6,7 +6,7 @@
       "type": "cppdbg",
       "request": "launch",
       "program": "${workspaceFolder}/bin/${workspaceFolderBasename}",
-      "args": ["worker1.config", "pepe"],
+      "args": ["config/worker.config", "pepe"],
       "stopAtEntry": false,
       "cwd": "${workspaceFolder}",
       "environment": [],

@@ -522,8 +522,23 @@ void paquete_worker(t_worker_conectada *worker, t_paquete *paquete)
 
         enviar_a_exit(query_asociada);
 
-        t_paquete *paquete_fin = crear_paquete(FIN_QUERY);
+
         char *motivo = "EXITO";
+
+        bool liberar_motivo = false;
+
+        if (paquete->buffer->size > 0)
+        {
+            int desplazamiento = 0;
+            motivo = deserializar_string(paquete->buffer->stream, &desplazamiento);
+            liberar_motivo = true;
+        }
+        else
+        {
+            motivo = "EXITO";
+        }
+
+        t_paquete *paquete_fin = crear_paquete(FIN_QUERY);
         uint32_t len_motivo = strlen(motivo) + 1;
 
         agregar_a_paquete(paquete_fin, &len_motivo, sizeof(uint32_t));
@@ -531,6 +546,11 @@ void paquete_worker(t_worker_conectada *worker, t_paquete *paquete)
 
         enviar_paquete(paquete_fin, query_asociada->fd_socket);
         eliminar_paquete(paquete_fin);
+
+        if(liberar_motivo)
+        {
+            free(motivo);
+        }
 
         close(query_asociada->fd_socket);
 

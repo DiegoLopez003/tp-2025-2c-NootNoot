@@ -228,19 +228,32 @@ static void *atender_worker_storage(void *args) {
             void* datos_leidos = op_leer_bloque(file, tag, bloque_logico_r, query_id);
             
             if (datos_leidos) {
-                // Enviar contenido
                 t_paquete* resp = crear_paquete(OP_STORAGE_READ);
                 agregar_a_paquete(resp, datos_leidos, block_size_global);
                 enviar_paquete(resp, socket);
                 destruir_paquete(resp);
                 free(datos_leidos);
             } else {
-                // Enviar error (código negativo o manejo según protocolo, aquí simplificado)
-                // OJO: Si el cliente espera un paquete READ y mandamos un int, puede romperse.
-                // Lo ideal sería mandar un paquete vacío o con flag de error.
-                // Por compatibilidad con tu código anterior, mandamos un int -1 raw.
-                respuesta = -1;
-                send(socket, &respuesta, sizeof(int), 0);
+                void* paquete_error = malloc(sizeof(int) + sizeof(uint32_t));
+                int offset = 0;
+                
+                // 1. Código de Operación (-1)
+                int error_op = -1;
+                memcpy(paquete_error + offset, &error_op, sizeof(int));
+                offset += sizeof(int);
+                
+                // 2. Tamaño del Payload (0)
+                uint32_t error_size = 0;
+                memcpy(paquete_error + offset, &error_size, sizeof(uint32_t));
+                offset += sizeof(uint32_t);
+                
+                // 3. ENVIAR TODO JUNTO (8 bytes)
+                // Al ser un solo send, evitamos que el SO retenga el paquete parcial
+                send(socket, paquete_error, offset, 0);
+                
+                free(paquete_error);
+
+                log_error(logger, "##%d - READ: Falló. Paquete de error enviado (8 bytes).", query_id);
             }
             break;
 

@@ -8,6 +8,7 @@
 
 t_dictionary *blocks_hash_index = NULL;
 char *punto_montaje_global = NULL;
+t_bitmap* bitmap_global = NULL;
 int block_size_global = 0;
 
 // DEFINICIÓN DE MUTEX (Sincronización)
@@ -99,7 +100,7 @@ int main(int argc, char *argv[])
 
     // 3. Cargar Configuración (Ruta Absoluta Correcta)
     char *nombre_config = argv[1];
-    char *ruta_config = string_from_format("/home/utnso/tp-2025-2c-NootNoot/storage/%s.config", nombre_config);
+    char *ruta_config = string_from_format("/home/utnso/tp-2025-2c-NootNoot/storage/config/%s.config", nombre_config);
     
     config = config_create(ruta_config);
     

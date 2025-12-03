@@ -34,29 +34,20 @@ t_dictionary* cargar_blocks_hash_index(const char* punto_montaje) {
     char* linea = NULL;
     size_t len = 0;
     while (getline(&linea, &len, f) != -1) {
-        char* linea_procesar = strdup(linea);
-        string_trim(&linea_procesar);
+        string_trim(&linea);
+        if (strlen(linea) == 0) continue;
 
-        if (strlen(linea_procesar) == 0) {
-            free(linea_procesar); // Liberar la copia
-            continue;
-        }
-
-        char* igual = strchr(linea_procesar, '=');
+        char* igual = strchr(linea, '=');
         if (igual == NULL) {
-            log_warning(logger, "Línea inválida en blocks_hash_index: %s", linea_procesar);
-            free(linea_procesar); // Liberar la copia
+            log_warning(logger, "Línea inválida en blocks_hash_index: %s", linea);
             continue;
         }
 
         *igual = '\0';
-        
-        char* hash_key = linea_procesar; 
-        char* bloque_value = igual + 1;
+        char* hash = strdup(linea);  // Usar strdup en lugar de pointer directo
+        char* bloque = strdup(igual + 1);
 
-        dictionary_put(index, hash_key, strdup(bloque_value));
-
-        free(linea_procesar);
+        dictionary_put(index, hash, bloque);
     }
 
     free(linea);
@@ -90,8 +81,9 @@ char* bloque_fisico_por_hash(t_dictionary* index, const char* hash) {
     return dictionary_get(index, (char*)hash);
 }
 
+// Agrega una entrada nueva
 void agregar_bloque_hash(t_dictionary* index, const char* hash, const char* bloque_fisico) {
-    dictionary_put(index, (char*)hash, strdup(bloque_fisico)); 
+    dictionary_put(index, strdup(hash), strdup(bloque_fisico));
 }
 
 // Calcula el hash MD5 de un bloque

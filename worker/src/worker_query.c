@@ -9,13 +9,10 @@
 #define MIN(a,b) ((a) < (b) ? (a) : (b))
 
 int worker_realizar_flush_completo(t_worker* worker, const char* file, const char* tag) {
-    pthread_mutex_lock(&worker->mutex_query);
-    int qid = worker->id_query_actual;
-    pthread_mutex_unlock(&worker->mutex_query);
+     
 
     log_info(worker->logger,
-        "## Query %d: Iniciando FLUSH para %s:%s...",
-        qid, file, tag);
+        "## Query: Iniciando FLUSH para %s:%s...", file, tag);
     
     t_memoria_worker* memoria = worker->memoria;
     int bloques_escritos = 0;
@@ -32,6 +29,10 @@ int worker_realizar_flush_completo(t_worker* worker, const char* file, const cha
             frame->path_archivo && strcmp(frame->path_archivo, file) == 0 &&
             frame->tag_archivo && strcmp(frame->tag_archivo, tag) == 0) {
             
+            log_info(worker->logger,
+                "Query: Acción: ESCRIBIR - Bloque lógico %d - Marco %d",
+     frame->id_bloque, i);
+
             // Liberamos mutex momentáneamente - I/O de red
             // evita que el Worker se congele si el Storage tarda
             // re-verificamos mínimamente o confiamos en que somos el único hilo ejecutando la query??
@@ -48,8 +49,8 @@ int worker_realizar_flush_completo(t_worker* worker, const char* file, const cha
                 bloques_escritos++;
             } else {
                 log_error(worker->logger,
-                    "Query %d: Error al escribir bloque %d en Storage.",
-                    qid, frame->id_bloque);
+                    "Query: Error al escribir bloque %d en Storage.",
+         frame->id_bloque);
                 errores++;
             }
         }
@@ -60,17 +61,8 @@ int worker_realizar_flush_completo(t_worker* worker, const char* file, const cha
         return -1; // Si falló al menos un bloque, el flush no es confiable
     }
 
-    // Enviar señal de FLUSH explícito al Storage
-    int res_storage = worker_storage_flush(worker, file, tag);
-
-    if (res_storage == 0) {
-        log_info(worker->logger,
-            "## Query %d: FLUSH finalizado con éxito. Bloques persistidos: %d",
-            qid, bloques_escritos);
-    } else {
-        log_error(worker->logger, "Fallo en la operación FLUSH del Storage.");
-        return -1;
-    }
+    log_info(worker->logger,
+        "## Query - FLUSH finalizado con éxito. Bloques persistidos: %d", bloques_escritos);
     
     return 0;
 }
@@ -277,7 +269,7 @@ int worker_query_execute_instruction(t_worker* worker, t_instruccion* instr) {
                             "READ falló al cargar bloque %u desde Storage",
                             logical_block);
                         free(out);
-                        return -1;
+                        rc = -1;
                     }
 
                     // CORRIJO LLAMADA
@@ -540,8 +532,27 @@ int worker_query_execute_all(t_worker* worker, t_list* instrucciones) {
                  id_query_local, instr->pc, worker_instruccion_nombre_sin_param(instr));
 
         int rc = worker_query_execute_instruction(worker, instr);
-        if (rc != 0)
-            log_warning(worker->logger, "Error en PC=%d, continuando...", instr->pc);
+        //if (rc != 0)
+            //log_warning(worker->logger, "Error en PC=%d, continuando...", instr->pc);
+
+        if (rc != 0) {
+            log_error(worker->logger, "Query %d: Error ejecutando instruccion %s en PC=%d. Abortando.", 
+                      id_query_local, worker_instruccion_nombre_sin_param(instr), instr->pc);
+                      
+            t_paquete* p = crear_paquete(OP_QUERY_END);
+            
+            char* msg_error = string_from_format("FALLO_%s", worker_instruccion_nombre_sin_param(instr));
+            uint32_t len = strlen(msg_error) + 1;
+            
+            agregar_a_paquete(p, &len, sizeof(uint32_t));
+            agregar_a_paquete(p, msg_error, len);
+            
+            enviar_paquete(p, worker->fd_master);
+            destruir_paquete(p);
+            free(msg_error);
+            
+            return -1; 
+        }
 
         if (instr->tipo == INSTR_END) {
              pc_final = instr->pc; // Guardar PC de END

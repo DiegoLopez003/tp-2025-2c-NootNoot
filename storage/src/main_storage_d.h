@@ -5,7 +5,6 @@
 #include <commons/config.h>
 #include <commons/collections/dictionary.h>
 #include "bitmap.h"
-#include "estructuras_storage.h"
 
 // VARIABLES GLOBALES (Extern)
 
