@@ -29,6 +29,12 @@ t_worker* worker_create(const char* path_cfg, const char* id) {
         return NULL;
     }
 
+    if (w->fd_storage < 0) {
+        log_error(logger, "No se pudo conectar con Storage.");
+        worker_destroy(w);
+        return NULL;
+    }
+
     w->memoria = memoria_crear_cache(cfg->tam_memoria, w->block_size, 
                                      cfg->algoritmo_reemplazo, w->logger);
 
