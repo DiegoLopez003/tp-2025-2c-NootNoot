@@ -14,7 +14,7 @@
 
 extern t_log* logger;
 
-int crear_conexion_cliente(char* ip, char* puerto);
+int crear_conexion_cliente(char* ip, int puerto);
 int crear_conexion_cliente_worker(char* ip, int puerto, t_log* logger);
 void enviar_mensaje(char* mensaje, int socket_cliente);
 //t_paquete* crear_paquete(void);

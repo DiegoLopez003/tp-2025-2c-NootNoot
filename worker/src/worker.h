@@ -12,7 +12,7 @@
 #include <unistd.h>
 #include <string.h>
 #include <pthread.h>
-#include <semaphore.h> // Necesario para sem_t
+#include <semaphore.h>
 
 typedef struct t_worker {
     char* id;
@@ -25,11 +25,13 @@ typedef struct t_worker {
     t_list* archivos;
     pthread_mutex_t archivos_mutex;
 
-    // Control de Desalojo
     volatile bool solicitud_desalojo_pendiente; 
     int pc_guardado_desalojo;
     pthread_mutex_t mutex_desalojo;
     sem_t sem_confirmacion_desalojo; //Semáforo GOAT: espera al hilo de ejecución
+
+    int id_query_actual;
+    pthread_mutex_t mutex_query;
 
 } t_worker;
 

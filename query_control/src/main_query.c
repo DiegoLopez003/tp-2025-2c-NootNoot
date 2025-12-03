@@ -8,7 +8,7 @@ int main(int argc, char *argv[])
 
     int socket_conexion;
     char *ip;
-    char *puerto;
+    int puerto;
 
     char ruta_config[70];
     char *path_config = argv[1];
@@ -18,11 +18,12 @@ int main(int argc, char *argv[])
     logger = iniciar_logger();
 
     ip = config_get_string_value(config, "IP_MASTER");
-    puerto = config_get_string_value(config, "PUERTO_MASTER");
+    //puerto = config_get_string_value(config, "PUERTO_MASTER");
+    puerto = config_get_int_value(config, "PUERTO_MASTER");
 
     socket_conexion = crear_conexion_cliente(ip, puerto);
 
-    log_info(logger, "## Conexión al Master exitosa. IP: %s, Puerto: %s", ip, puerto);
+    log_info(logger, "## Conexión al Master exitosa. IP: %s, Puerto: %d", ip, puerto);
 
     t_datosHandshake *datos_enviar = malloc(sizeof(t_datosHandshake));
 
@@ -38,6 +39,8 @@ int main(int argc, char *argv[])
     eliminar_paquete(paquete);
 
     atender_mensajes_master(socket_conexion);
+
+    free(datos_enviar);
 
     terminar_programa(socket_conexion, logger, config);
 
@@ -61,24 +64,48 @@ t_paquete* crear_paquete_handshake_query(t_datosHandshake* datos_enviar)
 
 void atender_mensajes_master(int conexion)
 {
-    int desplazamiento = 0;
     while (1)
     {
+        
+        int desplazamiento = 0;
         t_paquete* paquete = recibir_paquete(conexion);
+
+        if(!paquete)
+        {
+            log_error(logger, "Conexión con el Master perdida. Cerrando hilo de escucha.");
+            break;
+        }
 
         switch(paquete->codigo_operacion)
         {
             case LECTURA_QUERY:
-                char* lectura = deserializar_string(paquete->buffer->stream, &desplazamiento);
-                log_info(logger, "# Lectura realizada: File <File:Tag>, contenido: %s", lectura);
+                char* file = deserializar_string(paquete->buffer->stream, &desplazamiento);
+                char* tag  = deserializar_string(paquete->buffer->stream, &desplazamiento);
+                char* contenido = deserializar_string(paquete->buffer->stream, &desplazamiento);
+
+                log_info(logger,
+                    "## Lectura realizada: Archivo <%s:%s>, contenido: %s",
+                    file, tag, contenido);
+
+                free(file);
+                free(tag);
+                free(contenido);
+                eliminar_paquete(paquete);
                 break;
+            
             case FIN_QUERY:
                 char* motivo_fin_query = deserializar_string(paquete->buffer->stream, &desplazamiento);
                 log_info(logger, "## Query Finalizada - %s", motivo_fin_query);
-                exit(EXIT_FAILURE);
+                
+                free(motivo_fin_query);
+                eliminar_paquete(paquete);
+                
+                terminar_programa(conexion, logger, config); 
+                exit(EXIT_SUCCESS);
                 break;
             default:
                 log_warning(logger, "Codigo de operacion desconocido");
+                eliminar_paquete(paquete);
                 break;
         }
     }

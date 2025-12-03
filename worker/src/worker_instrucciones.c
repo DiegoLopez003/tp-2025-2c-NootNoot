@@ -225,8 +225,14 @@ void worker_instrucciones_destroy_list(t_list* instrucciones) {
 
 
 int worker_storage_send_create(t_worker* worker, const char* file, const char* tag) {
+
+    pthread_mutex_lock(&worker->mutex_query);
+    int qid = worker->id_query_actual;
+    pthread_mutex_unlock(&worker->mutex_query);
+
     t_paquete* paquete = crear_paquete(OP_CREATE);
 
+    agregar_a_paquete(paquete, &qid, sizeof(int));
     agregar_a_paquete(paquete, (void*)file, strlen(file) + 1);
     agregar_a_paquete(paquete, (void*)tag, strlen(tag) + 1);
 
@@ -243,8 +249,13 @@ int worker_storage_send_create(t_worker* worker, const char* file, const char* t
 int worker_storage_truncate(t_worker* worker, const char* file, const char* tag, uint32_t new_size) {
     if (!worker || worker->fd_storage <= 0) return -1;
 
+    pthread_mutex_lock(&worker->mutex_query);
+    int qid = worker->id_query_actual;
+    pthread_mutex_unlock(&worker->mutex_query);
+
     t_paquete* paquete = crear_paquete(OP_TRUNCATE);
 
+    agregar_a_paquete(paquete, &qid, sizeof(int));
     agregar_a_paquete(paquete, (void*)file, strlen(file) + 1);
     agregar_a_paquete(paquete, (void*)tag, strlen(tag) + 1);
     agregar_a_paquete(paquete, &new_size, sizeof(uint32_t));
@@ -258,11 +269,16 @@ int worker_storage_truncate(t_worker* worker, const char* file, const char* tag,
     return result;
 }
 
-int storage_send_tag(int fd_storage, const char* file_src, const char* tag_src,
+int storage_send_tag(t_worker* worker, int fd_storage, const char* file_src, const char* tag_src,
                      const char* file_dst, const char* tag_dst) {
+
+    pthread_mutex_lock(&worker->mutex_query);
+    int qid = worker->id_query_actual;
+    pthread_mutex_unlock(&worker->mutex_query);
 
     t_paquete* p = crear_paquete(OP_STORAGE_TAG);
 
+    agregar_a_paquete(p, &qid, sizeof(int));
     agregar_a_paquete(p, (void*)file_src, strlen(file_src)+1);
     agregar_a_paquete(p, (void*)tag_src,  strlen(tag_src)+1);
     agregar_a_paquete(p, (void*)file_dst, strlen(file_dst)+1);
@@ -276,9 +292,15 @@ int storage_send_tag(int fd_storage, const char* file_src, const char* tag_src,
     return res;
 }
 
-int storage_send_commit(int fd, const char* file, const char* tag) {
+int storage_send_commit(t_worker* worker, int fd, const char* file, const char* tag) {
+
+    pthread_mutex_lock(&worker->mutex_query);
+    int qid = worker->id_query_actual;
+    pthread_mutex_unlock(&worker->mutex_query);
+
     t_paquete* p = crear_paquete(OP_STORAGE_COMMIT);
 
+    agregar_a_paquete(p, &qid, sizeof(int));    
     agregar_a_paquete(p, (void*)file, strlen(file)+1);
     agregar_a_paquete(p, (void*)tag,  strlen(tag)+1);
 
@@ -309,7 +331,13 @@ int worker_storage_flush(t_worker* worker, const char* file, const char* tag) {
 int worker_storage_delete(t_worker* worker, const char* file, const char* tag) {
     if (!worker || worker->fd_storage <= 0) return -1;
 
+    pthread_mutex_lock(&worker->mutex_query);
+    int qid = worker->id_query_actual;
+    pthread_mutex_unlock(&worker->mutex_query);
+
     t_paquete* paquete = crear_paquete(OP_STORAGE_DELETE);
+
+    agregar_a_paquete(paquete, &qid, sizeof(int)); 
     agregar_a_paquete(paquete, (void*)file, strlen(file) + 1);
     agregar_a_paquete(paquete, (void*)tag, strlen(tag) + 1);
     enviar_paquete(paquete, worker->fd_storage);
@@ -325,6 +353,11 @@ int worker_storage_delete(t_worker* worker, const char* file, const char* tag) {
 void* worker_storage_read_block(t_worker* worker, const char* file, const char* tag, uint32_t block_index){
     t_paquete* paquete = crear_paquete(OP_STORAGE_READ);
 
+    pthread_mutex_lock(&worker->mutex_query);
+    int qid = worker->id_query_actual;
+    pthread_mutex_unlock(&worker->mutex_query);
+
+    agregar_a_paquete(paquete, &qid, sizeof(int));
     agregar_a_paquete(paquete, (void*)file, strlen(file)+1);
     agregar_a_paquete(paquete, (void*)tag,  strlen(tag)+1);
     agregar_a_paquete(paquete, &block_index, sizeof(uint32_t));
@@ -355,8 +388,13 @@ void* worker_storage_read_block(t_worker* worker, const char* file, const char* 
 int worker_storage_write_block(t_worker* worker, const char* file, const char* tag,
                                uint32_t block_index, void* contenido)
 {
+    pthread_mutex_lock(&worker->mutex_query);
+    int qid = worker->id_query_actual;
+    pthread_mutex_unlock(&worker->mutex_query);
+
     t_paquete* p = crear_paquete(OP_STORAGE_WRITE);
 
+    agregar_a_paquete(p, &qid, sizeof(int));
     agregar_a_paquete(p, (void*)file, strlen(file)+1);
     agregar_a_paquete(p, (void*)tag,  strlen(tag)+1);
     agregar_a_paquete(p, &block_index, sizeof(uint32_t));

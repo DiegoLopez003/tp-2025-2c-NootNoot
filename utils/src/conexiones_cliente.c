@@ -16,9 +16,9 @@ void* serializar_paquete(t_paquete* paquete, int bytes)
 	return magic;
 }
 
-int crear_conexion_cliente(char* ip, char* puerto) {
+int crear_conexion_cliente(char* ip, int puerto) {
 	char puerto_str[8];
-	snprintf(puerto_str, sizeof(puerto_str), "%s", puerto);
+	snprintf(puerto_str, sizeof(puerto_str), "%d", puerto);
 	int err;
 
 	struct addrinfo hints;

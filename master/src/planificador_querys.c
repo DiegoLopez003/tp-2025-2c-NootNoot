@@ -50,6 +50,60 @@ void iniciar_planificador_corto_plazo()
 
     pthread_create(&hilo_planificador, NULL, ciclo_planificador_corto_plazo, NULL);
     pthread_detach(hilo_planificador);
+
+    char *alg = config_get_string_value(config, "ALGORITMO_PLANIFICACION");
+    if (tiempo_aging >= 0 && strcmp(alg, "PRIORIDADES") == 0)
+    {
+        pthread_t hilo_aging;
+        pthread_create(&hilo_aging, NULL, aplicar_aging_a_cola_ready, NULL);
+        pthread_detach(hilo_aging);
+    }
+}
+
+void *aplicar_aging_a_cola_ready(void *args)
+{
+    log_info(logger, "Hilo de Aging iniciado. Intervalo: %d ms", tiempo_aging);
+
+    // Bucle infinito: El hilo revisa periódicamente
+    while (1) 
+    {
+        usleep(tiempo_aging * 1000); 
+
+        pthread_mutex_lock(&mutex_ready);
+        
+        if (!list_is_empty(cola_querys_ready)) {
+            list_iterate(cola_querys_ready, aplicar_aging);
+            
+            sem_post(&sem_evento_planificador);
+        }
+        
+        pthread_mutex_unlock(&mutex_ready);
+    }
+    return NULL;
+}
+
+void aplicar_aging(void *elemento)
+{
+    t_propQuery *query = (t_propQuery *)elemento;
+
+    if (query->temporizador == NULL) return;
+
+    int tiempo_en_ready_ms = temporal_gettime(query->temporizador);
+
+    if (tiempo_en_ready_ms >= tiempo_aging)
+    {
+        if (query->prioridad > 0)
+        {
+            uint8_t prioridad_anterior = query->prioridad;
+            query->prioridad--; 
+
+            log_info(logger, "##%d Cambio de prioridad: %d %d",
+                     query->id_query, prioridad_anterior, query->prioridad);
+        }
+        
+        temporal_destroy(query->temporizador);
+        query->temporizador = temporal_create();
+    }
 }
 
 void *ciclo_planificador_corto_plazo(void *arg)
@@ -59,8 +113,6 @@ void *ciclo_planificador_corto_plazo(void *arg)
     while (1)
     {
         sem_wait(&sem_evento_planificador);
-
-        aplicar_aging_a_cola_ready();
 
         switch (algoritmo_a_int(config_get_string_value(config, "ALGORITMO_PLANIFICACION")))
         {
@@ -78,6 +130,7 @@ void *ciclo_planificador_corto_plazo(void *arg)
             break;
         }
     }
+    return NULL;
 }
 
 int algoritmo_a_int(char *desdeLaConfig)
@@ -97,13 +150,18 @@ void algoritmo_fifo()
 
 void algoritmo_prioridades()
 {
-    aplicar_aging_a_cola_ready();
-    printf("Muestro lista de querys antes de ordenar.\n");
-    mostrar_lista_querys(cola_querys_ready);
+
+    pthread_mutex_lock(&mutex_ready);
+    bool hay_pendientes = !list_is_empty(cola_querys_ready);
+    pthread_mutex_unlock(&mutex_ready);
+
+    if (!hay_pendientes) {
+        asignar_query_a_worker(); 
+        return;
+    }
+
     pthread_mutex_lock(&mutex_ready);
     ordernar_segun_prioridad();
-    printf("Muestro lista de querys despues de ordenar.\n");
-    mostrar_lista_querys(cola_querys_ready);
     pthread_mutex_unlock(&mutex_ready);
 
     asignar_query_a_worker();
@@ -189,7 +247,7 @@ void algoritmo_prioridades()
 
     worker_victima->query_en_ejecucion = query_candidato;
 
-    log_info(logger, "## Se desaloja la Query %d (%d) del Worker %d - Motivo: %s",
+    log_info(logger, "## Se desaloja la Query %d (%d) del Worker %d Motivo: %s",
              query_en_exec_victima->id_query, query_en_exec_victima->prioridad,
              worker_victima->id_worker, motivo_to_string(PRIORIDAD));
 
@@ -244,7 +302,8 @@ void asignar_query_a_worker()
 
         worker_elegido->query_en_ejecucion = query_ejecutar;
 
-        log_info(logger, "## Se envía la Query %d (%d) al Worker %d", query_ejecutar->id_query, query_ejecutar->prioridad, worker_elegido->id_worker);
+        log_info(logger, "## Se envía la Query %d (%d) al Worker %d", 
+                 query_ejecutar->id_query, query_ejecutar->prioridad, worker_elegido->id_worker);
 
         ejecutar_en_worker(query_ejecutar, worker_elegido);
     }
@@ -331,55 +390,11 @@ void ejecutar_en_worker(t_propQuery *query, t_worker_conectada *worker_libre)
 
     agregar_a_paquete(paquete, &query->length_nombre_query, sizeof(int));
     agregar_a_paquete(paquete, (void *)query->nombre_query, query->length_nombre_query);
+    agregar_a_paquete(paquete, &query->id_query, sizeof(int));
     agregar_a_paquete(paquete, &query->program_counter, sizeof(int));
-
     enviar_paquete(paquete, worker_libre->socket_cliente);
 
     eliminar_paquete(paquete);
-}
-
-void aplicar_aging_a_cola_ready()
-{
-    // no hacer nada si el Aging está deshabilitado
-    if (tiempo_aging == 0)
-    {
-        return;
-    }
-
-    // proteger la lista y aplicar la función
-    pthread_mutex_lock(&mutex_ready);
-    list_iterate(cola_querys_ready, aplicar_aging);
-    pthread_mutex_unlock(&mutex_ready);
-}
-
-void aplicar_aging(void *elemento)
-{
-    t_propQuery *query = (t_propQuery *)elemento;
-
-    // si el timer no existe
-    if (query->temporizador == NULL)
-        return;
-
-    // Obtener tiempo transcurrido
-    int tiempo_en_ready_ms = temporal_gettime(query->temporizador);
-
-    if (tiempo_en_ready_ms > tiempo_aging)
-    {
-        if (query->prioridad > 0)
-        {
-            uint8_t prioridad_anterior = query->prioridad;
-            query->prioridad--; // Se reduce el número, aumenta la prioridad
-
-            // log_info(logger, "## %d Cambio de prioridad: %d -> %d",
-            //         query->id_query, prioridad_anterior, query->prioridad);
-
-            log_info(logger, "##%d Cambio de prioridad: %d - %d",
-                     query->id_query, prioridad_anterior, query->prioridad);
-        }
-        log_info(logger, "Vuelvo a crear el temporizador para la query con id: %d", query->id_query);
-        temporal_destroy(query->temporizador);
-        query->temporizador = temporal_create();
-    }
 }
 
 t_propQuery *cambiar_estado_query(t_propQuery *query, t_estado_query nuevo_estado)
@@ -455,23 +470,49 @@ void paquete_worker(t_worker_conectada *worker, t_paquete *paquete)
         sem_post(&worker->sem_desalojo);
         break;
     case OP_RESULTADO_LECTURA:
-        if (query_asociada)
-        {
+            if (query_asociada)
+            {
             int desplazamiento = 0;
-            char* lectura_query = deserializar_string(paquete->buffer->stream, &desplazamiento);
-            uint32_t len_lectura_query = strlen(lectura_query) + 1;
 
-            t_paquete *paquete_para_qc = crear_paquete(LECTURA_QUERY);
+            // FILE
+            char* file = deserializar_string(paquete->buffer->stream, &desplazamiento);
 
-            agregar_a_paquete(paquete_para_qc, &len_lectura_query, sizeof(uint32_t));
-            agregar_a_paquete(paquete_para_qc, lectura_query, len_lectura_query);
+            // TAG
+            char* tag = deserializar_string(paquete->buffer->stream, &desplazamiento);
+
+            // CONTENIDO
+                char* lectura = deserializar_string(paquete->buffer->stream, &desplazamiento);
+
+            // Log no obligatorio (debug interno)
+            /*log_info(logger, "Resultado de READ recibido del Worker %d -> %s:%s = \"%s\"",
+                worker->id_worker, file, tag, lectura);*/
+
+                // LOG AJUSTADO: Envío de lectura al Query Control (Obligatorio)
+                log_info(logger, "## Se envía un mensaje de lectura de la Query %d en el Worker %d al Query Control",
+                         query_asociada->id_query, worker->id_worker);
+
+                t_paquete *paquete_para_qc = crear_paquete(LECTURA_QUERY);
+
+            uint32_t lf = strlen(file) + 1;
+            uint32_t lt = strlen(tag) + 1;
+            uint32_t lc = strlen(lectura) + 1;
+
+            agregar_a_paquete(paquete_para_qc, &lf, sizeof(uint32_t));
+            agregar_a_paquete(paquete_para_qc, file, lf);
+
+            agregar_a_paquete(paquete_para_qc, &lt, sizeof(uint32_t));
+            agregar_a_paquete(paquete_para_qc, tag, lt);
+
+            agregar_a_paquete(paquete_para_qc, &lc, sizeof(uint32_t));
+            agregar_a_paquete(paquete_para_qc, lectura, lc);
 
             enviar_paquete(paquete_para_qc, query_asociada->fd_socket);
-
             eliminar_paquete(paquete_para_qc);
-            
-            log_info(logger, "## Se envía un mensaje de lectura de la Query %d en el Worker %d al Query Control", query_asociada->id_query, worker->id_worker); // [cite: 164]
-        }
+
+            free(file);
+            free(tag);
+            free(lectura);
+            }
         break;
     case OP_QUERY_END:
 
@@ -505,7 +546,7 @@ void paquete_worker(t_worker_conectada *worker, t_paquete *paquete)
         sem_post(&sem_evento_planificador);
         break;
     default:
-        log_warning(logger, "Código de operación %d desconocido recibido del Worker %d", paquete->codigo_operacion, worker->id_worker);
+        //log_warning(logger, "Código de operación %d desconocido recibido del Worker %d", paquete->codigo_operacion, worker->id_worker);
         break;
     }
 }
@@ -528,7 +569,7 @@ void desconexion_worker(t_worker_conectada *worker)
 
     // guardo la query y la sac de la lista
     t_propQuery *query_afectada = worker_encontrada->query_en_ejecucion;
-    list_remove_element(workers_conectados, worker_encontrada->query_en_ejecucion);
+    list_remove_element(workers_conectados, worker_encontrada);
     contador_workers--;
 
     // decremento porque hay un worker menos
@@ -538,13 +579,13 @@ void desconexion_worker(t_worker_conectada *worker)
 
     if (query_afectada)
     {
-        log_error(logger, "## Se desconecta el Worker %d - Se finaliza la Query %d - Cantidad total de Workers: %d",
+        log_error(logger, "## Se desconecta el Worker %d Se finaliza la Query %d Cantidad total de Workers: %d",
                   worker->id_worker, query_afectada->id_query, contador_workers);
 
         // Notificamos al Query Control que su query falló (Lógica de tu main_master.c [cite: 188-199])
         t_paquete *paquete_fin = crear_paquete(FIN_QUERY);
         char *motivo_fin_query = motivo_to_string(DESCONEXION);
-        uint32_t len_motivo_fin_query = strlen(motivo_fin_query);
+        uint32_t len_motivo_fin_query = strlen(motivo_fin_query) + 1;
 
         agregar_a_paquete(paquete_fin, &len_motivo_fin_query, sizeof(uint32_t));
         agregar_a_paquete(paquete_fin, (void *)motivo_fin_query, len_motivo_fin_query);
@@ -554,7 +595,7 @@ void desconexion_worker(t_worker_conectada *worker)
     }
     else
     {
-        log_info(logger, "Se desconecta el Worker %d (estaba libre) - Cantidad total de Workers: %d",
+        log_info(logger, "## Se desconecta el Worker %d Cantidad total de Workers: %d",
                  worker->id_worker, contador_workers);
     }
 }

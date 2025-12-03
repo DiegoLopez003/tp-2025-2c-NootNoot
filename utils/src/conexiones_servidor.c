@@ -1,10 +1,13 @@
 #include "conexiones_servidor.h"
 
 
-int iniciar_servidor(char *puerto)
+int iniciar_servidor(int puerto)
 {
 	int err;
 	int socket_servidor;
+
+	char puerto_str[8];
+	snprintf(puerto_str, sizeof(puerto_str), "%d", puerto);
 
 	struct addrinfo hints, *servinfo;
 
@@ -13,7 +16,7 @@ int iniciar_servidor(char *puerto)
 	hints.ai_socktype = SOCK_STREAM;
 	hints.ai_flags = AI_PASSIVE;
 
-	err = getaddrinfo(NULL, puerto, &hints, &servinfo);
+	err = getaddrinfo(NULL, puerto_str, &hints, &servinfo);
 
 	if (err != 0)
 	{

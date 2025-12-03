@@ -9,7 +9,13 @@
 #define MIN(a,b) ((a) < (b) ? (a) : (b))
 
 int worker_realizar_flush_completo(t_worker* worker, const char* file, const char* tag) {
-    log_info(worker->logger, "Iniciando FLUSH para %s:%s...", file, tag);
+    pthread_mutex_lock(&worker->mutex_query);
+    int qid = worker->id_query_actual;
+    pthread_mutex_unlock(&worker->mutex_query);
+
+    log_info(worker->logger,
+        "## Query %d: Iniciando FLUSH para %s:%s...",
+        qid, file, tag);
     
     t_memoria_worker* memoria = worker->memoria;
     int bloques_escritos = 0;
@@ -26,8 +32,6 @@ int worker_realizar_flush_completo(t_worker* worker, const char* file, const cha
             frame->path_archivo && strcmp(frame->path_archivo, file) == 0 &&
             frame->tag_archivo && strcmp(frame->tag_archivo, tag) == 0) {
             
-            log_info(worker->logger, "Flush: Guardando Bloque Lógico %d (Marco %d) modificado.", frame->id_bloque, i);
-
             // Liberamos mutex momentáneamente - I/O de red
             // evita que el Worker se congele si el Storage tarda
             // re-verificamos mínimamente o confiamos en que somos el único hilo ejecutando la query??
@@ -43,7 +47,9 @@ int worker_realizar_flush_completo(t_worker* worker, const char* file, const cha
                 frame->bit_modificado = false; 
                 bloques_escritos++;
             } else {
-                log_error(worker->logger, "Error al escribir bloque %d en Storage.", frame->id_bloque);
+                log_error(worker->logger,
+                    "Query %d: Error al escribir bloque %d en Storage.",
+                    qid, frame->id_bloque);
                 errores++;
             }
         }
@@ -54,20 +60,27 @@ int worker_realizar_flush_completo(t_worker* worker, const char* file, const cha
         return -1; // Si falló al menos un bloque, el flush no es confiable
     }
 
-    // Enviar señal de FLUSH explícito al Storage para persistir cambios en sus estructuras/disco
+    // Enviar señal de FLUSH explícito al Storage
     int res_storage = worker_storage_flush(worker, file, tag);
-    
+
     if (res_storage == 0) {
-        log_info(worker->logger, "FLUSH finalizado con éxito. Bloques persistidos: %d", bloques_escritos);
+        log_info(worker->logger,
+            "## Query %d: FLUSH finalizado con éxito. Bloques persistidos: %d",
+            qid, bloques_escritos);
     } else {
         log_error(worker->logger, "Fallo en la operación FLUSH del Storage.");
+        return -1;
     }
     
-    return res_storage;
+    return 0;
 }
 
 int worker_query_execute_instruction(t_worker* worker, t_instruccion* instr) {
     if (!worker || !instr) return -1;
+
+    pthread_mutex_lock(&worker->mutex_query);
+    int id_query_local = worker->id_query_actual;
+    pthread_mutex_unlock(&worker->mutex_query);
 
     if (instr->tipo == INSTR_INVALID) {
         log_error(worker->logger, "Instrucción inválida en PC=%d — omitiendo", instr->pc);
@@ -75,19 +88,22 @@ int worker_query_execute_instruction(t_worker* worker, t_instruccion* instr) {
     }
 
     int rc = 0;
-    // uint32_t block_size = worker->block_size; // (Variable no usada por ahora en algunas ramas)
 
     switch (instr->tipo) {
         case INSTR_CREATE: {
-            log_info(worker->logger, "EXEC CREATE - %s:%s", instr->file, instr->tag);
+            //log_info(worker->logger, "EXEC CREATE - %s:%s", instr->file, instr->tag);
 
-            // Enviar solicitud al Storage
             int resultado = worker_storage_send_create(worker, instr->file, instr->tag);
 
             if (resultado == 0) {
-                log_info(worker->logger, "## <QUERY_ID> - File creado correctamente: %s:%s",
-                        instr->file, instr->tag);
-            } else {
+                // Ajusto formato log
+                log_info(worker->logger, "## Query %d: File creado correctamente: %s:%s",
+                         id_query_local, instr->file, instr->tag);
+
+                t_archivo_worker* nuevo = archivo_worker_create(instr->file, instr->tag);
+                worker_archivo_agregar(worker, nuevo);
+            }
+            else {
                 log_error(worker->logger, "CREATE fallido en Storage para %s:%s",
                         instr->file, instr->tag);
                 rc = -1;
@@ -106,8 +122,8 @@ int worker_query_execute_instruction(t_worker* worker, t_instruccion* instr) {
 
             if (res == 0) {
                 log_info(worker->logger,
-                    "## <QUERY_ID> - File Truncado %s:%s - Nuevo tamaño: %u",
-                    instr->file, instr->tag, instr->size);
+                    "## Query %d: File Truncado %s:%s - Nuevo tamaño: %u",
+                    id_query_local, instr->file, instr->tag, instr->size);
             } else {
                 log_error(worker->logger,
                     "TRUNCATE fallido en Storage para %s:%s (size=%u)",
@@ -116,11 +132,9 @@ int worker_query_execute_instruction(t_worker* worker, t_instruccion* instr) {
             }
             break;
         }
-       case INSTR_WRITE: {
-            log_info(worker->logger,
-                "EXEC WRITE (PC=%d) - %s:%s base=%u size=%u",
-                instr->pc, instr->file, instr->tag,
-                instr->base, instr->size);
+        case INSTR_WRITE: {
+            /*log_info(worker->logger, "EXEC WRITE (PC=%d) - %s:%s base=%u size=%u", 
+            instr->pc, instr->file, instr->tag, instr->base, instr->size);*/
 
             uint32_t remaining = instr->size;
             uint32_t cursor = 0;
@@ -131,54 +145,99 @@ int worker_query_execute_instruction(t_worker* worker, t_instruccion* instr) {
                 uint32_t offset        = (instr->base + cursor) % worker->block_size;
                 uint32_t can_write     = MIN(worker->block_size - offset, remaining);
 
-                // 1. Buscar bloque en memoria (con File y Tag)
-                t_pagina* pagina = memoria_buscar_bloque(worker->memoria, instr->file, instr->tag, logical_block);
-                // antes:    t_pagina* pagina = memoria_buscar_bloque(worker->memoria, logical_block);
+                // CORREGIDO: id_query_local
+                t_pagina* pagina = memoria_buscar_bloque(
+                    worker->memoria,
+                    id_query_local, 
+                    instr->file,
+                    instr->tag,
+                    logical_block
+                );
 
-                if (!pagina) {
-                    // 2. No está → cargar desde Storage
+                if (pagina) {
+                    // Hit
+                } else {
+                    log_info(worker->logger,
+                        "Query %d: Memoria Miss File: %s Tag: %s Pagina: %u",
+                        id_query_local, instr->file, instr->tag, logical_block);
+
                     void* contenido = worker_storage_read_block(
-                                        worker,
-                                        instr->file,
-                                        instr->tag,
-                                        logical_block);
+                        worker,
+                        instr->file,
+                        instr->tag,
+                        logical_block);
 
                     if (!contenido) {
-                        log_error(worker->logger, "WRITE no pudo leer bloque inicial");
+                        log_error(worker->logger,
+                            "WRITE no pudo cargar bloque %u desde Storage",
+                            logical_block);
                         return -1;
                     }
 
-                    // Agregar bloque con File y Tag
-                    memoria_agregar_bloque(worker->memoria, instr->file, instr->tag, logical_block, contenido);
-                    pagina = memoria_buscar_bloque(worker->memoria, instr->file, instr->tag, logical_block);
-                    /* antes:
-                    memoria_agregar_bloque(worker->memoria, logical_block, contenido);
-                    pagina = memoria_buscar_bloque(worker->memoria, logical_block);     */
+                    // CORREGIDO: id_query_local
+                    int marco_reemplazado = memoria_agregar_bloque(
+                        worker->memoria,
+                        id_query_local, 
+                        instr->file,
+                        instr->tag,
+                        logical_block,
+                        contenido);
+
+                    if (marco_reemplazado >= 0) {
+                        log_info(worker->logger,
+                            "Query %d: Memoria Add File: %s Tag: %s Marco: %d",
+                            id_query_local, instr->file, instr->tag, marco_reemplazado);
+                    }
+
+                    free(contenido);
+
+                    // CORREGIDO: id_query_local
+                    pagina = memoria_buscar_bloque(
+                        worker->memoria,
+                        id_query_local,
+                        instr->file,
+                        instr->tag,
+                        logical_block);
+
+                    if (!pagina) {
+                        log_error(worker->logger, "After add: no se encontró la página en memoria.");
+                        return -1;
+                    }
                 }
 
-                // 3. Copiar el contenido del script WRITE
+                // Dirección física
+                int marco = (int)(pagina - worker->memoria->frames);
+                uint32_t direccion = marco * worker->block_size + offset;
+
+                log_info(worker->logger,
+                    "Query %d: Acción: ESCRIBIR Dirección Física: %u Valor: \"%.*s\"",
+                    id_query_local, direccion, (int)can_write, instr->contenido + cursor);
+
                 memcpy(pagina->contenido + offset,
                     instr->contenido + cursor,
                     can_write);
 
-                pagina->bit_modificado = true;
-                pagina->bit_uso = true;
+                // CORREGIDO: id_query_local
+                memoria_marcar_usado(worker->memoria, id_query_local, instr->file, instr->tag, logical_block, true);
 
                 cursor += can_write;
                 remaining -= can_write;
 
                 usleep(worker->config->retardo_memoria * 1000);
             }
-
             break;
         }
-        case INSTR_READ:{
+        case INSTR_READ: {
             log_info(worker->logger,
                 "EXEC READ (PC=%d) - %s:%s base=%u size=%u",
                 instr->pc, instr->file, instr->tag,
                 instr->base, instr->size);
 
             uint8_t* out = malloc(instr->size);
+            if (!out) {
+                log_error(worker->logger, "OOM al reservar buffer de READ");
+                return -1;
+            }
 
             uint32_t remaining = instr->size;
             uint32_t cursor = 0;
@@ -186,40 +245,90 @@ int worker_query_execute_instruction(t_worker* worker, t_instruccion* instr) {
             while (remaining > 0) {
 
                 uint32_t logical_block = (instr->base + cursor) / worker->block_size;
-                uint32_t offset = (instr->base + cursor) % worker->block_size;
-                uint32_t can_read = MIN(worker->block_size - offset, remaining);
+                uint32_t offset        = (instr->base + cursor) % worker->block_size;
+                uint32_t can_read      = MIN(worker->block_size - offset, remaining);
 
-                // 1. Buscar bloque en memoria (con File y Tag)
-                t_pagina* pagina = memoria_buscar_bloque(worker->memoria, instr->file, instr->tag, logical_block);
-                // antes: t_pagina* pagina = memoria_buscar_bloque(worker->memoria, logical_block);
+                // CORRIJO LLAMADA
+                t_pagina* pagina = memoria_buscar_bloque(
+                    worker->memoria,
+                    id_query_local,
+                    instr->file,
+                    instr->tag,
+                    logical_block
+                );
 
-                if (!pagina) {
-                    // 2. No está → pedirlo a Storage
+                if (pagina) {
+                    // Hit
+                } else {
+                    // Log Obligatorio: Memoria Miss
+                    log_info(worker->logger,
+                        "Query %d: Memoria Miss File: %s Tag: %s Pagina: %u",
+                        id_query_local, instr->file, instr->tag, logical_block);
+
+                    // pedir bloque entero al Storage
                     void* contenido = worker_storage_read_block(
-                                        worker,
-                                        instr->file,
-                                        instr->tag,
-                                        logical_block);
+                        worker,
+                        instr->file,
+                        instr->tag,
+                        logical_block);
 
                     if (!contenido) {
-                        log_error(worker->logger, "READ falló. Corta query.");
+                        log_error(worker->logger,
+                            "READ falló al cargar bloque %u desde Storage",
+                            logical_block);
                         free(out);
                         return -1;
                     }
 
-                    // Agregar bloque con File y Tag
-                    memoria_agregar_bloque(worker->memoria, instr->file, instr->tag, logical_block, contenido);
-                    pagina = memoria_buscar_bloque(worker->memoria, instr->file, instr->tag, logical_block);
-                    /*antes: memoria_agregar_bloque(worker->memoria, instr->file, instr->tag, logical_block, contenido);
-                    pagina = memoria_buscar_bloque(worker->memoria, instr->file, instr->tag, logical_block);*/
+                    // CORRIJO LLAMADA
+                    int marco_reemplazado = memoria_agregar_bloque(
+                        worker->memoria,
+                        id_query_local, 
+                        instr->file,
+                        instr->tag,
+                        logical_block,
+                        contenido);
+
+                    if (marco_reemplazado >= 0) {
+                        // Log Obligatorio: Memoria Add
+                        log_info(worker->logger,
+                            "Query %d: Memoria Add File: %s Tag: %s Marco: %d",
+                            id_query_local, instr->file, instr->tag, marco_reemplazado);
+                    }
+
+                    free(contenido);
+
+                    // CORRIJO LLAMDA
+                    pagina = memoria_buscar_bloque(
+                        worker->memoria,
+                        id_query_local, 
+                        instr->file,
+                        instr->tag,
+                        logical_block);
+
+                    if (!pagina) {
+                        log_error(worker->logger, "After add: no se encontró la página en memoria (imposible).");
+                        free(out);
+                        return -1;
+                    }
                 }
 
-                // 3. Leer del frame
+                // Dirección física
+                int marco = (int)(pagina - worker->memoria->frames);
+                uint32_t direccion = marco * worker->block_size + offset;
+
+                // Log Obligatorio: Acción Lectura
+                log_info(worker->logger,
+                    "Query %d: Acción: LEER Dirección Física: %u (Marco=%d Offset=%u)",
+                    id_query_local, direccion, marco, offset);
+
+                // Leer del frame
                 memcpy(out + cursor,
                     pagina->contenido + offset,
                     can_read);
 
-                pagina->bit_uso = true;
+                // CORRIJO LLAMADA
+                memoria_marcar_usado(worker->memoria, id_query_local, instr->file, instr->tag, logical_block, false);
 
                 cursor += can_read;
                 remaining -= can_read;
@@ -227,46 +336,75 @@ int worker_query_execute_instruction(t_worker* worker, t_instruccion* instr) {
                 usleep(worker->config->retardo_memoria * 1000);
             }
 
-            // IMPORTANTE: Mostrar en el log lo leído (como dice la consigna)
             char* text = malloc(instr->size + 1);
+            if (!text) { free(out); return -1; }
             memcpy(text, out, instr->size);
             text[instr->size] = '\0';
 
-            log_info(worker->logger,
-                "## <QUERY_ID> - READ obtenido: %s", text);
+            log_info(worker->logger, "## Query %d: READ obtenido: %s", id_query_local, text);
+
+            t_paquete* paquete = crear_paquete(OP_RESULTADO_LECTURA);
+
+            uint32_t len_file = strlen(instr->file) + 1;
+            agregar_a_paquete(paquete, &len_file, sizeof(uint32_t));
+            agregar_a_paquete(paquete, instr->file, len_file);
+
+            uint32_t len_tag = strlen(instr->tag) + 1;
+            agregar_a_paquete(paquete, &len_tag, sizeof(uint32_t));
+            agregar_a_paquete(paquete, instr->tag, len_tag);
+
+            uint32_t len = instr->size + 1;
+            agregar_a_paquete(paquete, &len, sizeof(uint32_t));
+            agregar_a_paquete(paquete, text, len);
+
+            enviar_paquete(paquete, worker->fd_master);
+            destruir_paquete(paquete);
 
             free(text);
             free(out);
+
             break;
         }
-        case INSTR_TAG:
+        case INSTR_TAG:{
             log_info(worker->logger, "EXEC TAG (PC=%d) - %s:%s -> %s:%s",
                     instr->pc,
                     instr->file, instr->tag,
                     instr->file_destino, instr->tag_destino);
 
-            int r = storage_send_tag(
-                worker->fd_storage,
+            // CORREGIDO: Pasar 'worker' en lugar de 'worker->fd_storage'
+            int r = storage_send_tag(worker,
+                worker->fd_storage, // firma pide t_worker*, el fd sobra, pero .h pide fd? Revisar .h. 
+                // log: int storage_send_tag(t_worker* worker, int fd_storage...) pasamos ambos.
                 instr->file, instr->tag,
                 instr->file_destino, instr->tag_destino
             );
 
-            if (r == 0)
-                log_info(worker->logger, "## <QUERY_ID> - TAG creado %s:%s -> %s:%s",
-                        instr->file, instr->tag,
+            if (r == 0) {
+                log_info(worker->logger,
+                    "## Query %d: TAG creado %s:%s -> %s:%s",
+                    id_query_local,
+                    instr->file, instr->tag,
+                    instr->file_destino, instr->tag_destino);
+
+                t_archivo_worker* nuevo = archivo_worker_create(
+                    instr->file_destino,
+                    instr->tag_destino
+                );
+                worker_archivo_agregar(worker, nuevo);
+            }
+            else {
+                log_error(worker->logger, "## Query %d: ERROR TAG %s:%s -> %s:%s",
+                        id_query_local, instr->file, instr->tag,
                         instr->file_destino, instr->tag_destino);
-            else
-                log_error(worker->logger, "## <QUERY_ID> - ERROR TAG %s:%s -> %s:%s",
-                        instr->file, instr->tag,
-                        instr->file_destino, instr->tag_destino);
+                rc = -1;
+            }
 
             break;
-
+        }
         case INSTR_COMMIT: {
-            log_info(worker->logger,
-                "EXEC COMMIT (PC=%d) - %s:%s",
-                instr->pc, instr->file, instr->tag);
+            //log_info(worker->logger, "EXEC COMMIT (PC=%d) - %s:%s", instr->pc, instr->file, instr->tag);
 
+<<<<<<< HEAD
             // --- AGREGAR FLUSH IMPLÍCITO ---
             log_info(worker->logger, "Ejecutando FLUSH implícito previo a COMMIT");
             int res_flush = worker_realizar_flush_completo(worker, instr->file, instr->tag);
@@ -278,29 +416,47 @@ int worker_query_execute_instruction(t_worker* worker, t_instruccion* instr) {
 
             int res = storage_send_commit(worker->fd_storage,
                                         instr->file, instr->tag);
+=======
+            int flush_ok = worker_realizar_flush_completo(worker, instr->file, instr->tag);
+
+            if (flush_ok != 0) {
+                log_error(worker->logger,
+                        "COMMIT fallido: FLUSH previo falló para %s:%s",
+                        instr->file, instr->tag);
+                rc = -1;
+                break;
+            }
+
+            // CORREGIDO: Pasar 'worker'
+            int res = storage_send_commit(worker, worker->fd_storage,
+                                        instr->file,
+                                        instr->tag);
+>>>>>>> nachitoStorage
 
             if (res == 0)
                 log_info(worker->logger,
-                    "## <QUERY_ID> - COMMIT realizado para %s:%s",
-                    instr->file, instr->tag);
-            else
+                        "## Query %d: COMMIT realizado para %s:%s",
+                        id_query_local, instr->file, instr->tag);
+            else {
                 log_error(worker->logger,
-                    "COMMIT fallido: %s:%s", instr->file, instr->tag);
+                        "COMMIT fallido en Storage para %s:%s",
+                        instr->file, instr->tag);
+                rc = -1;
+            }
             break;
         }
+
         case INSTR_FLUSH: {
-            log_info(worker->logger, "EXEC FLUSH (PC=%d) - %s:%s",
-                    instr->pc, instr->file, instr->tag);
-            // Retardo simulado por enunciado
+            //log_info(worker->logger, "EXEC FLUSH (PC=%d) - %s:%s", instr->pc, instr->file, instr->tag);
+
             usleep(worker->config->retardo_memoria * 1000);
 
-            // lógica de persistencia
             int res = worker_realizar_flush_completo(worker, instr->file, instr->tag);
 
             if (res == 0) {
                 log_info(worker->logger,
-                    "## <QUERY_ID> - Flush completado correctamente para %s:%s",
-                    instr->file, instr->tag);
+                    "## Query %d: Flush completado correctamente para %s:%s",
+                    id_query_local, instr->file, instr->tag);
             } else {
                 log_error(worker->logger,
                     "FLUSH fallido: error en persistencia de %s:%s", instr->file, instr->tag);
@@ -309,38 +465,35 @@ int worker_query_execute_instruction(t_worker* worker, t_instruccion* instr) {
             break;
         }
         case INSTR_DELETE: {
-            log_info(worker->logger, "EXEC DELETE (PC=%d) - %s:%s",
-                    instr->pc, instr->file, instr->tag);
+            //log_info(worker->logger, "EXEC DELETE (PC=%d) - %s:%s", instr->pc, instr->file, instr->tag);
 
-            // Aplicar retardo por operación de escritura
             usleep(worker->config->retardo_memoria * 1000);
 
-            int res = worker_storage_delete(worker, instr->file, instr->tag);
+            // CORREGIDO: Pasar 'worker'
+            int res = worker_storage_delete(worker, instr->file, instr->tag); // ajusto segun .h
 
             if (res == 0) {
-                log_info(worker->logger, "## <QUERY_ID> - File Eliminado %s:%s", instr->file, instr->tag);
+                log_info(worker->logger,
+                        "## Query %d: File Eliminado %s:%s",
+                        id_query_local, instr->file, instr->tag);
 
-                // limpiar estructura local
-                /*ALTERNATIVA PARA JEIVOR:
-                worker_archivo_eliminar(worker, instr->file, instr->tag); */
-                pthread_mutex_lock(&worker->archivos_mutex);
-                for (int i = 0; i < list_size(worker->archivos); i++) {
-                    t_archivo_worker* a = list_get(worker->archivos, i);
-                    if (strcmp(a->file, instr->file) == 0 && strcmp(a->tag, instr->tag) == 0) {
-                        list_remove_and_destroy_element(worker->archivos, i, archivo_worker_destroy);
-                        break;
-                    }
-                }
-                pthread_mutex_unlock(&worker->archivos_mutex);
-            } else {
-                log_error(worker->logger, "DELETE fallido: Storage no pudo eliminar %s:%s",
+                // CORRECCIÓN DE LLAMADA
+                memoria_eliminar_bloques(worker->memoria, id_query_local, instr->file, instr->tag);
+
+                worker_archivo_eliminar(worker, instr->file, instr->tag);
+            }
+            else {
+                log_error(worker->logger,
+                        "DELETE fallido: Storage no pudo eliminar %s:%s",
                         instr->file, instr->tag);
                 rc = -1;
             }
             break;
         }
         case INSTR_END: {
-            log_info(worker->logger, "EXEC END (PC=%d) - Fin del script", instr->pc);
+            // Log Obligatorio: Fin
+            log_info(worker->logger,
+                "## Query %d: END ejecutado (Fin del script)", id_query_local);
 
             t_paquete* paquete = crear_paquete(OP_QUERY_END);
             enviar_paquete(paquete, worker->fd_master);
@@ -349,19 +502,24 @@ int worker_query_execute_instruction(t_worker* worker, t_instruccion* instr) {
             break;
         }
         case INSTR_INVALID:{
+            // (Ya se chequea al inicio)
             log_error(worker->logger, "Instrucción inválida en PC=%d", instr->pc);
             rc = -1;
             break;
         }
     }
 
-    log_info(worker->logger, "INSTRUCCION_REALIZADA - PC=%d - %s",
-             instr->pc, worker_instruccion_nombre_sin_param(instr));
+    log_info(worker->logger, "## Query %d: Instruccion realizada: %s (PC=%d)",
+             id_query_local, worker_instruccion_nombre_sin_param(instr), instr->pc);
     return rc;
 }
 
 int worker_query_execute_all(t_worker* worker, t_list* instrucciones) {
     if (!worker || !instrucciones) return -1;
+
+    pthread_mutex_lock(&worker->mutex_query);
+    int id_query_local = worker->id_query_actual;
+    pthread_mutex_unlock(&worker->mutex_query);
 
     int pc_actual = -1; // almaceno PC actual
     int pc_final = -1;  // almacena PC final (END o desalojo)
@@ -384,7 +542,7 @@ int worker_query_execute_all(t_worker* worker, t_list* instrucciones) {
             worker->pc_guardado_desalojo = pc_final; // Almacenar PC para que el hilo de escucha lo lea
             pthread_mutex_unlock(&worker->mutex_desalojo);
             
-            log_info(worker->logger, "Ejecución interrumpida por desalojo en PC: %d", pc_final);
+            log_info(worker->logger, "## Query %d: Desalojada por pedido del Master", id_query_local);
             
             // AVISAR al hilo de escucha que ya nos detuvimos
             sem_post(&worker->sem_confirmacion_desalojo);
@@ -392,8 +550,8 @@ int worker_query_execute_all(t_worker* worker, t_list* instrucciones) {
             return 0; // Salimos de la función (y por tanto muere el hilo detached)
         }
 
-        log_info(worker->logger, "FETCH - PC=%d - %s",
-                 instr->pc, worker_instruccion_nombre_sin_param(instr));
+        log_info(worker->logger, "## Query %d: FETCH - Program Counter: %d - %s",
+                 id_query_local, instr->pc, worker_instruccion_nombre_sin_param(instr));
 
         int rc = worker_query_execute_instruction(worker, instr);
         if (rc != 0)
@@ -404,6 +562,13 @@ int worker_query_execute_all(t_worker* worker, t_list* instrucciones) {
              break;
         }
     }
+    // Si la query terminó sola, guardamos el último PC
+    pthread_mutex_lock(&worker->mutex_desalojo);
+    worker->pc_guardado_desalojo = pc_actual;
+    pthread_mutex_unlock(&worker->mutex_desalojo);
+    // post x si Master manda desalojo justo ahora, evita que el hilo principal quede esperando un hilo muerto.
+    sem_post(&worker->sem_confirmacion_desalojo);
+    
     return 0;
 }
 

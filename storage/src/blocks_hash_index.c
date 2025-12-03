@@ -5,6 +5,8 @@ extern t_log* logger;  // Declarar que logger está definido en otro archivo
 
 // Carga el archivo en un dictionary
 ////
+
+
 t_dictionary* cargar_blocks_hash_index(const char* punto_montaje) {
     char* ruta = string_from_format("%s/blocks_hash_index.config", punto_montaje);
     FILE* f = fopen(ruta, "r");
@@ -44,7 +46,7 @@ t_dictionary* cargar_blocks_hash_index(const char* punto_montaje) {
         }
 
         *igual = '\0';
-        char* hash = strdup(linea);  // Usar strdup en lugar de pointer directo
+        char* hash = strdup(linea);  
         char* bloque = strdup(igual + 1);
 
         dictionary_put(index, hash, bloque);
