@@ -269,7 +269,7 @@ int worker_query_execute_instruction(t_worker* worker, t_instruccion* instr) {
                             "READ falló al cargar bloque %u desde Storage",
                             logical_block);
                         free(out);
-                        rc = -1;
+                        return -1;
                     }
 
                     // CORRIJO LLAMADA
@@ -281,14 +281,14 @@ int worker_query_execute_instruction(t_worker* worker, t_instruccion* instr) {
                         logical_block,
                         contenido);
 
+                    free(contenido);
+
                     if (marco_reemplazado >= 0) {
                         // Log Obligatorio: Memoria Add
                         log_info(worker->logger,
                             "Query %d: Memoria Add File: %s Tag: %s Marco: %d",
                             id_query_local, instr->file, instr->tag, marco_reemplazado);
                     }
-
-                    free(contenido);
 
                     // CORRIJO LLAMDA
                     pagina = memoria_buscar_bloque(
