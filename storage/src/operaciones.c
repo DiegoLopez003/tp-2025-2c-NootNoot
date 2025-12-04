@@ -278,51 +278,60 @@ int op_crear_file_tag(const char *file, const char *tag, int query_id) {
     return 0;
 }
 
-// --------------------------
-//  TRUNCATE (extender / achicar)
-// --------------------------
-static int reservar_y_crear_logical(int index, const char* ruta_logical, int query_id) {
-    // buscar bloque libre y ocuparlo
-    pthread_mutex_lock(&mutex_bitmap);
-    int nuevo = bitmap_buscar_libre(bitmap_global);
-    if (nuevo == -1) {
-        pthread_mutex_unlock(&mutex_bitmap);
-        log_error(logger, "No hay bloques libres");
-        return -1;
-    }
-    bitmap_ocupar(bitmap_global, nuevo);
-    pthread_mutex_unlock(&mutex_bitmap);
+// =======================================================
+// TRUNCATE — versión final, modularizada y segura
+// =======================================================
 
-    // crear fichero físico zero-fill
-    char *ruta_fisica = path_physical_block(nuevo);
-    FILE *f = fopen(ruta_fisica, "wb");
-    if (f) {
-        void *zeros = calloc(1, block_size_global);
-        fwrite(zeros, 1, block_size_global, f);
-        fclose(f);
-        free(zeros);
-    } else {
-        log_error(logger, "No se pudo abrir bloque físico %s para escritura", ruta_fisica);
-        free(ruta_fisica);
-        // liberar bitmap
+/* ---------------- Helpers internos ---------------- */
+
+/// Libera un bloque físico si corresponde (excepto el 0)
+static void liberar_bloque_fisico_si_corresponde(int fisico) {
+    if (fisico == 0) return;  // nunca liberar bloque 0
+
+    char *ruta_fis = path_physical_block(fisico);
+    struct stat st;
+
+    if (stat(ruta_fis, &st) == 0 && st.st_nlink == 1) {
         pthread_mutex_lock(&mutex_bitmap);
-        bitmap_liberar(bitmap_global, nuevo);
+        bitmap_liberar(bitmap_global, fisico);
         pthread_mutex_unlock(&mutex_bitmap);
-        return -1;
+
+        log_info(logger, "Bloque liberado %d", fisico);
     }
 
-    // crear hardlink logical -> physical
-    char *nombre_logical = string_from_format("%06d.dat", index);
-    char *ruta_logical_file = string_from_format("%s/%s", ruta_logical, nombre_logical);
-    if (link(ruta_fisica, ruta_logical_file) == -1) {
-        log_error(logger, "link fallo en truncate: %s", strerror(errno));
-        free(ruta_fisica); free(nombre_logical); free(ruta_logical_file);
-        return -1;
-    }
-
-    free(ruta_fisica); free(nombre_logical); free(ruta_logical_file);
-    return nuevo;
+    free(ruta_fis);
 }
+
+/// Crea un logical_block que apunte al bloque físico 0
+static int crear_logical_apuntando_a_cero(int index, const char *ruta_logical) {
+    char *nombre = string_from_format("%06d.dat", index);
+    char *ruta = string_from_format("%s/%s", ruta_logical, nombre);
+
+    char *ruta_fis_cero = path_physical_block(0);
+    int ok = link(ruta_fis_cero, ruta);
+
+    if (ok == -1)
+        log_error(logger, "No se pudo linkear a bloque 0: %s", strerror(errno));
+
+    free(nombre);
+    free(ruta);
+    free(ruta_fis_cero);
+    return (ok == -1) ? -1 : 0;
+}
+
+/// Borra un logical_block y libera su bloque físico (si corresponde)
+static void borrar_logical_y_posible_fisico(const char *file, const char *tag, int index, int fisico) {
+    // borrar logical
+    char *ruta_logical = path_logical_block(file, tag, index);
+    if (unlink(ruta_logical) == -1)
+        log_error(logger, "truncate unlink fallo %s", strerror(errno));
+    free(ruta_logical);
+
+    // posible liberar físico
+    liberar_bloque_fisico_si_corresponde(fisico);
+}
+
+/* ---------------- TRUNCATE principal ---------------- */
 
 int op_truncar_file_tag(const char *file, const char *tag, uint32_t nuevo_tam, int query_id) {
     if (!file || !tag) return -1;
@@ -334,65 +343,66 @@ int op_truncar_file_tag(const char *file, const char *tag, uint32_t nuevo_tam, i
     t_config *meta = config_create(ruta_meta);
     if (!meta) { free(ruta_meta); free(ruta_tag); return -1; }
 
+    // leer metadata
     char *bloques_str = config_get_string_value(meta, "BLOCKS");
     uint32_t tam_actual = config_get_int_value(meta, "TAMAÑO");
 
     t_list *bloques = parsear_lista_bloques(bloques_str);
-    uint32_t actuales = (tam_actual == 0) ? 0 : ( (tam_actual + block_size_global -1) / block_size_global );
-    uint32_t nuevos = (nuevo_tam == 0) ? 0 : ( (nuevo_tam + block_size_global -1) / block_size_global );
+
+    uint32_t actuales = (tam_actual ? (tam_actual + block_size_global - 1) / block_size_global : 0);
+    uint32_t nuevos   = (nuevo_tam ? (nuevo_tam + block_size_global - 1) / block_size_global : 0);
 
     char *ruta_logical = string_from_format("%s/logical_blocks", ruta_tag);
     int resultado = 0;
 
+    /* ------------ EXTENDER ------------- */
     if (nuevos > actuales) {
-        // extender: crear nuevos logicals apuntando a bloques libres (zero filled)
         for (uint32_t i = actuales; i < nuevos; ++i) {
-            int nuevo_fisico = reservar_y_crear_logical(i, ruta_logical, query_id);
-            if (nuevo_fisico == -1) { resultado = -1; break; }
-            list_add(bloques, (void*)(intptr_t)nuevo_fisico);
+            if (crear_logical_apuntando_a_cero(i, ruta_logical) == -1) {
+                resultado = -1;
+                break;
+            }
+            list_add(bloques, (void*)(intptr_t)0); // siempre apunta al físico 0
         }
-    } else if (nuevos < actuales) {
-        // achicar: eliminar logicals y liberar físicos si corresponde
+    }
+
+    /* ------------ ACHICAR --------------- */
+    else if (nuevos < actuales) {
         for (int i = actuales - 1; i >= (int)nuevos; --i) {
             if (i < list_size(bloques)) {
                 int fisico = (int)(intptr_t)list_get(bloques, i);
-                char *ruta_logical_file = path_logical_block(file, tag, i);
-                // unlink logical
-                if (unlink(ruta_logical_file) == -1) {
-                    log_error(logger, "truncate unlink logical fallo %s", strerror(errno));
-                }
-                free(ruta_logical_file);
-
-                // comprobar st_nlink de físico
-                char *ruta_fisica = path_physical_block(fisico);
-                struct stat st;
-                if (stat(ruta_fisica, &st) == 0 && st.st_nlink == 1) {
-                    pthread_mutex_lock(&mutex_bitmap);
-                    bitmap_liberar(bitmap_global, fisico);
-                    pthread_mutex_unlock(&mutex_bitmap);
-                    log_info(logger, "Bloque liberado %d", fisico);
-                }
-                free(ruta_fisica);
+                borrar_logical_y_posible_fisico(file, tag, i, fisico);
                 list_remove(bloques, i);
             }
         }
     }
 
+    /* ------------ GUARDAR METADATA --------------- */
     if (resultado == 0) {
         char *nuevos_str = serializar_lista_bloques(bloques);
+
         char *tam_str = string_itoa(nuevo_tam);
-        config_set_value(meta, "TAMAÑO", tam_str); free(tam_str);
-        config_set_value(meta, "BLOCKS", nuevos_str); free(nuevos_str);
+        config_set_value(meta, "TAMAÑO", tam_str);
+        free(tam_str);
+
+        config_set_value(meta, "BLOCKS", nuevos_str);
+        free(nuevos_str);
+
         if (!config_save(meta)) resultado = -1;
     }
 
     list_destroy(bloques);
     config_destroy(meta);
+
     free(ruta_meta);
     free(ruta_logical);
     free(ruta_tag);
+
     return resultado;
 }
+
+
+//////
 
 // --------------------------
 //  WRITE (COW)
