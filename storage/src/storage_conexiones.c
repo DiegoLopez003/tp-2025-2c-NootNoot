@@ -120,21 +120,33 @@ static t_workerStorage *paquete_deserializar_s(t_buffer *buffer) {
     t_workerStorage *worker = malloc(sizeof(t_workerStorage));
     void *stream = buffer->stream;
 
+    int bytes_leidos = 0;
+
     memcpy(&(worker->len_modulo), stream, sizeof(int));
     stream += sizeof(int);
+    bytes_leidos += sizeof(int);
 
-    worker->modulo = malloc(worker->len_modulo);
+    worker->modulo = malloc(worker->len_modulo + 1);
     memcpy(worker->modulo, stream, worker->len_modulo);
+    worker->modulo[worker->len_modulo] = '\0'; 
     stream += worker->len_modulo;
+    bytes_leidos += worker->len_modulo;
 
     memcpy(&(worker->len_id), stream, sizeof(int));
     stream += sizeof(int);
+    bytes_leidos += sizeof(int);
 
-    worker->id_worker = malloc(worker->len_id);
+    worker->id_worker = malloc(worker->len_id + 1);
     memcpy(worker->id_worker, stream, worker->len_id);
+    worker->id_worker[worker->len_id] = '\0';
     stream += worker->len_id;
+    bytes_leidos += worker->len_id;
 
-    memcpy(&(worker->query_id), stream, sizeof(int));
+    if (buffer->size >= bytes_leidos + sizeof(int)) {
+        memcpy(&(worker->query_id), stream, sizeof(int));
+    } else {
+        worker->query_id = -1; 
+    }
 
     return worker;
 }
