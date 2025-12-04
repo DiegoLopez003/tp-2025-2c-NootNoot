@@ -201,10 +201,13 @@ void* worker_escuchar_master(void* arg) {
 
                 // 4 Envia respuesta
                 t_paquete* respuesta_desalojo = crear_paquete(OP_RESPUESTA_DESALOJO);
-                t_buffer* buffer_respuesta = buffer_create(sizeof(int)); 
+                t_buffer* buffer_respuesta = buffer_create(0); 
                 
                 if (buffer_respuesta != NULL) {
                     buffer_add_int(buffer_respuesta, pc_a_enviar); 
+                    
+                    free(respuesta_desalojo->buffer);
+                    
                     respuesta_desalojo->buffer = buffer_respuesta;
                     enviar_paquete(respuesta_desalojo, w->fd_master); 
                     log_info(w->logger, "Enviando PC de desalojo al Master: %d", pc_a_enviar);

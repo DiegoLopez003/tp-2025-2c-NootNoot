@@ -65,18 +65,19 @@ void *aplicar_aging_a_cola_ready(void *args)
     log_info(logger, "Hilo de Aging iniciado. Intervalo: %d ms", tiempo_aging);
 
     // Bucle infinito: El hilo revisa periódicamente
-    while (1) 
+    while (1)
     {
-        usleep(tiempo_aging * 1000); 
+        usleep(tiempo_aging * 1000);
 
         pthread_mutex_lock(&mutex_ready);
-        
-        if (!list_is_empty(cola_querys_ready)) {
+
+        if (!list_is_empty(cola_querys_ready))
+        {
             list_iterate(cola_querys_ready, aplicar_aging);
-            
+
             sem_post(&sem_evento_planificador);
         }
-        
+
         pthread_mutex_unlock(&mutex_ready);
     }
     return NULL;
@@ -86,7 +87,8 @@ void aplicar_aging(void *elemento)
 {
     t_propQuery *query = (t_propQuery *)elemento;
 
-    if (query->temporizador == NULL) return;
+    if (query->temporizador == NULL)
+        return;
 
     int tiempo_en_ready_ms = temporal_gettime(query->temporizador);
 
@@ -95,12 +97,12 @@ void aplicar_aging(void *elemento)
         if (query->prioridad > 0)
         {
             uint8_t prioridad_anterior = query->prioridad;
-            query->prioridad--; 
+            query->prioridad--;
 
             log_info(logger, "##%d Cambio de prioridad: %d %d",
                      query->id_query, prioridad_anterior, query->prioridad);
         }
-        
+
         temporal_destroy(query->temporizador);
         query->temporizador = temporal_create();
     }
@@ -120,10 +122,7 @@ void *ciclo_planificador_corto_plazo(void *arg)
             algoritmo_fifo();
             break;
         case 2:
-            log_info(logger, "Aca va el algoritmo por prioridades con aging");
-
             algoritmo_prioridades();
-
             break;
         default:
             log_error(logger, "Algoritmo de planificacion no valido.");
@@ -155,8 +154,9 @@ void algoritmo_prioridades()
     bool hay_pendientes = !list_is_empty(cola_querys_ready);
     pthread_mutex_unlock(&mutex_ready);
 
-    if (!hay_pendientes) {
-        asignar_query_a_worker(); 
+    if (!hay_pendientes)
+    {
+        asignar_query_a_worker();
         return;
     }
 
@@ -302,7 +302,7 @@ void asignar_query_a_worker()
 
         worker_elegido->query_en_ejecucion = query_ejecutar;
 
-        log_info(logger, "## Se envía la Query %d (%d) al Worker %d", 
+        log_info(logger, "## Se envía la Query %d (%d) al Worker %d",
                  query_ejecutar->id_query, query_ejecutar->prioridad, worker_elegido->id_worker);
 
         ejecutar_en_worker(query_ejecutar, worker_elegido);
@@ -470,28 +470,30 @@ void paquete_worker(t_worker_conectada *worker, t_paquete *paquete)
         sem_post(&worker->sem_desalojo);
         break;
     case OP_RESULTADO_LECTURA:
-            if (query_asociada)
-            {
+        if (query_asociada)
+        {
             int desplazamiento = 0;
 
             // FILE
-            char* file = deserializar_string(paquete->buffer->stream, &desplazamiento);
+            char *file = deserializar_string(paquete->buffer->stream, &desplazamiento);
 
             // TAG
-            char* tag = deserializar_string(paquete->buffer->stream, &desplazamiento);
+            char *tag = deserializar_string(paquete->buffer->stream, &desplazamiento);
 
             // CONTENIDO
-                char* lectura = deserializar_string(paquete->buffer->stream, &desplazamiento);
+            char *lectura = deserializar_string(paquete->buffer->stream, &desplazamiento);
 
             // Log no obligatorio (debug interno)
             /*log_info(logger, "Resultado de READ recibido del Worker %d -> %s:%s = \"%s\"",
                 worker->id_worker, file, tag, lectura);*/
 
-                // LOG AJUSTADO: Envío de lectura al Query Control (Obligatorio)
-                log_info(logger, "## Se envía un mensaje de lectura de la Query %d en el Worker %d al Query Control",
-                         query_asociada->id_query, worker->id_worker);
+            // LOG AJUSTADO: Envío de lectura al Query Control (Obligatorio)
+            log_info(logger, "## Se envía un mensaje de lectura de la Query %d en el Worker %d al Query Control",
+                     query_asociada->id_query, worker->id_worker);
 
-                t_paquete *paquete_para_qc = crear_paquete(LECTURA_QUERY);
+            log_error(logger, "LECTURA RECIBIDA: %s", lectura);
+
+            t_paquete *paquete_para_qc = crear_paquete(LECTURA_QUERY);
 
             uint32_t lf = strlen(file) + 1;
             uint32_t lt = strlen(tag) + 1;
@@ -512,7 +514,7 @@ void paquete_worker(t_worker_conectada *worker, t_paquete *paquete)
             free(file);
             free(tag);
             free(lectura);
-            }
+        }
         break;
     case OP_QUERY_END:
 
@@ -521,7 +523,6 @@ void paquete_worker(t_worker_conectada *worker, t_paquete *paquete)
         pthread_mutex_unlock(&mutex_exec);
 
         enviar_a_exit(query_asociada);
-
 
         char *motivo = "EXITO";
 
@@ -547,7 +548,7 @@ void paquete_worker(t_worker_conectada *worker, t_paquete *paquete)
         enviar_paquete(paquete_fin, query_asociada->fd_socket);
         eliminar_paquete(paquete_fin);
 
-        if(liberar_motivo)
+        if (liberar_motivo)
         {
             free(motivo);
         }
@@ -566,7 +567,7 @@ void paquete_worker(t_worker_conectada *worker, t_paquete *paquete)
         sem_post(&sem_evento_planificador);
         break;
     default:
-        //log_warning(logger, "Código de operación %d desconocido recibido del Worker %d", paquete->codigo_operacion, worker->id_worker);
+        // log_warning(logger, "Código de operación %d desconocido recibido del Worker %d", paquete->codigo_operacion, worker->id_worker);
         break;
     }
 }

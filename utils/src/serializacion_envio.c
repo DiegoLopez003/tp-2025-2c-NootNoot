@@ -30,22 +30,19 @@ void crear_paquete_y_enviar_master(int socket_cliente, op_code codigo, t_buffer 
 
 t_buffer *buffer_create(uint32_t size)
 {
-    // Reservar memoria para la estructura t_buffer
     t_buffer *buffer = malloc(sizeof(t_buffer));
-    if (buffer == NULL)
-    {
-        // Manejo de error en malloc
-        return NULL;
-    }
+    if (buffer == NULL) return NULL;
 
     buffer->offset = 0;
     buffer->size = size;
 
-    // Reservar memoria para el stream de tamaño "size" bytes
-    buffer->stream = malloc(buffer->size);
-    if (buffer->stream == NULL)
-    {
-        // Si falla la asignación del stream, limpiar y devolver NULL
+    if (size > 0) {
+        buffer->stream = calloc(1, size);
+    } else {
+        buffer->stream = NULL;
+    }
+    
+    if (size > 0 && buffer->stream == NULL) {
         free(buffer);
         return NULL;
     }
