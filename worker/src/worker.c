@@ -1,7 +1,10 @@
 #include "worker.h"
 
 t_worker* worker_create(const char* path_cfg, const char* id) {
-    t_log* logger = log_create("worker.log", "WORKER", true, LOG_LEVEL_INFO);
+    char log_filename[100];
+    snprintf(log_filename, sizeof(log_filename), "worker_%s.log", id);
+
+    t_log* logger = log_create(log_filename, "WORKER", true, LOG_LEVEL_INFO);
     if (!logger) return NULL;
 
     ConfigWorker* cfg = worker_config_create((char*)path_cfg, logger);
@@ -22,6 +25,12 @@ t_worker* worker_create(const char* path_cfg, const char* id) {
 
     if (w->block_size <= 0) {
         log_error(logger, "No se pudo obtener el block_size desde Storage");
+        worker_destroy(w);
+        return NULL;
+    }
+
+    if (w->fd_storage < 0) {
+        log_error(logger, "No se pudo conectar con Storage.");
         worker_destroy(w);
         return NULL;
     }

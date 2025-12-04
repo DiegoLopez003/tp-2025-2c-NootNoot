@@ -76,20 +76,17 @@ int crear_conexion_cliente_worker(char* ip, int puerto, t_log* logger) {
 	}else{
 		log_info(logger, "Creado correctamente el socket_cliente");
 	}
-	// Ahora que tenemos el socket, vamos a conectarlo
 
-	err = connect(socket_cliente, server_info->ai_addr, server_info->ai_addrlen);
+    if (connect(socket_cliente, server_info->ai_addr, server_info->ai_addrlen) != 0) {
+        log_error(logger, "No se pudo conectar con %s:%s", ip, puerto_str);
+        close(socket_cliente);
+        freeaddrinfo(server_info);
+        return -1;
+    }
 
-	if(err == -1)
-	{
-		log_info(logger, "No se pudo conectar al servidor");
-	}else{
-		log_info(logger, "Conectado correctamente!");
-	}
-
-	freeaddrinfo(server_info);
-
-	return socket_cliente;
+    log_info(logger, "Conexión establecida con %s:%s", ip, puerto_str);
+    freeaddrinfo(server_info);
+    return socket_cliente;
 }
 
 void enviar_mensaje(char* mensaje, int socket_cliente)

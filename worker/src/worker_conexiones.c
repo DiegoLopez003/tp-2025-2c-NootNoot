@@ -52,12 +52,14 @@ int worker_conectar_storage(ConfigWorker* cfg, const char* worker_id, t_log* log
     t_paquete* resp = recibir_paquete(fd);
     if (!resp) {
         log_error(logger, "Storage no respondió al handshake.");
+        close(fd);   
         return -1;
     }
 
     if (resp->buffer->size < sizeof(int)) {
         log_error(logger, "Respuesta inválida del Storage (tamaño insuficiente).");
         destruir_paquete(resp);
+        close(fd);
         return -1;
     }
 
@@ -75,6 +77,7 @@ int worker_conectar_storage(ConfigWorker* cfg, const char* worker_id, t_log* log
 
     if (block_size <= 0) {
         log_error(logger, "Storage envió un BLOCK_SIZE inválido (%d).", block_size);
+        close(fd);
         return -1;
     }
 
