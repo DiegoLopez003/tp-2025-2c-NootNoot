@@ -12,10 +12,11 @@ int main(int argc, char *argv[])
 
     char ruta_config[120];
     char *path_config = argv[1];
+    char* nombre_query_arg = argv[2];
     sprintf(ruta_config, "/home/utnso/tp-2025-2c-NootNoot/query_control/config/%s.config", path_config);
 
     config = iniciar_config(ruta_config);
-    logger = iniciar_logger();
+    logger = iniciar_logger(nombre_query_arg);
 
     ip = config_get_string_value(config, "IP_MASTER");
     //puerto = config_get_string_value(config, "PUERTO_MASTER");
@@ -130,10 +131,15 @@ t_config *iniciar_config(char *path_config)
     return nuevo_config;
 }
 
-t_log *iniciar_logger(void)
+t_log *iniciar_logger(char* nombre_query)
 {
-    // t_log *nuevo_logger = log_create("/home/utnso/tp-2025-2c-NootNoot/query_control/logger_query.log", "QueryControl", 1, LOG_LEVEL_INFO);
-    t_log *nuevo_logger = log_create("logger_query.log", "QueryControl", 1, LOG_LEVEL_INFO);
+
+    char* nombre_log = string_from_format("log_query_%s_%d.log", nombre_query, getpid());
+    
+    t_log *nuevo_logger = log_create(nombre_log, "QueryControl", 1, LOG_LEVEL_INFO);
+    
+    free(nombre_log);
+    
     return nuevo_logger;
 }
 

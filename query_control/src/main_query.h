@@ -6,6 +6,7 @@
 #include"conexiones_cliente.h"
 #include"serializacion_envio.h"
 #include "paquete.h"
+#include<commons/string.h>
 
 typedef struct{
     char* nombre_query;
@@ -16,7 +17,7 @@ typedef struct{
 }t_datosHandshake;
 
 t_config* iniciar_config(char* path_config);
-t_log* iniciar_logger(void);
+t_log* iniciar_logger(char* nombre_query);
 void atender_mensajes_master(int conexion);
 void terminar_programa(int conexion, t_log* logger, t_config* config);
 t_paquete *crear_paquete_handshake_query(t_datosHandshake* datos_enviar);
