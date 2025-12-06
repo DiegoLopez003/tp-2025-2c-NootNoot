@@ -7,7 +7,6 @@
 #include <pthread.h>
 #include <stdbool.h>
 
-// Estructura de cada marco/página
 typedef struct {
     int id_bloque;          // Número de bloque lógico
     // Identif. dueño del marco
