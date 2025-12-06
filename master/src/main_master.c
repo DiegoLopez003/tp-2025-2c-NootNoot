@@ -122,7 +122,7 @@ void *iniciar_conexiones(void *socket_server)
 			sem_post(&sem_hay_workers);
 			sem_post(&sem_evento_planificador);
 
-			log_info(logger, "## Se conecta el Worker %d Cantidad total de Workers: %d", worker->id_worker, contador_workers);
+			log_info(logger, "## Se conecta el Worker %d - Cantidad total de Workers: %d", worker->id_worker, contador_workers);
 
 			pthread_create(&hilo_cliente, NULL, atender_worker, worker);
 			pthread_detach(hilo_cliente);
@@ -146,7 +146,7 @@ void *iniciar_conexiones(void *socket_server)
 			t_propQuery *query_para_hilo = malloc(sizeof(t_propQuery));
 			*query_para_hilo = *query;
 
-			log_info(logger, "## Se conecta un Query Control para ejecutar la Query %s con prioridad %d Id asignado: %d. Nivel multiprocesamiento %d",
+			log_info(logger, "## Se conecta un Query Control para ejecutar la Query %s con prioridad %d - Id asignado: %d. Nivel multiprocesamiento %d",
 					 query->nombre_query, query->prioridad, query->id_query, contador_workers);
 
 			pthread_mutex_lock(&mutex_ready);
@@ -259,7 +259,7 @@ void *atender_worker(void *args)
 		}
 	}
 
-	log_info(logger, "## Se desconecta el Worker %d Se finaliza la Query %d Cantidad total de Workers: %d",
+	log_info(logger, "## Se desconecta el Worker %d - Se finaliza la Query %d - Cantidad total de Workers: %d",
 			 worker->id_worker, (worker->query_en_ejecucion ? worker->query_en_ejecucion->id_query : -1), contador_workers);
 
 	close(worker->socket_cliente);

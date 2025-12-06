@@ -89,7 +89,7 @@ void atender_mensajes_master(int conexion)
 
 
             log_info(logger,
-                     "## Lectura realizada: Archivo <%s:%s>, contenido: %s",
+                     "## Lectura realizada: File <%s:%s>, contenido: %s",
                      file, tag, contenido);
 
             free(file);
