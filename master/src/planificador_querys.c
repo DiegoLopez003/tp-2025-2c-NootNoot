@@ -52,7 +52,7 @@ void iniciar_planificador_corto_plazo()
     pthread_detach(hilo_planificador);
 
     char *alg = config_get_string_value(config, "ALGORITMO_PLANIFICACION");
-    if (tiempo_aging >= 0 && strcmp(alg, "PRIORIDADES") == 0)
+    if (tiempo_aging > 0 && strcmp(alg, "PRIORIDADES") == 0)
     {
         pthread_t hilo_aging;
         pthread_create(&hilo_aging, NULL, aplicar_aging_a_cola_ready, NULL);
@@ -62,7 +62,7 @@ void iniciar_planificador_corto_plazo()
 
 void *aplicar_aging_a_cola_ready(void *args)
 {
-    log_info(logger, "Hilo de Aging iniciado. Intervalo: %d ms", tiempo_aging);
+    //log_info(logger, "Hilo de Aging iniciado. Intervalo: %d ms", tiempo_aging);
 
     // Bucle infinito: El hilo revisa periódicamente
     while (1)
@@ -99,7 +99,7 @@ void aplicar_aging(void *elemento)
             uint8_t prioridad_anterior = query->prioridad;
             query->prioridad--;
 
-            log_info(logger, "##%d Cambio de prioridad: %d %d",
+            log_info(logger, "##%d Cambio de prioridad: %d - %d",
                      query->id_query, prioridad_anterior, query->prioridad);
         }
 
@@ -456,7 +456,7 @@ void paquete_worker(t_worker_conectada *worker, t_paquete *paquete)
         }
         else
         {
-            log_info(logger, "Estoy enviando valor default");
+            //log_info(logger, "Estoy enviando valor default");
             valor_pc = 0;
         }
 
@@ -487,11 +487,10 @@ void paquete_worker(t_worker_conectada *worker, t_paquete *paquete)
             /*log_info(logger, "Resultado de READ recibido del Worker %d -> %s:%s = \"%s\"",
                 worker->id_worker, file, tag, lectura);*/
 
-            // LOG AJUSTADO: Envío de lectura al Query Control (Obligatorio)
             log_info(logger, "## Se envía un mensaje de lectura de la Query %d en el Worker %d al Query Control",
                      query_asociada->id_query, worker->id_worker);
 
-            log_error(logger, "LECTURA RECIBIDA: %s", lectura);
+            //log_error(logger, "LECTURA RECIBIDA: %s", lectura);
 
             t_paquete *paquete_para_qc = crear_paquete(LECTURA_QUERY);
 
@@ -567,14 +566,14 @@ void paquete_worker(t_worker_conectada *worker, t_paquete *paquete)
         sem_post(&sem_evento_planificador);
         break;
     default:
-        // log_warning(logger, "Código de operación %d desconocido recibido del Worker %d", paquete->codigo_operacion, worker->id_worker);
+        log_warning(logger, "Código de operación %d desconocido recibido del Worker %d", paquete->codigo_operacion, worker->id_worker);
         break;
     }
 }
 
 void desconexion_worker(t_worker_conectada *worker)
 {
-    log_warning(logger, "Iniciando desconexión del Worker %d (Socket %d)", worker->id_worker, worker->socket_cliente);
+    //log_warning(logger, "Iniciando desconexión del Worker %d (Socket %d)", worker->id_worker, worker->socket_cliente);
 
     pthread_mutex_lock(&mutex_worker);
 
@@ -600,10 +599,7 @@ void desconexion_worker(t_worker_conectada *worker)
 
     if (query_afectada)
     {
-        log_error(logger, "## Se desconecta el Worker %d Se finaliza la Query %d Cantidad total de Workers: %d",
-                  worker->id_worker, query_afectada->id_query, contador_workers);
-
-        // Notificamos al Query Control que su query falló (Lógica de tu main_master.c [cite: 188-199])
+        // Notificamos al query control que su query fallo
         t_paquete *paquete_fin = crear_paquete(FIN_QUERY);
         char *motivo_fin_query = motivo_to_string(DESCONEXION);
         uint32_t len_motivo_fin_query = strlen(motivo_fin_query) + 1;
