@@ -24,7 +24,7 @@ int main(int argc, char *argv[])
 	char ruta_config[100];
 	char *path_config = argv[1];
 
-	logger = log_create("/home/utnso/tp-2025-2c-NootNoot/master/logger_master.log", "master", 1, LOG_LEVEL_INFO);
+	logger = log_create("/home/utnso/so-deploy/tp-2025-2c-NootNoot/master/logger_master.log", "master", 1, LOG_LEVEL_INFO);
 
 	sprintf(ruta_config, "../config/%s.config", path_config);
 	config = config_create(ruta_config);
