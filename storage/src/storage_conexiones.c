@@ -1,9 +1,14 @@
 #include "storage_conexiones.h"
+#include <pthread.h>
 
 // Variables globales externas necesarias
 extern t_log* logger;
 extern t_config* config;
 extern int block_size_global; // Usado para el handshake y el buffer de lectura/escritura
+
+// contadores cant. workers
+static int cantidad_workers_conectados = 0;
+static pthread_mutex_t mutex_conteo_workers = PTHREAD_MUTEX_INITIALIZER;
 
 // --- Prototipos de funciones privadas ---
 static t_workerStorage *recibir_id_worker(int fd_cliente);
@@ -23,11 +28,24 @@ void iniciar_conexiones_worker(int socket_server) {
         t_workerStorage *worker = recibir_id_worker(socket_cliente);
         
         if (worker) {
-            log_info(logger, "##Worker Conectado: %s (Socket: %d)", worker->id_worker, socket_cliente);
+                        // SECCIÓN CRÍTICA: Aumentar contador
+            pthread_mutex_lock(&mutex_conteo_workers);
+            cantidad_workers_conectados++;
+            int cant_actual = cantidad_workers_conectados;
+            pthread_mutex_unlock(&mutex_conteo_workers);
+
+            // LOG OBLIGATORIO: Conexión con cantidad
+            log_info(logger, "##Se conecta el Worker %s Cantidad de Workers: %d", worker->id_worker, cant_actual);
             
             pthread_t hilo;
             if (pthread_create(&hilo, NULL, atender_worker_storage, worker) != 0) {
                 log_error(logger, "Error al crear hilo para Worker %s", worker->id_worker);
+                                
+                // Rollback si falla el hilo
+                pthread_mutex_lock(&mutex_conteo_workers);
+                cantidad_workers_conectados--;
+                pthread_mutex_unlock(&mutex_conteo_workers);
+
                 close(socket_cliente);
                 free(worker->id_worker);
                 free(worker->modulo);
@@ -120,29 +138,24 @@ static t_workerStorage *paquete_deserializar_s(t_buffer *buffer) {
     t_workerStorage *worker = malloc(sizeof(t_workerStorage));
     void *stream = buffer->stream;
 
-    int bytes_leidos = 0;
 
     memcpy(&(worker->len_modulo), stream, sizeof(int));
     stream += sizeof(int);
-    bytes_leidos += sizeof(int);
 
     worker->modulo = malloc(worker->len_modulo + 1);
     memcpy(worker->modulo, stream, worker->len_modulo);
     worker->modulo[worker->len_modulo] = '\0'; 
     stream += worker->len_modulo;
-    bytes_leidos += worker->len_modulo;
 
     memcpy(&(worker->len_id), stream, sizeof(int));
     stream += sizeof(int);
-    bytes_leidos += sizeof(int);
 
     worker->id_worker = malloc(worker->len_id + 1);
     memcpy(worker->id_worker, stream, worker->len_id);
     worker->id_worker[worker->len_id] = '\0';
     stream += worker->len_id;
-    bytes_leidos += worker->len_id;
 
-    if (buffer->size >= bytes_leidos + sizeof(int)) {
+    if (buffer->size >= (stream - buffer->stream) + sizeof(int)) {
         memcpy(&(worker->query_id), stream, sizeof(int));
     } else {
         worker->query_id = -1; 
@@ -159,7 +172,14 @@ static void *atender_worker_storage(void *args) {
     while (1) {
         t_paquete *paquete = recibir_paquete(socket);
         if (!paquete) {
-            log_info(logger, "##Worker Desconectado: %s", worker->id_worker);
+            // SECCIÓN CRÍTICA: Decrementar contador
+            pthread_mutex_lock(&mutex_conteo_workers);
+            cantidad_workers_conectados--;
+            int cant_actual = cantidad_workers_conectados;
+            pthread_mutex_unlock(&mutex_conteo_workers);
+
+            // LOG OBLIGATORIO: Desconexión con cantidad
+            log_info(logger, "##Se desconecta el Worker %s Cantidad de Workers: %d", worker->id_worker, cant_actual);
             break;
         }
 
@@ -286,9 +306,9 @@ static void *atender_worker_storage(void *args) {
             char* file_dst = (char*)stream;
             stream += strlen(file_dst) + 1;
             char* tag_dst = (char*)stream;
-            
+                
             respuesta = op_crear_tag(file_src, tag_src, file_dst, tag_dst, query_id);
-            send(socket, &respuesta, sizeof(int), 0);
+            send(socket, &respuesta, sizeof(int), 0);            
             break;
         }
 

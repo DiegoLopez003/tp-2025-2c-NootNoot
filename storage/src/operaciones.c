@@ -196,6 +196,7 @@ void consulta_fresh() {
         // Cargar config para saber tamaño de bloque y crear bitmap
         char *ruta_sb = string_from_format("%s/superblock.config", punto_montaje);
         t_config *sb = config_create(ruta_sb);
+        if(!sb) { free(ruta_sb); return; }
         if(!sb) {
              log_error(logger, "No se encuentra superblock.config para iniciar FS existente.");
              free(ruta_sb);
@@ -383,7 +384,6 @@ int op_truncar_file_tag(const char *file, const char *tag, uint32_t nuevo_tam, i
             pthread_mutex_unlock(&mutex_bitmap);
 
             if (nuevo_bloque == -1) {
-                log_error(logger, "##%d - TRUNCATE: Espacio insuficiente en filesystem", query_id);
                 resultado = -1;
                 break;
             }
@@ -392,8 +392,7 @@ int op_truncar_file_tag(const char *file, const char *tag, uint32_t nuevo_tam, i
 
             char *nombre_bloque_logico = string_from_format("%06d.dat", i);
             char *ruta_bloque_logico = string_from_format("%s/%s", ruta_logical_blocks_dir, nombre_bloque_logico);
-            char *ruta_bloque_fisico = string_from_format("%s/physical_blocks/block%04d.dat", 
-                                                         punto_montaje_global, nuevo_bloque);
+            char *ruta_bloque_fisico = string_from_format("%s/physical_blocks/block%04d.dat", punto_montaje_global, nuevo_bloque);
 
             // ZERO-FILL: Limpiar bloque físico antes de asignarlo
             FILE *f_bloque = fopen(ruta_bloque_fisico, "wb"); // 'wb' trunca y crea
@@ -408,8 +407,9 @@ int op_truncar_file_tag(const char *file, const char *tag, uint32_t nuevo_tam, i
                 log_error(logger, "##%d - TRUNCATE: error creando hard link para bloque lógico %d - %s", 
                          query_id, i, strerror(errno));
                 resultado = -1;
-                free(nombre_bloque_logico); free(ruta_bloque_logico); free(ruta_bloque_fisico);
-                break;
+                } else {
+                //  Hard Link Agregado
+                log_info(logger, "##%d %s:%s Se agregó el hard link del bloque lógico %d al bloque físico %d", query_id, file, tag, i, nuevo_bloque);
             }
             
             list_add(bloques_fisicos_actuales, (void *)(intptr_t)nuevo_bloque);
@@ -421,7 +421,6 @@ int op_truncar_file_tag(const char *file, const char *tag, uint32_t nuevo_tam, i
     }
     else if (bloques_nuevos_necesarios < bloques_actuales_necesarios)
     {
-        log_info(logger, "##%d - TRUNCATE: Achicando %s:%s de %u bloques a %u bloques", query_id, file, tag, bloques_actuales_necesarios, bloques_nuevos_necesarios);
         for (int i = bloques_actuales_necesarios - 1; i >= (int)bloques_nuevos_necesarios; i--)
         {
             if (i < list_size(bloques_fisicos_actuales))
@@ -432,9 +431,9 @@ int op_truncar_file_tag(const char *file, const char *tag, uint32_t nuevo_tam, i
                 char *ruta_bloque_logico = string_from_format("%s/%s", ruta_logical_blocks_dir, nombre_bloque_logico);
 
                 // PRIMERO desvincular (baja el contador st_nlink)
-                if (unlink(ruta_bloque_logico) == -1)
-                {
-                    log_error(logger, "##%d - TRUNCATE: Error eliminando hard link del bloque lógico %d de %s:%s - %s", query_id, i, file, tag, strerror(errno));
+                if (unlink(ruta_bloque_logico) == 0) {
+                     //  Hard Link Eliminado
+                     log_info(logger, "##%d %s:%s Se eliminó el hard link del bloque lógico %d al bloque físico %d", query_id, file, tag, i, bloque_fisico_a_liberar);
                 }
                 free(nombre_bloque_logico);
                 free(ruta_bloque_logico);
@@ -471,14 +470,11 @@ int op_truncar_file_tag(const char *file, const char *tag, uint32_t nuevo_tam, i
         free(nuevo_tam_str);
         config_set_value(metadata, "BLOCKS", bloques_str_nueva);
 
-        if (!config_save(metadata))
-        {
-            log_error(logger, "##%d - TRUNCATE: Error al guardar metadata.config de %s:%s", query_id, file, tag);
-            resultado = -1;
-        }
-        else
-        {
-            log_info(logger, "##%d - File Truncado %s:%s - Tamaño: %u", query_id, file, tag, nuevo_tam);
+        if (config_save(metadata)) {
+             //  File Truncado
+             log_info(logger, "##%d File Truncado %s:%s Tamaño: %u", query_id, file, tag, nuevo_tam);
+        } else {
+             resultado = -1;
         }
         free(bloques_str_nueva);
     }
@@ -687,7 +683,7 @@ int op_escribir_bloque(const char* file, const char* tag, uint32_t bloque_logico
         }
         
         bloque_fisico_a_escribir = nuevo_bloque;
-        log_info(logger, "##%d - Bloque Físico Reservado (CoW) - Número: %d", query_id, nuevo_bloque);
+        log_info(logger, "##%d - Bloque Físico Reservado %d", query_id, nuevo_bloque);
         
         // Actualizar la lista en memoria
         list_replace(bloques, bloque_logico, (void*)(intptr_t)nuevo_bloque);
@@ -697,8 +693,11 @@ int op_escribir_bloque(const char* file, const char* tag, uint32_t bloque_logico
         char* ruta_nuevo_fisico = string_from_format("%s/physical_blocks/block%04d.dat", punto_montaje_global, nuevo_bloque);
         
         unlink(ruta_hard_link); // Borramos el link viejo
-        if(link(ruta_nuevo_fisico, ruta_hard_link) == -1) {
-             log_error(logger, "##%d - WRITE: Error actualizando hardlink en CoW", query_id);
+        log_info(logger, "##%d - %s:%s Se eliminó el hard link del bloque lógico %d al bloque físico %d", query_id, file, tag, bloque_logico, bloque_fisico_actual);
+
+        if(link(ruta_nuevo_fisico, ruta_hard_link) == 0) {
+             //  Hard Link Agregado
+             log_info(logger, "##%d - %s:%s Se agregó el hard link del bloque lógico %d al bloque físico %d", query_id, file, tag, bloque_logico, nuevo_bloque);
         }
         
         free(ruta_hard_link);
@@ -860,8 +859,7 @@ int op_commit_file_tag(const char* file, const char* tag, int query_id) {
                         log_info(logger, "##%d - Bloque Físico Liberado - Número de Bloque: %d", query_id, bloque_fisico_actual);
                     }
                     
-                    log_info(logger, "##%d - %s:%s Deduplicación de Bloque - Bloque Lógico %d reasignado de %d a %d", 
-                            query_id, file, tag, i, bloque_fisico_actual, bloque_fisico_existente);
+                    log_info(logger, "##%d %s:%s Bloque Lógico %d se reasigna de %d a %d", query_id, file, tag, i, bloque_fisico_actual, bloque_fisico_existente);
                     
                     free(nombre_bloque_actual);
                 }
