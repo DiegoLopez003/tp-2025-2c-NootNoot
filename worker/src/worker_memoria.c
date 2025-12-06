@@ -227,7 +227,7 @@ int memoria_buscar_victima(t_memoria_worker* cache) {
     else if (strcmp(cache->algoritmo, "CLOCK-M") == 0) {
         // Algoritmo CLOCK-M
         int vueltas = 0;
-        bool segunda_pasada = false;
+        bool segunda_pasada = false; 
 
         while (vueltas < 2) {
             int frames_revisados = 0;
@@ -255,22 +255,24 @@ int memoria_buscar_victima(t_memoria_worker* cache) {
                         cache->puntero = (cache->puntero + 1) % cache->max_frames;
                         return victima;
                     }
+
+                    // Si bit_uso=1, darle chance (bajar a 0)
+                    if (p->bit_uso) {
+                        p->bit_uso = false;
+                    }
                 }
 
-                // Si bit_uso=1, darle chance (bajar a 0)
-                if (p->bit_uso) {
-                    p->bit_uso = false;
-                }
-
+                // Avanzamos punteros
                 cache->puntero = (cache->puntero + 1) % cache->max_frames;
                 frames_revisados++;
             }
             
+            // Gestión de vueltas
             if (!segunda_pasada) {
-                segunda_pasada = true; // Fin primera vuelta 
+                segunda_pasada = true; // Fin primera vuelta
             } else {
+                segunda_pasada = false;
                 vueltas++; // Fin segunda vuelta
-                // Reinicia ciclo si no encontró nada
             }
         }
         
