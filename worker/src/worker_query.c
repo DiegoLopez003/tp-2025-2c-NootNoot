@@ -1,6 +1,6 @@
 #include "worker_query.h"
-#include "worker_memoria.h" // <--- AGREGADO OBLIGATORIO para ver las funciones de memoria
-#include "worker_instrucciones.h" // Para worker_storage_read_block, etc.
+#include "worker_memoria.h"
+#include "worker_instrucciones.h"
 #include <unistd.h>
 #include <string.h>
 #include <errno.h>

@@ -31,13 +31,13 @@ typedef enum {
 
 typedef struct {
     t_tipo_instruccion tipo;
-    char* file;      // nombre del file
-    char* tag;       // tag (ej: "BASE", "V2")
+    char* file; 
+    char* tag;   
     char* file_destino;
     char* tag_destino;
     uint32_t base;    // dirección base (bytes) para READ/WRITE
     uint32_t size;    // tamaño en bytes (para READ/TRUNCATE)
-    char* contenido; // contenido (WRITE)
+    char* contenido;
     int pc;
 } t_instruccion;
 

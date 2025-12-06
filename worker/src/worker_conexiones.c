@@ -3,7 +3,7 @@
 #include "handshake.h"
 #include "conexiones_servidor.h"
 #include "serializacion_envio.h"
-#include "worker_query.h" // Necesario para worker_query_execute_all
+#include "worker_query.h"
 #include <unistd.h>
 #include <string.h>
 #include <pthread.h>
@@ -110,7 +110,7 @@ void* worker_escuchar_master(void* arg) {
                 memcpy(&nombre_len, stream, sizeof(int)); 
                 stream += sizeof(int);
 
-                // Deserializar NOMBRE
+
                 nombre_query = malloc(nombre_len + 1); 
                 memcpy(nombre_query, stream, nombre_len); 
                 nombre_query[nombre_len] = '\0';

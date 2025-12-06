@@ -239,7 +239,6 @@ int worker_storage_send_create(t_worker* worker, const char* file, const char* t
     enviar_paquete(paquete, worker->fd_storage);
     destruir_paquete(paquete);
 
-    // Esperar respuesta del Storage
     int respuesta = -1;
     recv(worker->fd_storage, &respuesta, sizeof(int), MSG_WAITALL);
     return respuesta;
