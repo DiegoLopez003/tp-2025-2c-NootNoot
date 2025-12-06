@@ -178,7 +178,7 @@ void consulta_fresh() {
         borrar_contenido_directorio(punto_montaje);
         inicializar_fs_fresh(punto_montaje);
     } 
-    else if (fresh == 5) { // FALSE
+    else if (fresh == 2) { // FALSE
         log_info(logger, "---------------------------------------------");
         log_info(logger, "FRESH_START = FALSE. Levantando FS existente...");
         log_info(logger, "---------------------------------------------");
@@ -215,7 +215,7 @@ void consulta_fresh() {
         bitmap_global = bitmap_crear(punto_montaje, total_blocks);
         pthread_mutex_unlock(&mutex_bitmap);
     } else {
-        //log_error(logger, "Valor de FRESH_START inválido en config. Use TRUE o FALSE.");
+        log_error(logger, "Valor de FRESH_START inválido en config. Use TRUE o FALSE.");
     }
 }
 

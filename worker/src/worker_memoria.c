@@ -5,6 +5,10 @@
 #include <commons/collections/list.h>
 #include <stdbool.h>
 #include <stdint.h>
+#include "conexiones_cliente.h"
+#include "paquete.h"
+#include "serializacion_envio.h"
+
 
 // ===================== DECLARACIONES ESTÁTICAS ======================
 static t_pagina* memoria_buscar_bloque_sin_lock(t_memoria_worker* memoria, const char* file, const char* tag, int id_bloque);
@@ -95,7 +99,7 @@ void memoria_destruir_cache(t_memoria_worker* memoria) {
     }
 }
 
-// ===================== OPERACIONES ======================
+// ===================== OPERACIONES PÚBLICAS ======================
 
 t_pagina* memoria_buscar_bloque(t_memoria_worker* memoria, int id_query, const char* file, const char* tag, int id_bloque) {
     pthread_mutex_lock(&memoria->mutex);
@@ -104,7 +108,7 @@ t_pagina* memoria_buscar_bloque(t_memoria_worker* memoria, int id_query, const c
     return ret;
 }
 
-int memoria_agregar_bloque(t_memoria_worker* cache, int id_query, const char* file, const char* tag, int id_bloque, void* contenido){
+int memoria_agregar_bloque(t_memoria_worker* cache, int id_query, int fd_storage, const char* file, const char* tag, int id_bloque, void* contenido){
     pthread_mutex_lock(&cache->mutex);
 
     // 1. Buscar marco libre
@@ -140,8 +144,8 @@ int memoria_agregar_bloque(t_memoria_worker* cache, int id_query, const char* fi
         }
     }
 
-    // 2. Reemplazo
-    int marco_reemplazado = memoria_reemplazar_bloque(cache, id_query, file, tag, id_bloque, contenido);
+    // 2. Reemplazo (Pasamos fd_storage)
+    int marco_reemplazado = memoria_reemplazar_bloque(cache, id_query, fd_storage, file, tag, id_bloque, contenido);
 
     pthread_mutex_unlock(&cache->mutex);
     return marco_reemplazado; // marco reemplazado real
@@ -162,6 +166,49 @@ void memoria_marcar_usado(t_memoria_worker* cache, int id_query, const char* fil
     pthread_mutex_unlock(&cache->mutex);
 }
 
+void memoria_eliminar_bloques(t_memoria_worker* memoria, int id_query, const char* file, const char* tag) {
+    if (!memoria || !file || !tag) return;
+
+    pthread_mutex_lock(&memoria->mutex);
+
+    for (int i = list_size(memoria->paginas) - 1; i >= 0; i--) {
+        t_pagina* p = list_get(memoria->paginas, i);
+
+        if (p->ocupado &&
+            p->path_archivo && strcmp(p->path_archivo, file) == 0 &&
+            p->tag_archivo  && strcmp(p->tag_archivo,  tag)  == 0) {
+
+            list_remove(memoria->paginas, i); 
+        }
+    }
+
+    for (int i = 0; i < memoria->max_frames; i++) {
+        t_pagina* frame = &memoria->frames[i];
+
+        if (!frame->ocupado) continue;
+
+        if (frame->path_archivo && strcmp(frame->path_archivo, file) == 0 &&
+            frame->tag_archivo  && strcmp(frame->tag_archivo,  tag)  == 0) {
+
+            log_info(memoria->logger,
+                    "Query %d: Se libera el Marco: %d perteneciente al File: %s Tag: %s",
+                    id_query, i, file, tag);
+
+            free(frame->path_archivo);
+            free(frame->tag_archivo);
+
+            frame->path_archivo = NULL;
+            frame->tag_archivo = NULL;
+            frame->id_bloque = -1;
+            frame->ocupado = false;
+            frame->bit_uso = false;
+            frame->bit_modificado = false;
+            // No borramos contenido → queda sucio, pero no importa porque ocupado=false
+        }
+    }
+    pthread_mutex_unlock(&memoria->mutex);
+}
+
 // ===================== REEMPLAZO Y FLUSH ======================
 
 int memoria_buscar_victima(t_memoria_worker* cache) {
@@ -172,7 +219,7 @@ int memoria_buscar_victima(t_memoria_worker* cache) {
         if (victima != NULL) {
             // Calcular índice restando punteros
             int idx = (int)(victima - cache->frames);
-            list_remove(cache->paginas, 0); // Sacar de la cola LRU
+            // No removemos de la lista aqui, lo hace mover_al_final o agregar
             return idx;
         }
         return -1;
@@ -220,13 +267,13 @@ int memoria_buscar_victima(t_memoria_worker* cache) {
             }
             
             if (!segunda_pasada) {
-                segunda_pasada = true; // Fin primera vuelta
+                segunda_pasada = true; // Fin primera vuelta 
             } else {
                 vueltas++; // Fin segunda vuelta
                 // Reinicia ciclo si no encontró nada
             }
         }
-
+        
         // Fallback (último recurso): devolver el actual
         int victima = cache->puntero;
         cache->puntero = (cache->puntero + 1) % cache->max_frames;
@@ -235,7 +282,7 @@ int memoria_buscar_victima(t_memoria_worker* cache) {
     return -1;
 }
 
-int memoria_reemplazar_bloque(t_memoria_worker* memoria, int id_query, const char* file, const char* tag, int id_bloque_nuevo, void* contenido_nuevo)
+int memoria_reemplazar_bloque(t_memoria_worker* memoria, int id_query, int fd_storage, const char* file, const char* tag, int id_bloque_nuevo, void* contenido_nuevo)
 {
     // Asume lock tomado
     int idx_victima = memoria_buscar_victima(memoria);
@@ -250,9 +297,40 @@ int memoria_reemplazar_bloque(t_memoria_worker* memoria, int id_query, const cha
         pagina_victima->path_archivo, pagina_victima->tag_archivo, pagina_victima->id_bloque,
         file, tag, id_bloque_nuevo);
 
-    if (pagina_victima->bit_modificado) {
-        log_info(memoria->logger, "Query %d: Victima sucia (Marco %d). Ejecutando FLUSH...", id_query, idx_victima);
-        memoria_flush_frame(memoria, pagina_victima);
+    // ==============================================================================
+    // WRITE-BACK LOGIC (Persistencia de víctima sucia)
+    // ==============================================================================
+    if (pagina_victima->ocupado && pagina_victima->bit_modificado) {
+        log_info(memoria->logger, "Query %d: Victima sucia (Marco %d). Ejecutando FLUSH (Write-Back) al Storage...", id_query, idx_victima);
+        
+        t_paquete* paquete = crear_paquete(OP_STORAGE_WRITE); 
+
+        agregar_a_paquete(paquete, &id_query, sizeof(int));
+        agregar_a_paquete(paquete, (void*)pagina_victima->path_archivo, strlen(pagina_victima->path_archivo) + 1);
+        agregar_a_paquete(paquete, (void*)pagina_victima->tag_archivo, strlen(pagina_victima->tag_archivo) + 1);
+        
+        uint32_t block_index = (uint32_t)pagina_victima->id_bloque;
+        agregar_a_paquete(paquete, &block_index, sizeof(uint32_t));
+        
+        agregar_a_paquete(paquete, pagina_victima->contenido, memoria->tam_frame);
+
+        // 1. Enviamos la petición de escritura
+        enviar_paquete(paquete, fd_storage);
+        eliminar_paquete(paquete);
+
+        // 2. [CORRECCIÓN] ESPERAR ACK COMO INT (Protocolo Storage)
+        // El Storage responde con un int (0 o -1), NO con un paquete completo.
+        int ack = 0;
+        if (recv(fd_storage, &ack, sizeof(int), MSG_WAITALL) != sizeof(int)) {
+             log_error(memoria->logger, "Error crítico: Storage desconectado o respuesta incompleta en Write-Back");
+        } else {
+             if(ack != 0) {
+                 log_error(memoria->logger, "Storage respondió error %d en Write-Back de bloque %d", ack, block_index);
+             } else {
+                 log_debug(memoria->logger, "Write-Back confirmado (OK). Socket limpio.");
+             }
+        }
+
         pagina_victima->bit_modificado = false;
     }
 
@@ -278,6 +356,7 @@ int memoria_reemplazar_bloque(t_memoria_worker* memoria, int id_query, const cha
 }
 
 void memoria_flush_frame(t_memoria_worker* memoria, t_pagina* pagina) {
+    // Deprecado o solo log
     log_info(memoria->logger, "FLUSH: Enviando a Storage %s:%s Bloque %d", 
              pagina->path_archivo, pagina->tag_archivo, pagina->id_bloque);
 }
@@ -300,49 +379,4 @@ static t_pagina* memoria_buscar_bloque_sin_lock(t_memoria_worker* memoria, const
         }
     }
     return NULL;
-}
-
-void memoria_eliminar_bloques(t_memoria_worker* memoria, int id_query, const char* file, const char* tag) {
-    if (!memoria || !file || !tag) return;
-
-    pthread_mutex_lock(&memoria->mutex);
-
-    for (int i = list_size(memoria->paginas) - 1; i >= 0; i--) {
-        t_pagina* p = list_get(memoria->paginas, i);
-
-        if (p->ocupado &&
-            p->path_archivo && strcmp(p->path_archivo, file) == 0 &&
-            p->tag_archivo  && strcmp(p->tag_archivo,  tag)  == 0) {
-
-            list_remove(memoria->paginas, i);   // solo borro referencia
-        }
-    }
-
-    for (int i = 0; i < memoria->max_frames; i++) {
-        t_pagina* frame = &memoria->frames[i];
-
-        if (!frame->ocupado) continue;
-
-        if (frame->path_archivo && strcmp(frame->path_archivo, file) == 0 &&
-            frame->tag_archivo  && strcmp(frame->tag_archivo,  tag)  == 0) {
-
-            // LOG LIBERACION MARCO
-            log_info(memoria->logger,
-                    "Query %d: Se libera el Marco: %d perteneciente al File: %s Tag: %s",
-                    id_query, i, file, tag);
-
-            free(frame->path_archivo);
-            free(frame->tag_archivo);
-
-            frame->path_archivo = NULL;
-            frame->tag_archivo = NULL;
-            frame->id_bloque = -1;
-            frame->ocupado = false;
-            frame->bit_uso = false;
-            frame->bit_modificado = false;
-
-            // No borramos contenido → queda sucio, pero no importa porque ocupado=false
-        }
-    }
-    pthread_mutex_unlock(&memoria->mutex);
 }

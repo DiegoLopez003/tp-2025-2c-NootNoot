@@ -1,5 +1,6 @@
 #include "bitmap.h"
 #include <sys/stat.h>
+#include <sys/mman.h>
 
 t_bitmap* bitmap_crear(const char* punto_montaje, int total_blocks) {
     t_bitmap* bm = malloc(sizeof(t_bitmap));
@@ -44,6 +45,8 @@ t_bitmap* bitmap_crear(const char* punto_montaje, int total_blocks) {
     // Inicializacion en 0 del bitmap SOLO SI ES NUEVO
     if (es_nuevo) {
         memset(bm->data, 0, bm->size_bytes);
+        // Sincronizar estado inicial
+        msync(bm->data, bm->size_bytes, MS_SYNC);
     }
     
     return bm;
@@ -54,6 +57,9 @@ void bitmap_ocupar(t_bitmap* bm, int bit_index) {
     t_bitarray* ba = bitarray_create_with_mode(bm->data, bm->total_bits, LSB_FIRST);
     bitarray_set_bit(ba, bit_index);
     bitarray_destroy(ba);
+    
+    // IMPORTANTE: Guardar cambio en disco
+    msync(bm->data, bm->size_bytes, MS_SYNC);
 }
 
 void bitmap_liberar(t_bitmap* bm, int bit_index) {
@@ -61,6 +67,9 @@ void bitmap_liberar(t_bitmap* bm, int bit_index) {
     t_bitarray* ba = bitarray_create_with_mode(bm->data, bm->total_bits, LSB_FIRST);
     bitarray_clean_bit(ba, bit_index);
     bitarray_destroy(ba);
+    
+    // IMPORTANTE: Guardar cambio en disco
+    msync(bm->data, bm->size_bytes, MS_SYNC);
 }
 
 bool bitmap_esta_ocupado(t_bitmap* bm, int bit_index) {
@@ -73,6 +82,8 @@ bool bitmap_esta_ocupado(t_bitmap* bm, int bit_index) {
 
 void bitmap_destruir(t_bitmap* bm) {
     if (bm && bm->data != MAP_FAILED) {
+        // Asegurar última versión antes de cerrar
+        msync(bm->data, bm->size_bytes, MS_SYNC);
         munmap(bm->data, bm->size_bytes);
     }
     free(bm->filepath);

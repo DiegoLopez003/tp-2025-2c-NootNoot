@@ -1,51 +1,57 @@
-#ifndef WORKER_MEMORIA_H
-#define WORKER_MEMORIA_H
+#ifndef WORKER_MEMORIA_H_
+#define WORKER_MEMORIA_H_
 
-#include <commons/collections/list.h>
 #include <commons/log.h>
-#include <stdbool.h>
+#include <commons/config.h>
+#include <commons/collections/list.h>
 #include <pthread.h>
+#include <stdbool.h>
 
-/*pagina en memoria del Worker*/
+// Estructura de cada marco/página
 typedef struct {
-    int id_bloque;
-    
+    int id_bloque;          // Número de bloque lógico
     // Identif. dueño del marco
-    char* path_archivo;  
+    char* path_archivo;
     char* tag_archivo;
-
-    bool ocupado;        // marco en uso
-    bool bit_uso;        // Bit de uso (R) - Usado por CLOCK-M / LRU
-    bool bit_modificado; // Bit de modificado (M/D) - Usado por CLOCK-M
-    void* contenido;     // Contenido bloque
+    void* contenido;        // Puntero al contenido real (malloc)
+    
+    bool ocupado;
+    bool bit_uso;           // Para algoritmos de reemplazo
+    bool bit_modificado;    // Para Write-Back
+    int marco;              // Indice del marco físico (opcional)
 } t_pagina;
 
 /* memoria propiamente Worker*/
 typedef struct {
-    t_list* paginas;    // Lista auxiliar LRU
-    int max_frames;     // Cant. total de marcos
-    t_pagina* frames;
-    int puntero;        // Puntero CLOCK-M
-    pthread_mutex_t mutex; 
-    t_log* logger;      
-    char* algoritmo;    // "LRU" o "CLOCK-M"
-    int tam_frame;      // Tamaño frame (block_size)
+    int tam_memoria;
+    int tam_frame;          // Igual a block_size
+    int max_frames;
+    char* algoritmo;        // "LRU" o "CLOCK"
+    
+    t_pagina* frames;       // Array de marcos
+    t_list* paginas;        // Lista auxiliar para LRU
+    
+    int puntero;            // Puntero Clock
+    
+    pthread_mutex_t mutex;
+    t_log* logger;
 } t_memoria_worker;
 
-/* Creación y destrucción */
-t_memoria_worker* memoria_crear_cache(int tam_memoria_bytes, int tam_frame_bytes, char* algoritmo, t_log* logger);
+// Funciones
+t_memoria_worker* memoria_crear_cache(int tam_memoria, int tam_block, char* algoritmo, t_log* logger);
 void memoria_destruir_cache(t_memoria_worker* memoria);
 
-/* Operaciones de Búsqueda y Carga */
-t_pagina* memoria_buscar_bloque(t_memoria_worker* memoria, int id_query, const char* file, const char* tag, int id_bloque);
-int memoria_agregar_bloque(t_memoria_worker* memoria, int id_query, const char* file, const char* tag, int id_bloque, void* contenido);
-void memoria_marcar_usado(t_memoria_worker* memoria, int id_query, const char* file, const char* tag, int id_bloque, bool modificado);
+int memoria_agregar_bloque(t_memoria_worker* cache, int id_query, int fd_storage, const char* file, const char* tag, int id_bloque, void* contenido);
 
-/* Internas (Reemplazo y Flush) */
-int memoria_buscar_victima(t_memoria_worker* memoria);
-int memoria_reemplazar_bloque(t_memoria_worker* memoria, int id_query, const char* file, const char* tag, int id_bloque, void* contenido);
-void memoria_flush_frame(t_memoria_worker* memoria, t_pagina* pagina);
+t_pagina* memoria_buscar_bloque(t_memoria_worker* memoria, int id_query, const char* file, const char* tag, int id_bloque);
+
+void memoria_marcar_usado(t_memoria_worker* cache, int id_query, const char* file, const char* tag, int id_bloque, bool modificado);
 
 void memoria_eliminar_bloques(t_memoria_worker* memoria, int id_query, const char* file, const char* tag);
 
-#endif
+int memoria_reemplazar_bloque(t_memoria_worker* memoria, int id_query, int fd_storage, const char* file, const char* tag, int id_bloque_nuevo, void* contenido_nuevo);
+
+int memoria_buscar_victima(t_memoria_worker* memoria);
+void memoria_flush_frame(t_memoria_worker* memoria, t_pagina* pagina);
+
+#endif /* WORKER_MEMORIA_H_ */
