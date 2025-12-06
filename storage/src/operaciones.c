@@ -104,7 +104,7 @@ void inicializar_fs_fresh(const char *punto_montaje) {
         f_sb = fopen(ruta_sb, "w");
         if(f_sb) {
             // Valores por defecto si no existe
-            fprintf(f_sb, "FS_SIZE=4096\nBLOCK_SIZE=128\n");
+            fprintf(f_sb, "FS_SIZE=65536\nBLOCK_SIZE=16\n");
             fclose(f_sb);
             log_info(logger, "Creado superblock.config por defecto.");
         }
