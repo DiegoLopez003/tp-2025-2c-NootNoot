@@ -47,8 +47,16 @@ t_memoria_worker* memoria_crear_cache(int tam_memoria_bytes, int tam_frame_bytes
     t_memoria_worker* memoria = malloc(sizeof(t_memoria_worker));
     if (memoria == NULL) return NULL;
 
-    memoria->paginas = list_create(); // Inicializa la lista LRU
+    memoria->paginas = list_create();
     if (memoria->paginas == NULL) { free(memoria); return NULL; }
+
+    // --- DEBUG CRÍTICO: VER EL STRING PURO ---
+    // Imprimimos el string entre corchetes [] para ver si hay espacios o saltos de línea invisibles
+    log_warning(logger, "DEBUG INICIO: Algoritmo recibido del config: [%s]", algoritmo);
+    
+    // Mostramos el largo para confirmar caracteres ocultos
+    log_warning(logger, "DEBUG INICIO: Largo del string: %d", strlen(algoritmo));
+    // -----------------------------------------
 
     if (tam_frame_bytes <= 0) {
         list_destroy(memoria->paginas); free(memoria); return NULL;
@@ -74,7 +82,7 @@ t_memoria_worker* memoria_crear_cache(int tam_memoria_bytes, int tam_frame_bytes
 
     memoria->tam_frame = tam_frame_bytes;
     memoria->puntero = 0; 
-    memoria->algoritmo = strdup(algoritmo);
+    memoria->algoritmo = strdup(algoritmo); // Guardamos lo que recibimos
     memoria->logger = logger;
     pthread_mutex_init(&memoria->mutex, NULL);
 
@@ -214,71 +222,75 @@ void memoria_eliminar_bloques(t_memoria_worker* memoria, int id_query, const cha
 int memoria_buscar_victima(t_memoria_worker* cache) {
     if (cache->max_frames == 0) return -1;
 
-    if (strcmp(cache->algoritmo, "LRU") == 0) {
+    // --- DEBUG CRÍTICO: RASTREO DE ALGORITMO ---
+    log_warning(cache->logger, "DEBUG VICTIMA: Algoritmo actual en memoria: [%s]", cache->algoritmo);
+    
+    int es_lru = strcmp(cache->algoritmo, "LRU");
+    int es_clock = strcmp(cache->algoritmo, "CLOCK-M");
+    
+    log_warning(cache->logger, "DEBUG COMPARACION: strcmp(alg, 'LRU') = %d", es_lru);
+    log_warning(cache->logger, "DEBUG COMPARACION: strcmp(alg, 'CLOCK-M') = %d", es_clock);
+    // -------------------------------------------
+
+    if (es_lru == 0) {
+        log_warning(cache->logger, "DEBUG DECISION: Entrando en lógica LRU");
         t_pagina* victima = _obtener_victima_lru(cache);
         if (victima != NULL) {
-            // Calcular índice restando punteros
             int idx = (int)(victima - cache->frames);
-            // No removemos de la lista aqui, lo hace mover_al_final o agregar
+            // list_remove(cache->paginas, 0); // Ojo con esto si usas la lista para algo más
             return idx;
         }
         return -1;
     } 
-    else if (strcmp(cache->algoritmo, "CLOCK-M") == 0) {
-        // Algoritmo CLOCK-M
+    else if (es_clock == 0) {
+        log_warning(cache->logger, "DEBUG DECISION: Entrando en lógica CLOCK-M");
+        
+        // ... (Tu lógica de Clock-M va aquí. Si quieres usa la versión corregida que te pasé antes) ...
+        // Por ahora, solo quiero ver si entra aquí.
+        
+        // Pega aquí TU implementación de CLOCK-M o usa la corregida de abajo para probar
+        // --- COMIENZO LOGICA CLOCK-M ---
         int vueltas = 0;
         bool segunda_pasada = false;
 
         while (vueltas < 2) {
-            int frames_revisados = 0;
-            while (frames_revisados < cache->max_frames) {
+            int puntero_inicio = cache->puntero;
+            do {
                 t_pagina* p = &cache->frames[cache->puntero];
-
-                if (!p->ocupado) { // No debería ocurrir si está llena
+                if (!p->ocupado) {
+                    int victima = cache->puntero;
                     cache->puntero = (cache->puntero + 1) % cache->max_frames;
-                    frames_revisados++;
-                    continue;
+                    return victima;
                 }
-
-                // Paso 1: Buscar (0,0)
+                
                 if (!segunda_pasada) {
                     if (!p->bit_uso && !p->bit_modificado) {
                         int victima = cache->puntero;
                         cache->puntero = (cache->puntero + 1) % cache->max_frames;
                         return victima;
                     }
-                } 
-                // Paso 2: Buscar (0,1) y bajar bit de uso
-                else {
+                } else {
                     if (!p->bit_uso && p->bit_modificado) {
                         int victima = cache->puntero;
                         cache->puntero = (cache->puntero + 1) % cache->max_frames;
                         return victima;
                     }
+                    if (p->bit_uso) p->bit_uso = false;
                 }
-
-                // Si bit_uso=1, darle chance (bajar a 0)
-                if (p->bit_uso) {
-                    p->bit_uso = false;
-                }
-
                 cache->puntero = (cache->puntero + 1) % cache->max_frames;
-                frames_revisados++;
-            }
-            
-            if (!segunda_pasada) {
-                segunda_pasada = true; // Fin primera vuelta 
-            } else {
-                vueltas++; // Fin segunda vuelta
-                // Reinicia ciclo si no encontró nada
+            } while (cache->puntero != puntero_inicio);
+
+            if (!segunda_pasada) segunda_pasada = true;
+            else {
+                segunda_pasada = false;
+                vueltas++;
             }
         }
-        
-        // Fallback (último recurso): devolver el actual
-        int victima = cache->puntero;
-        cache->puntero = (cache->puntero + 1) % cache->max_frames;
-        return victima;
+        return cache->puntero;
+        // --- FIN LOGICA CLOCK-M ---
     }
+    
+    log_error(cache->logger, "DEBUG ERROR: El algoritmo [%s] no coincide con nada conocido.", cache->algoritmo);
     return -1;
 }
 
