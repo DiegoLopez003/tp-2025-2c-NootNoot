@@ -55,7 +55,7 @@ t_memoria_worker* memoria_crear_cache(int tam_memoria_bytes, int tam_frame_bytes
     log_warning(logger, "DEBUG INICIO: Algoritmo recibido del config: [%s]", algoritmo);
     
     // Mostramos el largo para confirmar caracteres ocultos
-    log_warning(logger, "DEBUG INICIO: Largo del string: %d", strlen(algoritmo));
+    log_warning(logger, "DEBUG INICIO: Largo del string: %ld", strlen(algoritmo));
     // -----------------------------------------
 
     if (tam_frame_bytes <= 0) {

@@ -370,52 +370,36 @@ int op_truncar_file_tag(const char *file, const char *tag, uint32_t nuevo_tam, i
     if (bloques_nuevos_necesarios > bloques_actuales_necesarios)
     {
         // Buffer de ceros para limpieza (Zero-Fill)
-        void* buffer_ceros = calloc(1, block_size_global);
+        //void* buffer_ceros = calloc(1, block_size_global);
         
+        char *ruta_bloque_fisico_cero = string_from_format("%s/physical_blocks/block0000.dat", punto_montaje_global);
+
         for (int i = bloques_actuales_necesarios; i < bloques_nuevos_necesarios; i++) {
-            // RESERVAR BLOQUE LIBRE (Con Mutex)
-            pthread_mutex_lock(&mutex_bitmap);
-            int nuevo_bloque = bitmap_buscar_libre(bitmap_global);
-            if (nuevo_bloque != -1) {
-                bitmap_ocupar(bitmap_global, nuevo_bloque);
-            }
-            pthread_mutex_unlock(&mutex_bitmap);
-
-            if (nuevo_bloque == -1) {
-                resultado = -1;
-                break;
-            }
             
-            log_info(logger, "##%d - Bloque Físico Reservado - Número de Bloque: %d", query_id, nuevo_bloque);
-
+            // Nombre del nuevo bloque lógico
             char *nombre_bloque_logico = string_from_format("%06d.dat", i);
             char *ruta_bloque_logico = string_from_format("%s/%s", ruta_logical_blocks_dir, nombre_bloque_logico);
-            char *ruta_bloque_fisico = string_from_format("%s/physical_blocks/block%04d.dat", punto_montaje_global, nuevo_bloque);
 
-            // ZERO-FILL: Limpiar bloque físico antes de asignarlo
-            FILE *f_bloque = fopen(ruta_bloque_fisico, "wb"); // 'wb' trunca y crea
-            if (f_bloque) {
-                fwrite(buffer_ceros, 1, block_size_global, f_bloque);
-                fclose(f_bloque);
-            } else {
-                log_error(logger, "##%d - Error limpiando bloque %d", query_id, nuevo_bloque);
-            }
-
-            if (link(ruta_bloque_fisico, ruta_bloque_logico) == -1) {
-                log_error(logger, "##%d - TRUNCATE: error creando hard link para bloque lógico %d - %s", 
+            // [CORRECCIÓN] Crear Hard Link al Bloque 0
+            if (link(ruta_bloque_fisico_cero, ruta_bloque_logico) == -1) {
+                log_error(logger, "##%d - TRUNCATE: error creando hard link al bloque 0 para lógico %d - %s", 
                          query_id, i, strerror(errno));
                 resultado = -1;
+                free(nombre_bloque_logico);
+                free(ruta_bloque_logico);
+                break; // Salir del for ante error
             } else {
-                //  Hard Link Agregado
-                log_info(logger, "##%d %s:%s Se agregó el hard link del bloque lógico %d al bloque físico %d", query_id, file, tag, i, nuevo_bloque);
+                // Hard Link Agregado (Log obligatorio)
+                log_info(logger, "##%d %s:%s Se agregó el hard link del bloque lógico %d al bloque físico 0", query_id, file, tag, i);
             }
             
-            list_add(bloques_fisicos_actuales, (void *)(intptr_t)nuevo_bloque);
+            // Agregamos el ID 0 a la lista en memoria
+            list_add(bloques_fisicos_actuales, (void *)(intptr_t)0);
+            
             free(nombre_bloque_logico);
             free(ruta_bloque_logico);
-            free(ruta_bloque_fisico);
-        }
-        free(buffer_ceros);
+        }  
+        free(ruta_bloque_fisico_cero);
     }
     else if (bloques_nuevos_necesarios < bloques_actuales_necesarios)
     {
