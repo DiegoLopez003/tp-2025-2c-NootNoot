@@ -650,7 +650,16 @@ int op_escribir_bloque(const char* file, const char* tag, uint32_t bloque_logico
     if(!metadata) { free(ruta_meta); return -1; }
     
     char* estado = config_get_string_value(metadata, "ESTADO");
-    if(estado && strcmp(estado, "COMMITED") == 0) { config_destroy(metadata); free(ruta_meta); return -1; }
+        if(estado && strcmp(estado, "COMMITED") == 0) {
+
+        log_error(logger,
+            "##%d - WRITE: intento de escritura sobre File:Tag %s:%s en estado COMMITED",
+            query_id, file, tag);
+
+        config_destroy(metadata);
+        free(ruta_meta);
+        return -1;
+    }
 
     char* bloques_str = config_get_string_value(metadata, "BLOCKS");
     t_list* bloques = parsear_lista_bloques(bloques_str);
