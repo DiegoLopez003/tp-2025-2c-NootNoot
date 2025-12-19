@@ -47,7 +47,7 @@ t_memoria_worker* memoria_crear_cache(int tam_memoria_bytes, int tam_frame_bytes
     t_memoria_worker* memoria = malloc(sizeof(t_memoria_worker));
     if (memoria == NULL) return NULL;
 
-    memoria->paginas = list_create(); // Inicializa la lista LRU
+    memoria->paginas = list_create();
     if (memoria->paginas == NULL) { free(memoria); return NULL; }
 
     if (tam_frame_bytes <= 0) {
@@ -74,7 +74,7 @@ t_memoria_worker* memoria_crear_cache(int tam_memoria_bytes, int tam_frame_bytes
 
     memoria->tam_frame = tam_frame_bytes;
     memoria->puntero = 0; 
-    memoria->algoritmo = strdup(algoritmo);
+    memoria->algoritmo = strdup(algoritmo); // Guardamos lo que recibimos
     memoria->logger = logger;
     pthread_mutex_init(&memoria->mutex, NULL);
 
@@ -221,9 +221,8 @@ int memoria_buscar_victima(t_memoria_worker* cache) {
         log_warning(cache->logger, "DEBUG DECISION: Entrando en lógica LRU");
         t_pagina* victima = _obtener_victima_lru(cache);
         if (victima != NULL) {
-            // Calcular índice restando punteros
             int idx = (int)(victima - cache->frames);
-            // No removemos de la lista aqui, lo hace mover_al_final o agregar
+            // list_remove(cache->paginas, 0); // Ojo con esto si usas la lista para algo más
             return idx;
         }
         return -1;
@@ -233,60 +232,46 @@ int memoria_buscar_victima(t_memoria_worker* cache) {
         
         // --- COMIENZO LOGICA CLOCK-M ---
         int vueltas = 0;
-        bool segunda_pasada = false; 
+        bool segunda_pasada = false;
 
         while (vueltas < 2) {
-            int frames_revisados = 0;
-            while (frames_revisados < cache->max_frames) {
+            int puntero_inicio = cache->puntero;
+            do {
                 t_pagina* p = &cache->frames[cache->puntero];
-
-                if (!p->ocupado) { // No debería ocurrir si está llena
+                if (!p->ocupado) {
+                    int victima = cache->puntero;
                     cache->puntero = (cache->puntero + 1) % cache->max_frames;
-                    frames_revisados++;
-                    continue;
+                    return victima;
                 }
-
-                // Paso 1: Buscar (0,0)
+                
                 if (!segunda_pasada) {
                     if (!p->bit_uso && !p->bit_modificado) {
                         int victima = cache->puntero;
                         cache->puntero = (cache->puntero + 1) % cache->max_frames;
                         return victima;
                     }
-                } 
-                // Paso 2: Buscar (0,1) y bajar bit de uso
-                else {
+                } else {
                     if (!p->bit_uso && p->bit_modificado) {
                         int victima = cache->puntero;
                         cache->puntero = (cache->puntero + 1) % cache->max_frames;
                         return victima;
                     }
-
-                    // Si bit_uso=1, darle chance (bajar a 0)
-                    if (p->bit_uso) {
-                        p->bit_uso = false;
-                    }
+                    if (p->bit_uso) p->bit_uso = false;
                 }
-
-                // Avanzamos punteros
                 cache->puntero = (cache->puntero + 1) % cache->max_frames;
-                frames_revisados++;
-            }
-            
-            // Gestión de vueltas
-            if (!segunda_pasada) {
-                segunda_pasada = true; // Fin primera vuelta
-            } else {
+            } while (cache->puntero != puntero_inicio);
+
+            if (!segunda_pasada) segunda_pasada = true;
+            else {
                 segunda_pasada = false;
-                vueltas++; // Fin segunda vuelta
+                vueltas++;
             }
         }
-        
-        // Fallback (último recurso): devolver el actual
-        int victima = cache->puntero;
-        cache->puntero = (cache->puntero + 1) % cache->max_frames;
-        return victima;
+        return cache->puntero;
+        // --- FIN LOGICA CLOCK-M ---
     }
+    
+    log_error(cache->logger, "DEBUG ERROR: El algoritmo [%s] no coincide con nada conocido.", cache->algoritmo);
     return -1;
 }
 
