@@ -1,5 +1,6 @@
 #include "storage_conexiones.h"
 #include <pthread.h>
+#include <string.h>
 
 // Variables globales externas necesarias
 extern t_log* logger;
@@ -230,24 +231,37 @@ static void *atender_worker_storage(void *args) {
             stream += strlen(file) + 1;
             tag = (char*)stream;
             stream += strlen(tag) + 1;
-            
+
             uint32_t bloque_logico_w;
             memcpy(&bloque_logico_w, stream, sizeof(uint32_t));
             stream += sizeof(uint32_t);
-            
-            void* contenido = malloc(block_size_global);
-            if (contenido) {
-                memcpy(contenido, stream, block_size_global);
-                respuesta = op_escribir_bloque(file, tag, bloque_logico_w, contenido, query_id);
-                free(contenido);
+    
+            // 1. Recibir Payload
+            // Calculamos cuánto vino realmente en el paquete (incluyendo posibles \0 de padding)
+            int bytes_procesados = (void*)stream - (void*)paquete->buffer->stream;
+            int tam_payload = paquete->buffer->size - bytes_procesados;
+
+            // Reservamos memoria + 1 para seguridad extrema
+            void* contenido_recibido = malloc(tam_payload + 1);
+            if (contenido_recibido) {
+                memcpy(contenido_recibido, stream, tam_payload);
+                ((char*)contenido_recibido)[tam_payload] = '\0'; // Terminador de seguridad
+
+                // 2. Medir Tamaño Real
+                int tam_a_escribir = strlen((char*)contenido_recibido);
+
+                // 3. Escribir (Preservando el fondo de '0' del disco)
+                respuesta = op_escribir_bloque(file, tag, bloque_logico_w, contenido_recibido, tam_a_escribir, query_id);
+                
+                free(contenido_recibido);
             } else {
                 log_error(logger, "Fallo malloc en WRITE");
                 respuesta = -1;
             }
-            
+    
             send(socket, &respuesta, sizeof(int), 0);
             break;
-
+            
         case OP_STORAGE_READ:
             file = (char*)stream;
             stream += strlen(file) + 1;

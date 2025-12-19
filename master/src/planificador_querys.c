@@ -425,6 +425,15 @@ t_propQuery *enviar_a_exit(t_propQuery *query)
     return query;
 }
 
+void destruir_query_en_exit(t_propQuery* query)
+{
+    pthread_mutex_lock(&mutex_exit);
+    list_remove_element(querys_exit, query);
+    pthread_mutex_unlock(&mutex_exit);
+
+    destruir_query(query);
+}
+
 char *estado_a_string(t_estado_query estado)
 {
     switch (estado)
@@ -552,8 +561,6 @@ void paquete_worker(t_worker_conectada *worker, t_paquete *paquete)
             free(motivo);
         }
 
-        close(query_asociada->fd_socket);
-
         pthread_mutex_lock(&mutex_worker);
         worker->query_en_ejecucion = NULL;
         worker->libre = true;
@@ -562,6 +569,8 @@ void paquete_worker(t_worker_conectada *worker, t_paquete *paquete)
         pthread_mutex_unlock(&mutex_worker);
         log_info(logger, "## Se terminó la Query %d en el Worker %d", query_asociada->id_query, worker->id_worker);
 
+        close(query_asociada->fd_socket);
+        destruir_query_en_exit(query_asociada);
         sem_post(&sem_hay_workers);
         sem_post(&sem_evento_planificador);
         break;
@@ -612,7 +621,8 @@ void desconexion_worker(t_worker_conectada *worker)
     }
     else
     {
-        log_info(logger, "## Se desconecta el Worker %d Cantidad total de Workers: %d",
-                 worker->id_worker, contador_workers);
+        log_info(logger, "## Se desconecta el Worker %d - Se finaliza la Query %d - Cantidad total de Workers: %d",
+			 worker->id_worker, (worker->query_en_ejecucion ? worker->query_en_ejecucion->id_query : -1), contador_workers);
     }
+    destruir_worker(worker_encontrada);
 }

@@ -190,8 +190,6 @@ t_list* worker_instrucciones_cargar(const char* path_query_construido, int start
 
         t_instruccion* instr = worker_instruccion_parsear_linea(line, logger, linea_num);
         if (instr) {
-            log_info(logger, "Instrucción parseada: %s - PC: %d",
-                     worker_instruccion_nombre_sin_param(instr), instr->pc);
             list_add(lista, instr);
         } else {
             // linea vacía -> ignorar

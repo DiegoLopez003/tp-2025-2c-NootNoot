@@ -385,7 +385,12 @@ int op_truncar_file_tag(const char *file, const char *tag, uint32_t nuevo_tam, i
 
             if (nuevo_bloque == -1) {
                 resultado = -1;
-                break;
+                free(nombre_bloque_logico);
+                free(ruta_bloque_logico);
+                break; // Salir del for ante error
+            } else {
+                // Hard Link Agregado (Log obligatorio)
+                log_info(logger, "##%d - %s:%s Se agregó el hard link del bloque lógico %d al bloque físico 0", query_id, file, tag, i);
             }
             
             log_info(logger, "##%d - Bloque Físico Reservado - Número de Bloque: %d", query_id, nuevo_bloque);
@@ -488,18 +493,15 @@ int op_truncar_file_tag(const char *file, const char *tag, uint32_t nuevo_tam, i
 }
 
 int op_eliminar_tag(const char* file, const char* tag, int query_id){
-    
-    log_info(logger, "##%d - Iniciando Eliminación del Tag %s:%s", query_id, file, tag);
-    
     if(!file || !tag || query_id < 0){
-        log_error(logger, "##%d - DELETE: Parámetros inválidos", query_id);
-        return -1;
+        log_error(logger, "##%d - DELETE: Parámetros inválidos ", query_id);
+        return -1; //
     }
 
     char* ruta_tag_dir = string_from_format("%s/files/%s/%s", punto_montaje_global, file, tag);
     struct stat st;
     if (stat(ruta_tag_dir, &st) != 0){
-        log_error(logger, "##%d - DELETE: File:Tag %s:%s no existe", query_id, file, tag);
+        log_error(logger, "##%d - DELETE: File:Tag %s:%s no existe ", query_id, file, tag);
         free(ruta_tag_dir);
         return -1;
     }
@@ -507,10 +509,10 @@ int op_eliminar_tag(const char* file, const char* tag, int query_id){
     char* ruta_meta = string_from_format("%s/metadata.config", ruta_tag_dir);
     t_config* metadata = config_create(ruta_meta);
     if(!metadata){
-        log_error(logger, "##%d - DELETE: No se pudo leer metadata.config", query_id);
-        free(ruta_meta);
-        free(ruta_tag_dir);
-        return -1;
+        log_error(logger, "##%d - DELETE: No se pudo leer metadata.config ", query_id);
+        free(ruta_meta); //
+        free(ruta_tag_dir); //
+        return -1; //
     }
 
     char* bloques_str = config_get_string_value(metadata, "BLOCKS");
@@ -605,7 +607,7 @@ int borrar_directorio_recursivo(const char* dir_path){
             if(ret != 0){
                 log_error(logger, "Error eliminando archivo '%s'", ruta_hijo);
             }
-            // free(ruta_hijo); // OJO: Esto estaba comentado o mal puesto en tu versión original, lo dejo así
+            // free(ruta_hijo); // Esto estaba comentado o mal puesto en la versión original
         }
         free(ruta_hijo);
     }
@@ -623,120 +625,105 @@ int borrar_directorio_recursivo(const char* dir_path){
     return ret;
 }
 
-int op_escribir_bloque(const char* file, const char* tag, uint32_t bloque_logico, void* contenido, int query_id) {
-    if(!file || !tag || query_id < 0) {
-        log_error(logger, "##%d - WRITE: Parámetros inválidos", query_id);
-        return -1;
-    }
+int op_escribir_bloque(const char* file, const char* tag, uint32_t bloque_logico, void* contenido, int tam_contenido, int query_id) {
+    if(!file || !tag || query_id < 0) return -1;
 
-    // 1. Verificar que el File:Tag existe y no está COMMITED
+    // 1. Validaciones y Metadata (Standard)
     char* ruta_meta = string_from_format("%s/files/%s/%s/metadata.config", punto_montaje_global, file, tag);
     t_config* metadata = config_create(ruta_meta);
-    if(!metadata) {
-        log_error(logger, "##%d - WRITE: File:Tag %s:%s no existe", query_id, file, tag);
-        free(ruta_meta);
-        return -1;
-    }
-
+    if(!metadata) { free(ruta_meta); return -1; }
+    
     char* estado = config_get_string_value(metadata, "ESTADO");
-    if(estado && strcmp(estado, "COMMITED") == 0) {
-        log_error(logger, "##%d - WRITE: No se puede escribir en tag COMMITED", query_id);
-        config_destroy(metadata);
-        free(ruta_meta);
-        return -1;
-    }
+    if(estado && strcmp(estado, "COMMITED") == 0) { config_destroy(metadata); free(ruta_meta); return -1; }
 
-    // 2. Obtener bloque físico actual
     char* bloques_str = config_get_string_value(metadata, "BLOCKS");
     t_list* bloques = parsear_lista_bloques(bloques_str);
-    
-    if(bloque_logico >= list_size(bloques)) {
-        log_error(logger, "##%d - WRITE: Bloque lógico %u fuera de rango", query_id, bloque_logico);
-        config_destroy(metadata);
-        free(ruta_meta);
-        list_destroy(bloques);
-        return -1;
-    }
-
     int bloque_fisico_actual = (int)(intptr_t)list_get(bloques, bloque_logico);
 
-    // 3. Verificar referencias (copy-on-write)
+    // ------------------------------------------------------------
+    // 1. READ: Traer el bloque viejo a memoria (Preservar fondo)
+    // ------------------------------------------------------------
+    void* buffer_final = malloc(block_size_global);
+    memset(buffer_final, '0', block_size_global); // Fondo default: ceros
+    
+    char* ruta_bloque_viejo = string_from_format("%s/physical_blocks/block%04d.dat", punto_montaje_global, bloque_fisico_actual);
+    FILE* f_viejo = fopen(ruta_bloque_viejo, "rb");
+    if (f_viejo) {
+        fread(buffer_final, block_size_global, 1, f_viejo);
+        fclose(f_viejo);
+    }
+    free(ruta_bloque_viejo);
+
+    // ------------------------------------------------------------
+    // 2. CoW: Gestionar cambio de bloque si es necesario
+    // ------------------------------------------------------------
     char* nombre_bloque_actual = string_from_format("block%04d.dat", bloque_fisico_actual);
     bool tiene_otras_refs = bloque_fisico_tiene_otras_refs(nombre_bloque_actual, file, tag);
-    
     int bloque_fisico_a_escribir = bloque_fisico_actual;
     
     if(tiene_otras_refs) {
-        // Copy-on-write: necesitamos nuevo bloque físico
         pthread_mutex_lock(&mutex_bitmap);
         int nuevo_bloque = bitmap_buscar_libre(bitmap_global);
         if(nuevo_bloque != -1) bitmap_ocupar(bitmap_global, nuevo_bloque);
+
+        log_info(logger, "##%d - Bloque Físico Reservado - Número de Bloque: %d", query_id, nuevo_bloque);
+
         pthread_mutex_unlock(&mutex_bitmap);
         
         if(nuevo_bloque == -1) {
-            log_error(logger, "##%d - WRITE: No hay bloques libres para CoW", query_id);
-            free(nombre_bloque_actual);
-            config_destroy(metadata);
-            free(ruta_meta);
-            list_destroy(bloques);
+            free(buffer_final); free(nombre_bloque_actual); config_destroy(metadata); free(ruta_meta); list_destroy(bloques);
             return -1;
         }
         
         bloque_fisico_a_escribir = nuevo_bloque;
-        log_info(logger, "##%d - Bloque Físico Reservado %d", query_id, nuevo_bloque);
-        
-        // Actualizar la lista en memoria
         list_replace(bloques, bloque_logico, (void*)(intptr_t)nuevo_bloque);
         
-        // Actualizar Hard Link Lógico para que apunte al nuevo bloque
+        // Actualizar links
         char* ruta_hard_link = string_from_format("%s/files/%s/%s/logical_blocks/%06d.dat", punto_montaje_global, file, tag, bloque_logico);
         char* ruta_nuevo_fisico = string_from_format("%s/physical_blocks/block%04d.dat", punto_montaje_global, nuevo_bloque);
-        
-        unlink(ruta_hard_link); // Borramos el link viejo
-        log_info(logger, "##%d - %s:%s Se eliminó el hard link del bloque lógico %d al bloque físico %d", query_id, file, tag, bloque_logico, bloque_fisico_actual);
+        unlink(ruta_hard_link); 
+        link(ruta_nuevo_fisico, ruta_hard_link);
 
-        if(link(ruta_nuevo_fisico, ruta_hard_link) == 0) {
-             //  Hard Link Agregado
-             log_info(logger, "##%d - %s:%s Se agregó el hard link del bloque lógico %d al bloque físico %d", query_id, file, tag, bloque_logico, nuevo_bloque);
-        }
-        
-        free(ruta_hard_link);
-        free(ruta_nuevo_fisico);
+        log_info(logger, "##%d - %s:%s Se agregó el hard link del bloque lógico %d al bloque físico %d", 
+                     query_id, file, tag, bloque_logico, nuevo_bloque);
 
-        // Guardar metadata con el cambio de bloque
+        free(ruta_hard_link); free(ruta_nuevo_fisico);
+
+        // Actualizar metadata
         char* nuevos_bloques_str = serializar_lista_bloques(bloques);
         config_set_value(metadata, "BLOCKS", nuevos_bloques_str);
         config_save(metadata);
         free(nuevos_bloques_str);
     }
 
-    // 4. Escribir contenido en el bloque físico
+    // ------------------------------------------------------------
+    // 3. MODIFY & WRITE: Pegar datos nuevos y guardar
+    // ------------------------------------------------------------
     char* ruta_bloque = string_from_format("%s/physical_blocks/block%04d.dat", punto_montaje_global, bloque_fisico_a_escribir);
-    FILE* f = fopen(ruta_bloque, "wb");
-    if(!f) {
-        log_error(logger, "##%d - WRITE: Error abriendo bloque físico %d", query_id, bloque_fisico_a_escribir);
-        free(ruta_bloque);
-        free(nombre_bloque_actual);
-        config_destroy(metadata);
-        free(ruta_meta);
-        list_destroy(bloques);
-        return -1;
+    FILE* f = fopen(ruta_bloque, "w+b");
+    
+    if(f) {
+        // AQUI ESTÁ LA MAGIA: Solo copiamos tam_contenido (20 bytes)
+        // El resto del buffer_final sigue teniendo "Styles_of_Beyond..."
+        if(tam_contenido > 0) {
+            memcpy(buffer_final, contenido, tam_contenido);
+        }
+        
+        fwrite(buffer_final, block_size_global, 1, f);
+        fflush(f);        
+        fsync(fileno(f)); 
+        fclose(f);
+        ///////// log intocable
+        log_info(logger, "##%d Bloque Lógico Escrito %s:%s Número de Bloque: %u", query_id, file, tag, bloque_logico);
+    } else {
+         log_error(logger, "##%d - WRITE: Error abriendo bloque físico %d", query_id, bloque_fisico_a_escribir);
     }
-    
-    fwrite(contenido, 1, block_size_global, f);
-    fclose(f);
-    
-    // Aplicar retardo por acceso a bloque
+
+    free(buffer_final);
     int retardo_bloque = config_get_int_value(config, "RETARDO_ACCESO_BLOQUE");
     usleep(retardo_bloque * 1000);
     
-    log_info(logger, "##%d - Bloque Lógico Escrito %s:%s - Número de Bloque: %u", query_id, file, tag, bloque_logico);
-    
-    free(ruta_bloque);
-    free(nombre_bloque_actual);
-    config_destroy(metadata);
-    free(ruta_meta);
-    list_destroy(bloques);
+    free(ruta_bloque); free(nombre_bloque_actual); config_destroy(metadata); free(ruta_meta); list_destroy(bloques);
     return 0;
 }
 
@@ -766,7 +753,6 @@ int op_commit_file_tag(const char* file, const char* tag, int query_id) {
     // 1. Verificar que no esté ya COMMITED
     char* estado = config_get_string_value(metadata, "ESTADO");
     if(estado && strcmp(estado, "COMMITED") == 0) {
-        log_info(logger, "##%d - COMMIT: File:Tag %s:%s ya está confirmado", query_id, file, tag);
         config_destroy(metadata);
         free(ruta_meta);
         return 0;
@@ -822,7 +808,7 @@ int op_commit_file_tag(const char* file, const char* tag, int query_id) {
             resultado = -1;
             continue;
         }
-        
+
         // Buscar en índice de hash (CON MUTEX)
         pthread_mutex_lock(&mutex_blocks_hash);
         char* bloque_existente = bloque_fisico_por_hash(blocks_hash_index, hash);
@@ -841,7 +827,8 @@ int op_commit_file_tag(const char* file, const char* tag, int query_id) {
                     punto_montaje_global, bloque_fisico_existente);
                 
                 // Reemplazar hard link
-                unlink(ruta_logical_actual);
+                unlink(ruta_logical_actual); // Borramos el link al bloque viejo
+                
                 if (link(ruta_fisica_existente, ruta_logical_actual) == -1) {
                     log_error(logger, "##%d - COMMIT: Error creando hard link: %s", query_id, strerror(errno));
                     resultado = -1;
@@ -850,18 +837,27 @@ int op_commit_file_tag(const char* file, const char* tag, int query_id) {
                     list_replace(bloques, i, (void*)(intptr_t)bloque_fisico_existente);
                     hubo_cambios = true;
                     
-                    // Chequear si el viejo se libera (Optimización st_nlink)
-                    char* nombre_bloque_actual = string_from_format("block%04d.dat", bloque_fisico_actual);
-                    if(!bloque_fisico_tiene_otras_refs(nombre_bloque_actual, file, tag)) {
-                        pthread_mutex_lock(&mutex_bitmap);
-                        bitmap_liberar(bitmap_global, bloque_fisico_actual);
-                        pthread_mutex_unlock(&mutex_bitmap);
-                        log_info(logger, "##%d - Bloque Físico Liberado - Número de Bloque: %d", query_id, bloque_fisico_actual);
+                    // --- CORRECCIÓN CRÍTICA: LIBERACIÓN SEGURA POR NLINK ---
+                    // Verificamos el bloque viejo FÍSICO.
+                    struct stat st;
+                    char* ruta_bloque_fisico_viejo = string_from_format("%s/physical_blocks/block%04d.dat", punto_montaje_global, bloque_fisico_actual);
+                    
+                    if (stat(ruta_bloque_fisico_viejo, &st) == 0) {
+                        // st_nlink == 1 significa que solo queda la entrada en la carpeta physical_blocks.
+                        // O sea, ningún archivo lógico apunta a él. SE PUEDE BORRAR.
+                        if (st.st_nlink <= 1) {
+                             // PROTECCIÓN BLOQUE 0 (Nunca liberar el 0)
+                             if (bloque_fisico_actual != 0) {
+                                pthread_mutex_lock(&mutex_bitmap);
+                                bitmap_liberar(bitmap_global, bloque_fisico_actual);
+                                pthread_mutex_unlock(&mutex_bitmap);
+                                log_info(logger, "##%d - Bloque Físico Liberado - Número de Bloque: %d", query_id, bloque_fisico_actual);
+                             }
+                        }
                     }
+                    free(ruta_bloque_fisico_viejo);
                     
                     log_info(logger, "##%d %s:%s Bloque Lógico %d se reasigna de %d a %d", query_id, file, tag, i, bloque_fisico_actual, bloque_fisico_existente);
-                    
-                    free(nombre_bloque_actual);
                 }
                 
                 free(ruta_logical_actual);
@@ -1003,9 +999,9 @@ void* op_leer_bloque(const char* file, const char* tag, uint32_t bloque_logico, 
     // Aplicar retardo por acceso a bloque
     int retardo_bloque = config_get_int_value(config, "RETARDO_ACCESO_BLOQUE");
     usleep(retardo_bloque * 1000);
-    
+    //
     log_info(logger, "##%d - Bloque Lógico Leído %s:%s - Número de Bloque: %u", query_id, file, tag, bloque_logico);
-    
+    //
     free(ruta_bloque);
     config_destroy(metadata);
     free(ruta_meta);

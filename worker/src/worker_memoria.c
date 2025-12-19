@@ -63,7 +63,7 @@ t_memoria_worker* memoria_crear_cache(int tam_memoria_bytes, int tam_frame_bytes
 
     // Inicializar frames
     for (int i = 0; i < memoria->max_frames; i++) {
-        memoria->frames[i].contenido = malloc(tam_frame_bytes);
+        memoria->frames[i].contenido = calloc(1, tam_frame_bytes);
         memoria->frames[i].id_bloque = -1;
         memoria->frames[i].path_archivo = NULL;
         memoria->frames[i].tag_archivo = NULL;
@@ -213,8 +213,12 @@ void memoria_eliminar_bloques(t_memoria_worker* memoria, int id_query, const cha
 
 int memoria_buscar_victima(t_memoria_worker* cache) {
     if (cache->max_frames == 0) return -1;
+    
+    int es_lru = strcmp(cache->algoritmo, "LRU");
+    int es_clock = strcmp(cache->algoritmo, "CLOCK-M");
 
-    if (strcmp(cache->algoritmo, "LRU") == 0) {
+    if (es_lru == 0) {
+        log_warning(cache->logger, "DEBUG DECISION: Entrando en lógica LRU");
         t_pagina* victima = _obtener_victima_lru(cache);
         if (victima != NULL) {
             // Calcular índice restando punteros
@@ -224,8 +228,10 @@ int memoria_buscar_victima(t_memoria_worker* cache) {
         }
         return -1;
     } 
-    else if (strcmp(cache->algoritmo, "CLOCK-M") == 0) {
-        // Algoritmo CLOCK-M
+    else if (es_clock == 0) {
+        log_warning(cache->logger, "DEBUG DECISION: Entrando en lógica CLOCK-M");
+        
+        // --- COMIENZO LOGICA CLOCK-M ---
         int vueltas = 0;
         bool segunda_pasada = false; 
 

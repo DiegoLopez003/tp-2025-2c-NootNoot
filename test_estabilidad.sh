@@ -11,7 +11,7 @@ PRIORIDAD=20
 INSTANCIAS=25
 
 # Ruta al ejecutable (Desde la raíz del proyecto)
-BIN_QUERY="./query_control/bin/query_control"
+BIN_QUERY="./query_control"
 
 # Nombres de los scripts de Aging (Deben coincidir con los que tienes en queries/pruebas/)
 # Si tus archivos tienen extensión .txt, agrégala aquí (ej: "SCRIPT_AGING_1.txt")

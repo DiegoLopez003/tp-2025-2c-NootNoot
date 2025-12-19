@@ -56,6 +56,7 @@ void ordernar_segun_prioridad();
 void pedido_desalojo(int fd_cliente);
 void asignar_query_a_worker();
 void *aplicar_aging_a_cola_ready(void *args);
+void destruir_query_en_exit(t_propQuery* query);
 //void* hilo_aging_daemon(void* arg);
 void aplicar_aging(void *elemento);
 void desconexion_worker(t_worker_conectada* worker);

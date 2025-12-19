@@ -118,7 +118,7 @@ void *iniciar_conexiones(void *socket_server)
 			contador_workers++;
 			pthread_mutex_unlock(&mutex_worker);
 
-			// Despierta al planificador (nuevo recurso disponible)
+			// Despierta al planificador
 			sem_post(&sem_hay_workers);
 			sem_post(&sem_evento_planificador);
 
@@ -183,57 +183,65 @@ void *atender_querys(void *query)
 
 	log_info(logger, "Se crea el hilo para la query con id: %d", query_id);
 	char buffer[64];
-	int respuesta_desconexion = recv(query_socket, buffer, sizeof(buffer), 0);
 
-	if (respuesta_desconexion <= 0) // Si se desconecta
+	while (1)
 	{
-		t_propQuery *query_cancelada = buscar_y_remover_query(query_id); // busco la query cancelada en las lista tanto ready como exec
+		int bytes_recibidos = recv(query_socket, buffer, sizeof(buffer), MSG_WAITALL);
 
-		if (query_cancelada == NULL)
+		if (bytes_recibidos == 0)
 		{
-			//log_debug(logger, "Hilo Query %d: Socket cerrado, query no encontrada en READY/EXEC (probablemente finalizó OK).", query_id);
-			log_debug(logger, "Hilo Query %d: Socket cerrado, query no encontrada en READY/EXEC.", query_id);
-			return NULL;
+			log_info(logger, "El Query Control (ID: %d) cerró la conexión voluntariamente.", query_id);
+			break; 
 		}
+		else if (bytes_recibidos < 0)
+		{
+			log_error(logger, "Error en conexión con Query Control (ID: %d). Cerrando...", query_id);
+			break; 
+		}
+		else
+		{
+			log_warning(logger, "Query Control (ID: %d) envió %d bytes inesperados. Ignorando...", query_id, bytes_recibidos);
+		}
+	}
 
-		//log_info(logger, "## Se desconecta un Query Control. Se finaliza la Query %d (estaba en %s) con prioridad %d. Nivel multiprocesamiento %d",
-		log_info(logger, "## Se desconecta un Query Control. Se finaliza la Query %d con prioridad %d. Nivel multiprocesamiento %d",
+	t_propQuery *query_cancelada = buscar_y_remover_query(query_id);
+
+	if (query_cancelada == NULL)
+	{
+		log_debug(logger, "Hilo Query %d: Socket cerrado, query no encontrada (probablemente ya finalizó).", query_id);
+		return NULL;
+	}
+
+	log_info(logger, "## Se desconecta un Query Control. Se finaliza la Query %d con prioridad %d. Nivel multiprocesamiento %d",
 				 query_cancelada->id_query,
 				 //estado_a_string(query_cancelada->estado_actual),
 				 query_cancelada->prioridad,
 				 contador_workers);
 
-		if (query_cancelada)
-		{
-			t_estado_query estado_anterior = query_cancelada->estado_actual;
+	t_estado_query estado_anterior = query_cancelada->estado_actual;
 
-			enviar_a_exit(query_cancelada);
-
-			switch (estado_anterior)
-			{
-			case READY:
-				// si estaba en ready destruimos su temporizador.
-				if (query_cancelada->temporizador != NULL)
-				{
-					temporal_destroy(query_cancelada->temporizador);
-					query_cancelada->temporizador = NULL;
-				}
-				break;
-			case EXEC:
-				// si estaba en EXEC avisamos al worker que desaloje
-				liberar_worker(query_cancelada->id_query);
-				break;
-			case EXIT:
-				break;
-			}
-			close(query_cancelada->fd_socket);
-		}
-		else
+	switch (estado_anterior)
+	{
+	case READY:
+		if (query_cancelada->temporizador != NULL)
 		{
-			//log_warning(logger, "Query ID %d se desconectó, pero no se encontró en READY o EXEC.", query_id);
-			close(query_socket); // Cerramos el socket que estábamos escuchando
+			temporal_destroy(query_cancelada->temporizador);
+			query_cancelada->temporizador = NULL;
 		}
+		break;
+	case EXEC:
+
+		liberar_worker(query_cancelada->id_query);
+		break;
+	case EXIT:
+		break;
 	}
+
+	enviar_a_exit(query_cancelada);
+	close(query_cancelada->fd_socket);
+
+	destruir_query_en_exit(query_cancelada);
+	log_info(logger, "Recursos de Query %d liberados correctamente.", query_id);
 
 	return NULL;
 }
@@ -259,11 +267,8 @@ void *atender_worker(void *args)
 		}
 	}
 
-	log_info(logger, "## Se desconecta el Worker %d - Se finaliza la Query %d - Cantidad total de Workers: %d",
-			 worker->id_worker, (worker->query_en_ejecucion ? worker->query_en_ejecucion->id_query : -1), contador_workers);
-
-	close(worker->socket_cliente);
-	free(worker);
+	//close(worker->socket_cliente);
+	//free(worker);
 	return NULL;
 }
 
@@ -297,24 +302,23 @@ void liberar_worker(int idQ)
 	t_worker_conectada *worker_encontrada = encontrar_worker_con_query(workers_conectados, idQ);
 	if (worker_encontrada)
 	{
-		// LOG AJUSTADO: Desalojo (Ya estaba bien, confirmamos formato)
 		log_info(logger, "## Se desaloja la Query %d (%d) del Worker %d Motivo: %s",
 				 worker_encontrada->query_en_ejecucion->id_query,
 				 worker_encontrada->query_en_ejecucion->prioridad,
 				 worker_encontrada->id_worker,
 				 motivo_to_string(DESCONEXION));
 
-		//log_info(logger, "Se encontro el worker a liberar con id: %d", worker_encontrada->id_worker);
+		// log_info(logger, "Se encontro el worker a liberar con id: %d", worker_encontrada->id_worker);
 
 		pedido_desalojo(worker_encontrada->socket_cliente);
 		pthread_mutex_unlock(&mutex_worker);
 
-		//log_info(logger, "Esperando confirmación de desalojo del Worker %d...", worker_encontrada->id_worker);
+		// log_info(logger, "Esperando confirmación de desalojo del Worker %d...", worker_encontrada->id_worker);
 		sem_wait(&worker_encontrada->sem_desalojo);
 
 		pthread_mutex_lock(&mutex_worker);
 
-		//log_info(logger, "Worker %d confirmado detenido. Liberando recursos.", worker_encontrada->id_worker);
+		// log_info(logger, "Worker %d confirmado detenido. Liberando recursos.", worker_encontrada->id_worker);
 
 		worker_encontrada->libre = true;
 		worker_encontrada->query_en_ejecucion = NULL;
