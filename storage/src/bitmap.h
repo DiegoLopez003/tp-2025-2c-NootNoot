@@ -16,10 +16,11 @@
 #include <stdlib.h>
 
 typedef struct {
-    char* data;          
-    size_t size_bytes;   
-    int total_bits;      
+    size_t size_bytes;
+    int total_bits;
     char* filepath;
+    char* data;
+    t_bitarray* bitarray;
 } t_bitmap;
 
 t_bitmap* bitmap_crear(const char* punto_montaje, int total_blocks);
