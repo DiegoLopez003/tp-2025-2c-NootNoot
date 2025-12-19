@@ -834,17 +834,26 @@ int op_commit_file_tag(const char* file, const char* tag, int query_id) {
                     hubo_cambios = true;
                     
                     // Chequear si el viejo se libera (Optimización st_nlink)
-                    char* nombre_bloque_actual = string_from_format("block%04d.dat", bloque_fisico_actual);
-                    if(!bloque_fisico_tiene_otras_refs(nombre_bloque_actual, file, tag)) {
-                        pthread_mutex_lock(&mutex_bitmap);
-                        bitmap_liberar(bitmap_global, bloque_fisico_actual);
-                        pthread_mutex_unlock(&mutex_bitmap);
-                        log_info(logger, "##%d - Bloque Físico Liberado - Número de Bloque: %d", query_id, bloque_fisico_actual);
+                    if (bloque_fisico_actual != 0) { // [PROTECCIÓN BLOQUE 0]
+                        char* ruta_bloque_viejo = string_from_format("%s/physical_blocks/block%04d.dat", 
+                                                    punto_montaje_global, bloque_fisico_actual);
+                        struct stat st_check;
+                        
+                        if (stat(ruta_bloque_viejo, &st_check) == 0) {
+                            // Si nlink == 1, significa que solo existe el archivo en physical_blocks.
+                            // Nadie más lo referencia. ES SEGURO LIBERAR.
+                            if (st_check.st_nlink == 1) {
+                                pthread_mutex_lock(&mutex_bitmap);
+                                bitmap_liberar(bitmap_global, bloque_fisico_actual);
+                                pthread_mutex_unlock(&mutex_bitmap);
+                                log_info(logger, "##%d - Bloque Físico Liberado - Número de Bloque: %d", query_id, bloque_fisico_actual);
+                            }
+                        }
+                        free(ruta_bloque_viejo);
                     }
-                    
                     //  Deduplicación
                     log_info(logger, "##%d %s:%s Bloque Lógico %d se reasigna de %d a %d", query_id, file, tag, i, bloque_fisico_actual, bloque_fisico_existente);
-                    free(nombre_bloque_actual);
+                    //free(nombre_bloque_actual);
                 }
                 
                 free(ruta_logical_actual);

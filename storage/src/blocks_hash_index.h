@@ -30,4 +30,6 @@ void agregar_bloque_hash(t_dictionary* index, const char* hash, const char* bloq
 // Genera el hash MD5 de un bloque de datos (de tamaño block_size)
 char* hash_de_bloque(void* contenido, size_t tamanio);
 
+//void eliminar_entrada_por_bloque(t_dictionary* index, int numero_bloque_fisico);
+
 #endif

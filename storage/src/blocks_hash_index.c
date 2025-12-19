@@ -101,3 +101,32 @@ void agregar_bloque_hash(t_dictionary* index, const char* hash, const char* bloq
 char* hash_de_bloque(void* contenido, size_t tamanio) {
     return crypto_md5(contenido, tamanio);
 }
+/*
+void eliminar_entrada_por_bloque(t_dictionary* index, int numero_bloque_fisico) {
+    char* nombre_bloque_buscado = string_from_format("block%04d", numero_bloque_fisico);
+    char* key_a_borrar = NULL;
+
+    // Función interna para iterar y buscar la key
+    void buscar_key(char* key, void* value) {
+        if (strcmp((char*)value, nombre_bloque_buscado) == 0) {
+            if (key_a_borrar == NULL) {
+                // Guardamos copia de la key para borrarla fuera del iterador
+                key_a_borrar = strdup(key); 
+            }
+        }
+    }
+
+    // 1. Buscamos la key que corresponde a este bloque
+    if (index != NULL) {
+        dictionary_iterator(index, buscar_key);
+    }
+
+    // 2. Si la encontramos, la borramos
+    if (key_a_borrar != NULL) {
+        // 'free' borra el value (el strdup del nombre del bloque)
+        dictionary_remove_and_destroy(index, key_a_borrar, free); 
+        free(key_a_borrar);
+    }
+
+    free(nombre_bloque_buscado);
+}*/

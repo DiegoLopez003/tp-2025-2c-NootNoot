@@ -12,6 +12,8 @@ extern t_log *logger;
 extern t_config *config;
 extern t_config *config_superblock;
 
+//extern pthread_mutex_t mutex_metadata_global;
+
 // Estado del FileSystem
 extern char *punto_montaje_global;
 extern t_bitmap *bitmap_global;

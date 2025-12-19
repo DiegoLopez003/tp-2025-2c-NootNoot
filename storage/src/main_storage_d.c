@@ -14,6 +14,7 @@ int block_size_global = 0;
 // DEFINICIÓN DE MUTEX (Sincronización)
 pthread_mutex_t mutex_bitmap;
 pthread_mutex_t mutex_blocks_hash;
+//pthread_mutex_t mutex_metadata_global;
 
 t_config* config = NULL;
 t_log *logger = NULL;
@@ -82,6 +83,7 @@ int main(int argc, char *argv[])
     // Inicializar Mutex antes de cualquier operación
     pthread_mutex_init(&mutex_bitmap, NULL);
     pthread_mutex_init(&mutex_blocks_hash, NULL);
+    //pthread_mutex_init(&mutex_metadata_global, NULL);
 
     // 1. Validación de Argumentos
     if (argc < 2) {
