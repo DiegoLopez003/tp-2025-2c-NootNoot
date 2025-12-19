@@ -9,6 +9,7 @@ t_bitmap* bitmap_crear(const char* punto_montaje, int total_blocks) {
     bm->filepath = string_from_format("%s/bitmap.bin", punto_montaje);
 
     // corrijo: saco O_TRUNC para no borrar datos si el archivo ya existe
+    // (hacer unlink en fresh_start para evitar huecos viejos)
     int fd = open(bm->filepath, O_RDWR | O_CREAT, S_IRUSR | S_IWUSR);
     if (fd == -1) {
         perror("bitmap_crear: open");
@@ -42,9 +43,16 @@ t_bitmap* bitmap_crear(const char* punto_montaje, int total_blocks) {
         return NULL;
     }
 
-    // Inicializacion en 0 del bitmap SOLO SI ES NUEVO
+    // --- OPTIMIZACIÓN: Creamos el bitarray UNA VEZ y lo guardamos ---
+    bm->bitarray = bitarray_create_with_mode(bm->data, bm->size_bytes, LSB_FIRST);
+
+    // Inicialización del bitmap SOLO SI ES NUEVO
     if (es_nuevo) {
         memset(bm->data, 0, bm->size_bytes);
+        
+        // RESERVAR BLOQUE 0: protege bloque de ceros usado por Lazy Truncate.
+        // Evita que 'bitmap_buscar_libre' devuelva 0 y Write lo sobrescriba.
+        bitarray_set_bit(bm->bitarray, 0);
         // Sincronizar estado inicial
         msync(bm->data, bm->size_bytes, MS_SYNC);
     }
@@ -54,47 +62,55 @@ t_bitmap* bitmap_crear(const char* punto_montaje, int total_blocks) {
 
 void bitmap_ocupar(t_bitmap* bm, int bit_index) {
     if (bit_index < 0 || bit_index >= bm->total_bits) return;
-    t_bitarray* ba = bitarray_create_with_mode(bm->data, bm->total_bits, LSB_FIRST);
-    bitarray_set_bit(ba, bit_index);
-    bitarray_destroy(ba);
     
-    // IMPORTANTE: Guardar cambio en disco
+    // Usamos el bitarray de la estructura
+    bitarray_set_bit(bm->bitarray, bit_index);
+    
     msync(bm->data, bm->size_bytes, MS_SYNC);
 }
 
 void bitmap_liberar(t_bitmap* bm, int bit_index) {
     if (bit_index < 0 || bit_index >= bm->total_bits) return;
-    t_bitarray* ba = bitarray_create_with_mode(bm->data, bm->total_bits, LSB_FIRST);
-    bitarray_clean_bit(ba, bit_index);
-    bitarray_destroy(ba);
+
+    // PROTECCIÓN DEL BLOQUE 0 compartido por el Lazy Truncate.
+    // NUNCA debe liberarse, ni siquiera si el contador de referencias llega a 1.
+    if (bit_index == 0) {
+        return; // Ignoramos la orden de liberar el 0
+    }
+
+    // Usamos el bitarray persistente (creado en bitmap_crear)
+    bitarray_clean_bit(bm->bitarray, bit_index);
     
     // IMPORTANTE: Guardar cambio en disco
     msync(bm->data, bm->size_bytes, MS_SYNC);
 }
 
 bool bitmap_esta_ocupado(t_bitmap* bm, int bit_index) {
-    if (bit_index < 0 || bit_index >= bm->total_bits) return false;
-    t_bitarray* ba = bitarray_create_with_mode(bm->data, bm->total_bits, LSB_FIRST);
-    bool ocupado = bitarray_test_bit(ba, bit_index);
-    bitarray_destroy(ba);
-    return ocupado;
+    if (bit_index < 0 || bit_index >= bm->total_bits) return true; // Por seguridad
+    
+    return bitarray_test_bit(bm->bitarray, bit_index);
 }
 
 void bitmap_destruir(t_bitmap* bm) {
-    if (bm && bm->data != MAP_FAILED) {
-        // Asegurar última versión antes de cerrar
-        msync(bm->data, bm->size_bytes, MS_SYNC);
-        munmap(bm->data, bm->size_bytes);
+    if (bm) {
+        // Liberar el bitarray auxiliar
+        if (bm->bitarray) bitarray_destroy(bm->bitarray);
+        
+        if (bm->data != MAP_FAILED) {
+            msync(bm->data, bm->size_bytes, MS_SYNC);
+            munmap(bm->data, bm->size_bytes);
+        }
+        free(bm->filepath);
+        free(bm);
     }
-    free(bm->filepath);
-    free(bm);
 }
 
 int bitmap_buscar_libre(t_bitmap* bm) {
+    // Iteramos sobre el total de bits
     for(int i = 0; i < bm->total_bits; i++) {
-        if(!bitmap_esta_ocupado(bm, i)) {
+        if(!bitarray_test_bit(bm->bitarray, i)) {
             return i;
         }
     }
-    return -1; // No hay bloques libres
+    return -1;
 }
