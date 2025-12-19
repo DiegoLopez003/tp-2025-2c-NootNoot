@@ -29,7 +29,7 @@ void iniciar_conexiones_worker(int socket_server) {
         t_workerStorage *worker = recibir_id_worker(socket_cliente);
         
         if (worker) {
-                        // SECCIÓN CRÍTICA: Aumentar contador
+            // SECCIÓN CRÍTICA: Aumentar contador
             pthread_mutex_lock(&mutex_conteo_workers);
             cantidad_workers_conectados++;
             int cant_actual = cantidad_workers_conectados;
@@ -41,7 +41,7 @@ void iniciar_conexiones_worker(int socket_server) {
             pthread_t hilo;
             if (pthread_create(&hilo, NULL, atender_worker_storage, worker) != 0) {
                 log_error(logger, "Error al crear hilo para Worker %s", worker->id_worker);
-                                
+                
                 // Rollback si falla el hilo
                 pthread_mutex_lock(&mutex_conteo_workers);
                 cantidad_workers_conectados--;
@@ -138,7 +138,6 @@ static t_workerStorage *recibir_paquete_id(int socket_worker) {
 static t_workerStorage *paquete_deserializar_s(t_buffer *buffer) {
     t_workerStorage *worker = malloc(sizeof(t_workerStorage));
     void *stream = buffer->stream;
-
 
     memcpy(&(worker->len_modulo), stream, sizeof(int));
     stream += sizeof(int);
@@ -284,11 +283,11 @@ static void *atender_worker_storage(void *args) {
                 
                 int basura = 0;
                 agregar_a_paquete(paquete_error, &basura, sizeof(int));
-
+                
                 enviar_paquete(paquete_error, socket);
                 
                 eliminar_paquete(paquete_error);
-
+            
                 log_error(logger, "##%d - READ: Falló. Paquete de error enviado correctamente.", query_id);
             }
             break;
@@ -312,19 +311,19 @@ static void *atender_worker_storage(void *args) {
             break;
 
         case OP_STORAGE_TAG:
-        {
-            char* file_src = (char*)stream;
-            stream += strlen(file_src) + 1;
-            char* tag_src = (char*)stream;
-            stream += strlen(tag_src) + 1;
-            char* file_dst = (char*)stream;
-            stream += strlen(file_dst) + 1;
-            char* tag_dst = (char*)stream;
+            {
+                char* file_src = (char*)stream;
+                stream += strlen(file_src) + 1;
+                char* tag_src = (char*)stream;
+                stream += strlen(tag_src) + 1;
+                char* file_dst = (char*)stream;
+                stream += strlen(file_dst) + 1;
+                char* tag_dst = (char*)stream;
                 
-            respuesta = op_crear_tag(file_src, tag_src, file_dst, tag_dst, query_id);
-            send(socket, &respuesta, sizeof(int), 0);            
+                respuesta = op_crear_tag(file_src, tag_src, file_dst, tag_dst, query_id);
+                send(socket, &respuesta, sizeof(int), 0);            
             break;
-        }
+            }
 
         case OP_STORAGE_FLUSH:
             file = (char*)stream;
