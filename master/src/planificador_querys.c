@@ -609,7 +609,7 @@ void desconexion_worker(t_worker_conectada *worker)
     if (query_afectada)
     {
 
-        log_info(logger, "## Se desconecta el Worker %d Se finaliza la Query %d Cantidad total de Workers: %d", 
+        log_info(logger, "## Se desconecta el Worker %d - Se finaliza la Query %d Cantidad total de Workers: %d", 
                  worker->id_worker, query_afectada->id_query, contador_workers);
         
         //aviso a la query que un worker finalizo
