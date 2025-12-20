@@ -608,7 +608,11 @@ void desconexion_worker(t_worker_conectada *worker)
 
     if (query_afectada)
     {
-        // Notificamos al query control que su query fallo
+
+        log_info(logger, "## Se desconecta el Worker %d Se finaliza la Query %d Cantidad total de Workers: %d", 
+                 worker->id_worker, query_afectada->id_query, contador_workers);
+        
+        //aviso a la query que un worker finalizo
         t_paquete *paquete_fin = crear_paquete(FIN_QUERY);
         char *motivo_fin_query = motivo_to_string(DESCONEXION);
         uint32_t len_motivo_fin_query = strlen(motivo_fin_query) + 1;
@@ -618,6 +622,14 @@ void desconexion_worker(t_worker_conectada *worker)
 
         enviar_paquete(paquete_fin, query_afectada->fd_socket);
         eliminar_paquete(paquete_fin);
+
+        pthread_mutex_lock(&mutex_exec);
+        list_remove_element(querys_exec, query_afectada);
+        pthread_mutex_unlock(&mutex_exec);
+
+        enviar_a_exit(query_afectada);
+
+        destruir_query_en_exit(query_afectada);
     }
     else
     {
@@ -625,4 +637,6 @@ void desconexion_worker(t_worker_conectada *worker)
 			 worker->id_worker, (worker->query_en_ejecucion ? worker->query_en_ejecucion->id_query : -1), contador_workers);
     }
     destruir_worker(worker_encontrada);
+
+    sem_post(&sem_evento_planificador);
 }
